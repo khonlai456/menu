@@ -26,7 +26,7 @@ targets:
         SWIFT_VERSION: "5.0"
         CLANG_ENABLE_MODULES: YES
         MACH_O_TYPE: mh_dylib
-        LD_DYLIB_INSTALL_NAME: "@executable_path/Frameworks/LWSAuth.dylib"
+        LD_DYLIB_INSTALL_NAME: "@rpath/LWSAuth.framework/LWSAuth"
 
   DeltaForceTool:
     type: application
@@ -46,4 +46,7 @@ targets:
         INFOPLIST_FILE: DeltaForceTool/Info.plist
         SWIFT_VERSION: "5.0"
         SWIFT_OBJC_BRIDGING_HEADER: DeltaForceTool/Bridges/DeltaForceTool-Bridging-Header.h
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
         ENABLE_BITCODE: NO
