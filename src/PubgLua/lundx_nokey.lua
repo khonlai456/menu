@@ -19871,7 +19871,7 @@ function _G.InitModMenuTab()
     RemoveLegacySettingsTab()
     local pc = GetActivePlayerController()
     if _G.MWHud and _G.MWHud.Refresh then pcall(_G.MWHud.Refresh) end
-    if _G._VICTORY_REOPEN_MENU and _G.MWHud and _G.MWHud.Ready and _G.MWHud.Ready() and _G.MWMenu then _G._VICTORY_REOPEN_MENU = nil; _G.MWMenu.open = true end
+    if (_G._VICTORY_REOPEN_MENU or not _G._VICTORY_AUTO_OPENED) and _G.MWHud and _G.MWHud.Ready and _G.MWHud.Ready() and _G.MWMenu and _G.MWMenu.SetOpen then _G._VICTORY_REOPEN_MENU = nil; _G._VICTORY_AUTO_OPENED = true; pcall(_G.MWMenu.SetOpen, true, pc) end
     if _G.MWIconPreload and _G.MWIconPreload.Tick then pcall(_G.MWIconPreload.Tick) end
     if _G.MWHud and _G.MWHud.Ready and _G.MWHud.Ready() then
         if _G.HideWatermark and _G.HideWatermark.Tick then pcall(_G.HideWatermark.Tick, pc) end
