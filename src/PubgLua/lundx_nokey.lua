@@ -3602,6 +3602,7 @@ _G.LexusConfig = _G.LexusConfig or {
     NoGrassEnabled = false,
     NoFogEnabled = false,
     AimAssistEnabled = false,
+    LobbyCosmeticEnabled = false,
     AimMode = 1,
     IgnoreKnocked = true,
     IgnoreBots = false,
@@ -19769,6 +19770,14 @@ local function MainLoop()
             pcall(_G.ApplyWeaponSkins, localPlayer)
         end
     end
+    if _G.LexusConfig.LobbyCosmeticEnabled == true then
+        _G.LobbyCosmeticEnabled = true
+        if Valid(localPlayer) then
+            if _G.equip_weapon_avatar then pcall(_G.equip_weapon_avatar, localPlayer) end
+            if _G.UpdateCurrentWeaponSkinID then pcall(_G.UpdateCurrentWeaponSkinID) end
+            if _G.UpdateCurrentClothAvatarID then pcall(_G.UpdateCurrentClothAvatarID) end
+        end
+    end
     if _G.LexusConfig.ModSkin and Valid(localPlayer) then
         if _G.equip_character_avatar then pcall(_G.equip_character_avatar, localPlayer) end
         if _G.ApplyWeaponSkins then pcall(_G.ApplyWeaponSkins, localPlayer) end
@@ -20010,7 +20019,7 @@ end
 
 pcall(function()
 
-_G.LobbyCosmeticEnabled = false
+_G.LobbyCosmeticEnabled = (_G.LexusConfig and _G.LexusConfig.LobbyCosmeticEnabled == true) or (_G.LobbyCosmeticEnabled == true) or false
 _G.killCountInfo = _G.killCountInfo or {}
 _G.lastFileContent = ""
 _G.isFileWatcherActive = false
@@ -23145,7 +23154,7 @@ pcall(function()
     Lobby_Main_Wifi_UIBP.__inner_impl.UpdateCurGameTime = function(self)
         o_UpdateCurGameTime(self)
         pcall(function()
-            self.UIRoot.TextBlock_CurTime:SetText("Developer @XThrlen")
+            self.UIRoot.TextBlock_CurTime:SetText("VICTORY")
             self.UIRoot.TextBlock_CurTime:SetColorAndOpacity(FSlateColor(FLinearColor(0.85, 0.7, 1, 1)))
         end)
     end
