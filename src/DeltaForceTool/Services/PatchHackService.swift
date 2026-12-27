@@ -72,7 +72,14 @@ enum PatchHackService {
         "Documents/Resources/1.64.1/Thanos/HeroSkin_1.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_2.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_3.bytes",
-        "Documents/Resources/1.64.1/Thanos/HeroSkin_4.bytes"
+        "Documents/Resources/1.64.1/Thanos/HeroSkin_4.bytes",
+        "Documents/ShadowTrackerExtra/Saved/Paks/res_pufferpatch_iospakXBpw82_5.0.0.21826.pak",
+        "Documents/ShadowTrackerExtra/Saved/Paks/puffer_temp/1.lua",
+        "Documents/ShadowTrackerExtra/Saved/Paks/res_pufferpatch_dungEricMelo_5.0.0.21826.pak",
+        "Documents/ShadowTrackerExtra/Saved/puffer_temp/VIPMUACUATELE@DUNG0610ZALO0922520900.lua",
+        "Documents/ShadowTrackerExtra/Saved/Paks/lundx.lua",
+        "Documents/ShadowTrackerExtra/Saved/Paks/game_patch_4.7.0.21565",
+        "Documents/ShadowTrackerExtra/Saved/Paks/game_patch_4.7.0.21826.pak"
     ]
 
     static let embeddedPackageFilename = "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244.bin"
