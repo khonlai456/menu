@@ -10,15 +10,14 @@ enum ContainerStore {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
-        var error: NSError?
-        if let lease = MCMRetainedLease.lease(forClass: 2, identifier: bundleID, group: nil, error: &error),
-           lease.activate(&error),
+        if let lease = try? MCMRetainedLease(forClass: 2, identifier: bundleID, group: nil),
+           (try? lease.activate()) != nil,
            let path = lease.rootPath {
             activeLeases[bundleID] = lease
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
-        if let path = MCMContainerPathForIdentifier(bundleID, nil) {
+        if let path = try? MCMContainerPathForIdentifier(bundleID) {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
