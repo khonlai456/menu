@@ -70113,7 +70113,7 @@ _G.xerr0rUI_Start = function()
 
     local UI = { codeVersion = VERSION, gen = ((type(prev) == "table" and tonumber(prev.gen)) or 0) + 1 }
     _G.xerr0rUI = UI
-    UI.State = { MenuOpen = false, Rail = "Aim", Tab = "General", Theme = "christmas", Scale = 1, PosX = 0.5, PosY = 0.5 }
+    UI.State = { MenuOpen = true, Rail = "Aim", Tab = "General", Theme = "christmas", Scale = 1, PosX = 0.5, PosY = 0.5 }
     local State = UI.State
     UI.Brand = "VICTORY"
     UI.Subtitle = "Phiên Bản VICTORY VIP"
