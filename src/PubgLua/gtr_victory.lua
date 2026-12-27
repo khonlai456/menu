@@ -1722,7 +1722,7 @@ do
         Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         Min = 1,
-        Max = 4,
+        Max = 5,
         GetFunc = function()
           return featureState().GodV2.Data.AimTouchHipBone or 1
         end,
@@ -1929,7 +1929,7 @@ do
         Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         Min = 1,
-        Max = 4,
+        Max = 5,
         GetFunc = function()
           return featureState().GodV2.Data.AimTouchSGBone or 2
         end,
@@ -2120,7 +2120,7 @@ do
         Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
-        Max = 4,
+        Max = 5,
         GetFunc = function()
           return featureState().GodV2.Data.AimTouchScopeBone or 2
         end,
@@ -2341,7 +2341,7 @@ do
         Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 1,
-        Max = 4,
+        Max = 5,
         GetFunc = function()
           return featureState().GodV2.Data.AimTouchSniperBone or 1
         end,
@@ -7522,6 +7522,13 @@ do
 
   function F.SetAimTarget(value)
     settings.AimTarget = number(value, 1, 3, 1)
+    local mappedBone = (settings.AimTarget == 2 and 2) or (settings.AimTarget == 3 and 5) or 1
+    if F.GodV2 and F.GodV2.Data then
+      F.GodV2.Data.AimTouchHipBone = mappedBone
+      F.GodV2.Data.AimTouchScopeBone = mappedBone
+      F.GodV2.Data.AimTouchSGBone = mappedBone
+      F.GodV2.Data.AimTouchSniperBone = mappedBone
+    end
     F.MarkDirty(true)
   end
 
@@ -10210,13 +10217,24 @@ do
           return v
         end
       end
-      local v = usable(call(enemy, "GetBonePos", "head", g_HackShooterVIP_ESPV3(0, 0, 0))) or usable(call(enemy, "GetSocketLocation", "head")) or usable(call(get(enemy, "Mesh"), "GetSocketLocation", "head"))
-      if v then
-        return v
+      local tgt = tonumber(F.Settings and F.Settings.AimTarget) or 1
+      local btBones = (tgt == 2 and { "spine_03", "Spine_03", "spine_02", "neck_01" })
+        or (tgt == 3 and { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "pelvis" })
+        or { "Head", "head", "head_01", "neck_01" }
+      local btZero = g_HackShooterVIP_ESPV3(0, 0, 0)
+      local mesh = get(enemy, "Mesh")
+      for _, bn in ipairs(btBones) do
+        local v = usable(call(enemy, "GetBonePos", bn, btZero))
+          or usable(call(mesh, "GetSocketLocation", bn))
+          or usable(call(enemy, "GetSocketLocation", bn))
+        if v then
+          return v
+        end
       end
-      v = vector(call(enemy, "K2_GetActorLocation")) or vector(g_HackShooterVIP_ESPActorLocation(enemy))
+      local v = vector(call(enemy, "K2_GetActorLocation")) or vector(g_HackShooterVIP_ESPActorLocation(enemy))
       if v then
-        return g_HackShooterVIP_ESPV3(v.X, v.Y, v.Z + 70)
+        local zOff = (tgt == 2 and 20) or (tgt == 3 and -45) or 45
+        return g_HackShooterVIP_ESPV3(v.X, v.Y, v.Z + zOff)
       end
     end
     local eachPawn = function(list, visit)
@@ -11283,6 +11301,9 @@ do
       elseif boneIdx == 4 then
         selBoneName = "pelvis"
         boneCandidates = { "pelvis", "Pelvis" }
+      elseif boneIdx == 5 then
+        selBoneName = "calf_l"
+        boneCandidates = { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "foot_l", "pelvis" }
       end
       local zeroVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or FVector(0, 0, 0)
       local function resolveEnemyBonePos(actor)
@@ -11319,7 +11340,7 @@ do
           if type(actor.K2_GetActorLocation) == "function" then
             local p = actor:K2_GetActorLocation()
             if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then
-              local zOff = (boneIdx == 1 and 45) or (boneIdx == 2 and 20) or (boneIdx == 3 and 6) or 0
+              local zOff = (boneIdx == 1 and 45) or (boneIdx == 2 and 20) or (boneIdx == 3 and 6) or (boneIdx == 5 and -45) or 0
               pos = { X = p.X, Y = p.Y, Z = p.Z + zOff }
             end
           end
