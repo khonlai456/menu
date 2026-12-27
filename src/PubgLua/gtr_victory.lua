@@ -1630,6 +1630,44 @@ do
         end
       },
       {
+        Key = "ModMenu_FovRadius_Main",
+        UI = AliasMap.Slider,
+        Text = "Bán Kính Vòng Aim (1-100)",
+        Min = 1,
+        Max = 100,
+        GetFunc = function()
+          return featureState().GodV2.Data.AimTouchHipFOV or 30
+        end,
+        SetFunc = function(c, v)
+          local val = tonumber(value(c, v)) or 30
+          local d = featureState().GodV2.Data
+          d.AimTouchHipFOV = val
+          d.AimTouchScopeFOV = val
+          d.AimTouchSGFOV = val
+          d.AimTouchSniperFOV = val
+          return true
+        end
+      },
+      {
+        Key = "ModMenu_FovColor_Main",
+        UI = AliasMap.Slider,
+        Text = "Màu Vòng Aim (1-7)",
+        Min = 1,
+        Max = 7,
+        GetFunc = function()
+          return featureState().GodV2.Data.AimTouchHipFOVColor or 7
+        end,
+        SetFunc = function(c, v)
+          local val = tonumber(value(c, v)) or 7
+          local d = featureState().GodV2.Data
+          d.AimTouchHipFOVColor = val
+          d.AimTouchScopeFOVColor = val
+          d.AimTouchSGFOVColor = val
+          d.AimTouchSniperFOVColor = val
+          return true
+        end
+      },
+      {
         Key = "ModMenu_AT_Hip_Ex",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
         Text = "▶ Aimbot Bắn Thẳng (Hipfire)",
@@ -71223,7 +71261,7 @@ _G.xerr0rUI_Start = function()
             end)
             add(host, input, tx, ty - 16, tw, 32, 22)
         end
-        local stepSize = (range <= 120) and 1 or math.max(1, math.floor(range / 100 + 0.5))
+        local stepSize = (range >= 40 and range <= 120) and 5 or ((range < 40) and 1 or math.max(1, math.floor(range / 100 + 0.5)))
         local function nudge(d)
             local v = clamp(curValue() + d, minv, maxv)
             apply(v)
