@@ -17030,7 +17030,7 @@ do
         scale = nil,
         PillW = 152,
         FontPt = 13,
-        Label = "SecureX MENU",
+        Label = "VICTORY MENU",
         Colors = {
             danger = { 255/255, 92/255,  102/255, 1.0 },
             bot    = { 72/255,  218/255, 255/255, 1.0 },
@@ -17113,7 +17113,7 @@ do
                 colTag = "clear"
             end
         else
-            wantText = F.Label or "SecureX MENU"
+            wantText = F.Label or "VICTORY MENU"
             colTag = "menu"
         end
         if wantText ~= F.lastText then
@@ -19467,7 +19467,7 @@ do
         wRound(24, 328, 712, 114, 10, boxCol, 4)
         local guides = {
             "LOCATION: MIDDLE-TOP OF SCREEN (BELOW COMPASS)",
-            "OPEN / CLOSE: TAP THE \"SecureX MENU\" PILL BUTTON ANYTIME",
+            "OPEN / CLOSE: TAP THE \"VICTORY MENU\" PILL BUTTON ANYTIME",
             "LIVE COUNTER: IN-MATCH SAME PILL SHOWS PLAYER | BOT OR CLEAR",
         }
         for i, line in ipairs(guides) do
