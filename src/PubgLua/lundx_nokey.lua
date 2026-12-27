@@ -3605,6 +3605,13 @@ _G.LexusConfig = _G.LexusConfig or {
     LobbyCosmeticEnabled = false,
     BulletTrackEnabled = false,
     ShotgunNoSpreadEnabled = false,
+    MagicBulletEnabled = false,
+    MagicHeadScale = 3,
+    FastShootEnabled = false,
+    FastSpeedEnabled = false,
+    FastSpeedPercent = 145,
+    FastCarEnabled = false,
+    FastCarSpeed = 40,
     AimMode = 1,
     IgnoreKnocked = true,
     IgnoreBots = false,
@@ -17962,6 +17969,46 @@ do
                 MarkDirty(false)
             end
         )
+        tog("MagicBulletEnabled", "Magic Bullet (Hitbox Scale)",
+            function() return _G.LexusConfig.MagicBulletEnabled == true end,
+            function(val)
+                _G.LexusConfig.MagicBulletEnabled = (val == true)
+                if not val and _G._GTR_RestoreMagic then pcall(_G._GTR_RestoreMagic) end
+                MarkDirty(false)
+            end
+        )
+        sld("MagicHeadScale", "Magic Hitbox Scale", 1, 5, 1, "x",
+            function() return tonumber(_G.LexusConfig.MagicHeadScale) or 3 end,
+            function(val) _G.LexusConfig.MagicHeadScale = math.floor(val); MarkDirty(false) end
+        )
+        tog("FastShootEnabled", "Fast Shoot (Rapid Fire)",
+            function() return _G.LexusConfig.FastShootEnabled == true end,
+            function(val)
+                _G.LexusConfig.FastShootEnabled = (val == true)
+                if not val and _G._GTR_RestoreFastShoot then pcall(_G._GTR_RestoreFastShoot) end
+                MarkDirty(false)
+            end
+        )
+        tog("FastSpeedEnabled", "Fast Speed (Player)",
+            function() return _G.LexusConfig.FastSpeedEnabled == true end,
+            function(val)
+                _G.LexusConfig.FastSpeedEnabled = (val == true)
+                if not val and _G._GTR_RestoreSpeed then pcall(_G._GTR_RestoreSpeed) end
+                MarkDirty(false)
+            end
+        )
+        sld("FastSpeedPercent", "Player Speed (%)", 100, 300, 5, "%",
+            function() return tonumber(_G.LexusConfig.FastSpeedPercent) or 145 end,
+            function(val) _G.LexusConfig.FastSpeedPercent = math.floor(val); MarkDirty(false) end
+        )
+        tog("FastCarEnabled", "Fast Car (Speed Boost)",
+            function() return _G.LexusConfig.FastCarEnabled == true end,
+            function(val) _G.LexusConfig.FastCarEnabled = (val == true); MarkDirty(false) end
+        )
+        sld("FastCarSpeed", "Car Speed Limit", 10, 100, 5, "",
+            function() return tonumber(_G.LexusConfig.FastCarSpeed) or 40 end,
+            function(val) _G.LexusConfig.FastCarSpeed = math.floor(val); MarkDirty(false) end
+        )
         tog("IgnoreKnocked", "Ignore Knocked Enemies",
             function() return _G.LexusConfig.IgnoreKnocked ~= false end,
             function(val)
@@ -18116,7 +18163,7 @@ do
             { title = "Loot",    keys = { "_title:Loot Scan Radius", "LootDistance", "_title:Loot Categories", "Loot_Cat_AirDrop", "Loot_Cat_AR", "Loot_Cat_Snipers", "Loot_Cat_SMG", "Loot_Cat_Shotguns", "Loot_Cat_Gear", "Loot_Cat_Scopes", "Loot_Cat_Throwables", "_title:Lucky Egg ESP", "Loot_Cat_LuckyEgg", "LuckyEggDistance" } },
         } },
         { name = "Aimbot", icon = "ic_aimbot", tabs = {
-            { title = "Aimbot", keys = { "_title:Aim Assist", "AimAssistEnabled", "BulletTrackEnabled", "ShotgunNoSpreadEnabled", "IgnoreKnocked", "IgnoreBots", "_title:Recoil Control", "NoRecoilEnabled" } },
+            { title = "Aimbot", keys = { "_title:Aim Assist", "AimAssistEnabled", "BulletTrackEnabled", "ShotgunNoSpreadEnabled", "MagicBulletEnabled", "MagicHeadScale", "FastShootEnabled", "IgnoreKnocked", "IgnoreBots", "_title:Recoil Control", "NoRecoilEnabled" } },
         } },
         { name = "Skins", icon = "ic_memory", tabs = {
             { title = "Setup",  rowH = 38, keys = { "_title:Skin Mod Settings", "ModSkin", "LobbyCosmeticEnabled", "SkinDeadBox", "SkinKillFeed", "SkinKillCounter", "SkinAttachments", "_title:Quick Access", "_btn_skin:find|Search Skin by Name::clear|Reset All Equipped Skins" } },
@@ -18129,7 +18176,7 @@ do
             { title = "Other",  cols = 2, keys = { "_title:Upgradable LMG, Melee & Sidearms", "SkinM249", "SkinDP28", "SkinMG3", "SkinPan", "SkinMachete", "SkinDagger", "SkinCrowbar", "SkinSkorpion", "SkinDualMP7", "SkinCrossbow", "SkinMGL" } },
         } },
         { name = "Optimizer", icon = "ic_optimizer", tabs = {
-            { title = "Optimizer", keys = { "_title:FPS & Lag Fix", "MaxFPSEnabled", "FpsCap", "FPSStabilizerEnabled", "_title:Low-End Optimization", "PotatoGraphicsEnabled" } },
+            { title = "Optimizer", keys = { "_title:FPS & Lag Fix", "MaxFPSEnabled", "FpsCap", "FPSStabilizerEnabled", "_title:Low-End Optimization", "PotatoGraphicsEnabled", "_title:Movement & Vehicle", "FastSpeedEnabled", "FastSpeedPercent", "FastCarEnabled", "FastCarSpeed" } },
         } },
         { name = "Rules", icon = "ic_configs", tabs = {
             { title = "Rules & Regs", keys = { "_title:Rules & Regulations — Anti-Flag Guide", "_rules:guide", "_btn_pair:save|Save Settings::reset|Reset Settings" } },
@@ -18271,6 +18318,14 @@ do
         ["Aim Assist (ON/OFF)"] = "Hỗ Trợ Ngắm (Bật/Tắt)",
         ["Bullet Track (Homing Aim)"] = "Đạn Đuổi (Bullet Track)",
         ["Shotgun No Spread (Tight Pellets)"] = "Đạn Shotgun Chụm (Không Tỏa)",
+        ["Magic Bullet (Hitbox Scale)"] = "Đạn Ma Thuật (Magic Bullet)",
+        ["Magic Hitbox Scale"] = "Độ Lớn Hitbox (Magic)",
+        ["Fast Shoot (Rapid Fire)"] = "Bắn Nhanh (Fast Shoot)",
+        ["Movement & Vehicle"] = "Di Chuyển & Xe Cộ",
+        ["Fast Speed (Player)"] = "Chạy Nhanh (Speed)",
+        ["Player Speed (%)"] = "Tốc Độ Chạy (%)",
+        ["Fast Car (Speed Boost)"] = "Xe Nhanh (Fast Car)",
+        ["Car Speed Limit"] = "Tốc Độ Xe Tối Đa",
         ["Ignore Bots"] = "Bỏ Qua Bot",
         ["Ignore Knocked Enemies"] = "Bỏ Qua Địch Đã Gục",
         ["Less Recoil (Recoil Control)"] = "Giảm Giật Súng",
@@ -19840,6 +19895,12 @@ local function MainLoop()
         if _G.ApplyVehicleSkins then pcall(_G.ApplyVehicleSkins, localPlayer) end
         if _G._SXCheckPendingDeadBox then pcall(_G._SXCheckPendingDeadBox, localPlayer) end
     end
+    if Valid(localPlayer) then
+        if _G._GTR_TickMagic then pcall(_G._GTR_TickMagic, localPlayer) end
+        if _G._GTR_TickFastShoot then pcall(_G._GTR_TickFastShoot, localPlayer) end
+        if _G._GTR_TickSpeed then pcall(_G._GTR_TickSpeed, localPlayer) end
+        if _G._GTR_TickFastCar then pcall(_G._GTR_TickFastCar, localPlayer) end
+    end
 
     if Valid(localPlayer) and localPlayer ~= _G._LastCheckedPlayer then
         _G._LastCheckedPlayer = localPlayer
@@ -20070,6 +20131,183 @@ _G._SX_ServerExit = function()
     if collectgarbage then
         pcall(collectgarbage, "collect")
         pcall(collectgarbage, "collect")
+    end
+end
+
+
+do
+    local _GTR_MagicRecs = {}
+    local _GTR_FastShootRecs = {}
+    local _GTR_SpeedState = { modifyId = nil, char = nil, hash = "" }
+    local function _gtrFirst(a)
+        if not a then return nil end
+        local ok, v = pcall(function() return type(a.Get) == "function" and a:Get(0) or a[1] end)
+        return ok and v or nil
+    end
+    local function _gtrWrite(a, elem)
+        if not a then return end
+        pcall(function()
+            if type(a.Set) == "function" then a:Set(0, elem) else a[1] = elem end
+        end)
+    end
+    local function _gtrScale(body, orig, scale)
+        local geom = body.AggGeom
+        for _, kind in ipairs({"Box", "Sphere", "Sphyl"}) do
+            local prop = kind .. "Elems"
+            local a = geom and geom[prop] or body[prop]
+            local elem = _gtrFirst(a)
+            if elem then
+                if not orig[kind] then
+                    if kind == "Box" then orig[kind] = { X = elem.X, Y = elem.Y, Z = elem.Z }
+                    elseif kind == "Sphere" then orig[kind] = { Radius = elem.Radius }
+                    else orig[kind] = { Radius = elem.Radius, Length = elem.Length } end
+                end
+                for f, old in pairs(orig[kind]) do elem[f] = old * scale end
+                _gtrWrite(a, elem)
+                if geom then geom[prop] = a; body.AggGeom = geom else body[prop] = a end
+            end
+        end
+    end
+    _G._GTR_RestoreMagic = function()
+        for _, rec in pairs(_GTR_MagicRecs) do
+            for body, item in pairs(rec.Bodies) do
+                if Valid(body) then pcall(_gtrScale, body, item.Original, 1.0) end
+            end
+            for mesh in pairs(rec.Meshes) do
+                if Valid(mesh) then
+                    pcall(function()
+                        if mesh.SetPhysicsAsset then mesh:SetPhysicsAsset(rec.Asset) end
+                        mesh.PhysicsAssetOverride = rec.Asset
+                    end)
+                end
+            end
+        end
+        _GTR_MagicRecs = {}
+    end
+    _G._GTR_TickMagic = function(lp)
+        if not (_G.LexusConfig and _G.LexusConfig.MagicBulletEnabled == true) then
+            if next(_GTR_MagicRecs) then _G._GTR_RestoreMagic() end
+            return
+        end
+        if not Valid(lp) then return end
+        local scale = tonumber(_G.LexusConfig.MagicHeadScale) or 3
+        local pawns = {}
+        pcall(function()
+            local okC, list = GetCachedPlayerPawns()
+            if okC and list then pawns = list end
+        end)
+        for _, enemy in pairs(pawns) do
+            pcall(function()
+                if not Valid(enemy) or enemy == lp or enemy.TeamID == lp.TeamID then return end
+                if IsPawnDead(enemy) then return end
+                local mesh = enemy.Mesh or (type(enemy.getAvatarComponent2) == "function" and enemy:getAvatarComponent2())
+                if not Valid(mesh) then return end
+                local asset = mesh.PhysicsAssetOverride or (mesh.SkeletalMesh and mesh.SkeletalMesh.PhysicsAsset)
+                if not Valid(asset) or not asset.SkeletalBodySetups then return end
+                local rec = _GTR_MagicRecs[asset]
+                if not rec then
+                    rec = { Asset = asset, Bodies = {}, Meshes = {}, Scale = 0 }
+                    _GTR_MagicRecs[asset] = rec
+                end
+                rec.Meshes[mesh] = true
+                if rec.Scale ~= scale then
+                    local setups = asset.SkeletalBodySetups
+                    local cnt = type(setups.Num) == "function" and setups:Num() or #setups
+                    for i = 1, math.min(cnt, 50) do
+                        local setup = type(setups.Get) == "function" and setups:Get(i - 1) or setups[i]
+                        if Valid(setup) then
+                            local bn = string.lower(tostring(setup.BoneName or ""))
+                            if bn:find("head", 1, true) or bn:find("neck", 1, true) or bn:find("spine", 1, true) or bn:find("pelvis", 1, true) then
+                                local item = rec.Bodies[setup] or { Original = {} }
+                                rec.Bodies[setup] = item
+                                _gtrScale(setup, item.Original, scale)
+                            end
+                        end
+                    end
+                    rec.Scale = scale
+                    if mesh.SetPhysicsAsset then mesh:SetPhysicsAsset(asset) end
+                    mesh.PhysicsAssetOverride = asset
+                end
+            end)
+        end
+    end
+    _G._GTR_RestoreFastShoot = function()
+        for e, orig in pairs(_GTR_FastShootRecs) do
+            if Valid(e) then
+                pcall(function()
+                    if orig.BulletFireSpeed ~= nil then e.BulletFireSpeed = orig.BulletFireSpeed end
+                    if orig.ShootInterval ~= nil then e.ShootInterval = orig.ShootInterval end
+                end)
+            end
+        end
+        _GTR_FastShootRecs = {}
+    end
+    _G._GTR_TickFastShoot = function(lp)
+        if not (_G.LexusConfig and _G.LexusConfig.FastShootEnabled == true) then
+            if next(_GTR_FastShootRecs) then _G._GTR_RestoreFastShoot() end
+            return
+        end
+        if not Valid(lp) then return end
+        pcall(function()
+            local wm = lp.WeaponManagerComponent or (lp.GetWeaponManager and lp:GetWeaponManager())
+            local w = (Valid(wm) and wm.GetCurrentUsingWeapon and wm:GetCurrentUsingWeapon()) or (wm and wm.CurrentWeaponReplicated)
+            if not Valid(w) then return end
+            for _, e in ipairs({ w.ShootWeaponEntityComp, w.ShootWeaponEntity_GEN_VARIABLE, w.ShootWeaponEntity, w.ShootWeaponComponent and w.ShootWeaponComponent.ShootWeaponEntityComponent }) do
+                if Valid(e) then
+                    if not _GTR_FastShootRecs[e] then
+                        _GTR_FastShootRecs[e] = { BulletFireSpeed = e.BulletFireSpeed, ShootInterval = e.ShootInterval }
+                    end
+                    e.BulletFireSpeed = 1.5e10
+                    e.ShootInterval = 1.0e-4
+                end
+            end
+        end)
+    end
+    _G._GTR_RestoreSpeed = function()
+        pcall(function()
+            local c = _GTR_SpeedState.char
+            if Valid(c) and c.AttrModifyComp and _GTR_SpeedState.modifyId then
+                pcall(function() c.AttrModifyComp:RemoveModifyItem(_GTR_SpeedState.modifyId) end)
+            end
+        end)
+        _GTR_SpeedState.modifyId = nil
+        _GTR_SpeedState.hash = ""
+    end
+    _G._GTR_TickSpeed = function(lp)
+        if not (_G.LexusConfig and _G.LexusConfig.FastSpeedEnabled == true) then
+            if _GTR_SpeedState.modifyId then _G._GTR_RestoreSpeed() end
+            return
+        end
+        if not Valid(lp) or not lp.AttrModifyComp then return end
+        local pct = tonumber(_G.LexusConfig.FastSpeedPercent) or 145
+        local h = tostring(lp) .. ":" .. tostring(pct)
+        if _GTR_SpeedState.hash == h then return end
+        _G._GTR_RestoreSpeed()
+        local rate = (pct / 100.0) - 1.0
+        pcall(function()
+            _GTR_SpeedState.modifyId = lp.AttrModifyComp:AddModifyItemAndCache("SpeedRate", 0, rate, true, lp, false)
+            _GTR_SpeedState.char = lp
+            _GTR_SpeedState.hash = h
+        end)
+    end
+    _G._GTR_TickFastCar = function(lp)
+        if not (_G.LexusConfig and _G.LexusConfig.FastCarEnabled == true) or not Valid(lp) then return end
+        pcall(function()
+            local veh = (lp.GetCurrentVehicle and lp:GetCurrentVehicle()) or lp.CurrentVehicle
+            if not Valid(veh) then return end
+            local rc = veh.RootComponent
+            if not Valid(rc) or type(rc.SetAllPhysicsLinearVelocity) ~= "function" then return end
+            local vel = rc.ComponentVelocity or (type(rc.GetPhysicsLinearVelocity) == "function" and rc:GetPhysicsLinearVelocity())
+            if not vel then return end
+            local spd = math.sqrt((vel.X or 0)^2 + (vel.Y or 0)^2)
+            local maxSpd = (tonumber(_G.LexusConfig.FastCarSpeed) or 40) * 60
+            if spd > 80 and spd < maxSpd then
+                local nx = (vel.X / spd) * math.min(maxSpd, spd * 1.25)
+                local ny = (vel.Y / spd) * math.min(maxSpd, spd * 1.25)
+                local FV = import("Vector")
+                if FV then rc:SetAllPhysicsLinearVelocity(FV(nx, ny, vel.Z or 0), false) end
+            end
+        end)
     end
 end
 
