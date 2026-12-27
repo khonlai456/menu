@@ -1,54 +1,22 @@
 import SwiftUI
 
-enum MeoCheatTab: String, CaseIterable, Identifiable {
-    case main = "Chính"
-    case esp = "ESP"
-    case aim = "Aim"
-    case skin = "Đổi Đồ"
-    case report = "Check Tố"
-
-    var id: String { rawValue }
-}
-
-final class MeoCheatConfig: ObservableObject {
-    @Published var espEnabled = true
-    @Published var checkEloCancel = false
-    @Published var unlockSkinVIP = false
-    @Published var aimPredict = false
-    @Published var autoExecutePunish = false
-    @Published var checkProfile = false
-    @Published var cameraScale: Double = 2.2
-
-    // ESP sub-options
-    @Published var espBox = true
-    @Published var espLine = true
-    @Published var espHealth = true
-    @Published var espCooldown = true
-    @Published var espMinimap = true
-
-    // Aim sub-options
-    @Published var aimFovRadius: Double = 120
-    @Published var aimSmooth: Double = 0.65
-    @Published var aimTargetLowestHP = true
-
-    var cameraLabel: String {
-        let formatted = String(format: "%.1fx", cameraScale)
-        if cameraScale >= 2.5 { return "\(formatted) Siêu Xa" }
-        if cameraScale >= 2.0 { return "\(formatted) Rất Xa" }
-        if cameraScale >= 1.5 { return "\(formatted) Xa" }
-        return "\(formatted) Mặc Định"
-    }
-}
-
 struct MeoCheatMenuView: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var config = MeoCheatConfig()
+    @StateObject private var config: MeoCheatConfig
+    @StateObject private var logic: MeoCheatFeatureLogic
     @State private var activeTab: MeoCheatTab = .main
     @State private var isCollapsed = false
+    @GestureState private var dragDelta: CGSize = .zero
 
     private let gold = Color(red: 0.96, green: 0.80, blue: 0.24)
     private let panelBg = Color(red: 0.09, green: 0.10, blue: 0.12).opacity(0.95)
     private let cardBg = Color(red: 0.14, green: 0.15, blue: 0.18)
+
+    init() {
+        let cfg = MeoCheatConfig()
+        _config = StateObject(wrappedValue: cfg)
+        _logic = StateObject(wrappedValue: MeoCheatFeatureLogic(config: cfg))
+    }
 
     var body: some View {
         ZStack {
@@ -66,20 +34,47 @@ struct MeoCheatMenuView: View {
         VStack {
             HStack(spacing: 8) {
                 ForEach(["S", "TT", "BD", "AIM", "EDR"], id: \.self) { tag in
+                    let active = isQuickPillActive(tag)
                     Button {
-                        if tag == "S" { isCollapsed = false }
+                        logic.handleQuickPill(tag) { isCollapsed = false }
                     } label: {
                         Text(tag)
                             .font(.caption.bold())
-                            .foregroundStyle(tag == "S" ? .black : .white)
-                            .frame(width: 34, height: 34)
-                            .background(tag == "S" ? gold : cardBg, in: Circle())
-                            .overlay(Circle().strokeBorder(gold.opacity(0.55), lineWidth: 1))
+                            .foregroundStyle(active ? .black : .white)
+                            .frame(width: 36, height: 36)
+                            .background(active ? gold : cardBg, in: Circle())
+                            .overlay(Circle().strokeBorder(gold.opacity(0.65), lineWidth: 1))
                     }
                 }
             }
+            .padding(6)
+            .background(panelBg, in: Capsule())
+            .offset(
+                x: config.settings.pillOffsetX + dragDelta.width,
+                y: config.settings.pillOffsetY + dragDelta.height
+            )
+            .gesture(
+                DragGesture()
+                    .updating($dragDelta) { value, state, _ in
+                        state = value.translation
+                    }
+                    .onEnded { value in
+                        config.settings.pillOffsetX += value.translation.width
+                        config.settings.pillOffsetY += value.translation.height
+                    }
+            )
             .padding(.top, 20)
             Spacer()
+        }
+    }
+
+    private func isQuickPillActive(_ tag: String) -> Bool {
+        switch tag {
+        case "S": return true
+        case "TT", "BD": return config.settings.autoExecutePunish
+        case "AIM": return config.settings.aimPredict
+        case "EDR": return config.settings.espEnabled
+        default: return false
         }
     }
 
@@ -88,6 +83,12 @@ struct MeoCheatMenuView: View {
             headerBar
             tabContent
             cameraSliderCard
+            if let status = logic.statusMessage {
+                Text(status)
+                    .font(.caption2)
+                    .foregroundStyle(gold)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             footerBar
         }
         .padding(16)
@@ -156,49 +157,67 @@ struct MeoCheatMenuView: View {
         switch activeTab {
         case .main:
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                featureCard(icon: "circle.inset.filled", title: "ESP", subtitle: "Bật/tắt tổng • Chỉnh chi tiết ở", isOn: $config.espEnabled)
-                featureCard(icon: "eye.circle", title: "CHECK ELO - HUỶ", subtitle: "Xem ELO hai đội và huỷ ở màn", isOn: $config.checkEloCancel)
-                featureCard(icon: "sparkles", title: "UNLOCK SKIN VIP", subtitle: "Mở khoá full skin, hiệu ứng hạ", isOn: $config.unlockSkinVIP)
-                featureCard(icon: "scope", title: "AIM ĐOÁN HƯỚNG", subtitle: "Đón hướng bậc 2 (25 tướng)", isOn: $config.aimPredict)
-                featureCard(icon: "bolt.shield", title: "BỌC PHÁ & TRỪNG", subtitle: "Bộc Phá & Trừng Trị tự động", isOn: $config.autoExecutePunish)
-                featureCard(icon: "person.text.rectangle", title: "CHECK PROFILE", subtitle: "Xem hồ sơ 2 đội lúc chọn", isOn: $config.checkProfile)
+                featureCard(icon: "circle.inset.filled", title: "ESP", subtitle: "Bật/tắt tổng • Chỉnh chi tiết ở", isOn: $config.settings.espEnabled)
+                featureCard(icon: "eye.circle", title: "CHECK ELO - HUỶ", subtitle: "Xem ELO hai đội và huỷ ở màn", isOn: $config.settings.checkEloCancel)
+                featureCard(icon: "sparkles", title: "UNLOCK SKIN VIP", subtitle: "Mở khoá full skin, hiệu ứng hạ", isOn: $config.settings.unlockSkinVIP)
+                featureCard(icon: "scope", title: "AIM ĐOÁN HƯỚNG", subtitle: "Đón hướng bậc 2 (\(config.settings.aimHeroCount) tướng)", isOn: $config.settings.aimPredict)
+                featureCard(icon: "bolt.shield", title: "BỌC PHÁ & TRỪNG", subtitle: "Bộc Phá & Trừng Trị tự động", isOn: $config.settings.autoExecutePunish)
+                featureCard(icon: "person.text.rectangle", title: "CHECK PROFILE", subtitle: "Xem hồ sơ 2 đội lúc chọn", isOn: $config.settings.checkProfile)
             }
         case .esp:
             VStack(spacing: 8) {
-                featureCard(icon: "square.dashed", title: "ESP KHUNG", subtitle: "Hiển thị khung định vị địch", isOn: $config.espBox)
-                featureCard(icon: "line.diagonal", title: "ESP TIA", subtitle: "Kẻ tia nối tới tướng địch", isOn: $config.espLine)
-                featureCard(icon: "heart.fill", title: "ESP MÁU & NĂNG LƯỢNG", subtitle: "Thanh HP/MP chính xác", isOn: $config.espHealth)
-                featureCard(icon: "timer", title: "ESP HỒI CHIÊU", subtitle: "Hiện thời gian hồi chiêu cuối & phép", isOn: $config.espCooldown)
-                featureCard(icon: "map", title: "ESP MINIMAP", subtitle: "Hiện vị trí địch trên bản đồ nhỏ", isOn: $config.espMinimap)
+                featureCard(icon: "square.dashed", title: "ESP KHUNG", subtitle: "Hiển thị khung định vị địch", isOn: $config.settings.espBox)
+                featureCard(icon: "line.diagonal", title: "ESP TIA", subtitle: "Kẻ tia nối tới tướng địch", isOn: $config.settings.espLine)
+                featureCard(icon: "heart.fill", title: "ESP MÁU & NĂNG LƯỢNG", subtitle: "Thanh HP/MP chính xác", isOn: $config.settings.espHealth)
+                featureCard(icon: "timer", title: "ESP HỒI CHIÊU", subtitle: "Hiện thời gian hồi chiêu cuối & phép", isOn: $config.settings.espCooldown)
+                featureCard(icon: "map", title: "ESP MINIMAP", subtitle: "Hiện vị trí địch trên bản đồ nhỏ", isOn: $config.settings.espMinimap)
             }
         case .aim:
             VStack(spacing: 10) {
-                featureCard(icon: "scope", title: "AIM ĐOÁN HƯỚNG", subtitle: "Dự đoán quỹ đạo di chuyển", isOn: $config.aimPredict)
-                featureCard(icon: "target", title: "ƯU TIÊN MÁU THẤP", subtitle: "Khoá mục tiêu ít máu nhất", isOn: $config.aimTargetLowestHP)
+                featureCard(icon: "scope", title: "AIM ĐOÁN HƯỚNG", subtitle: "Dự đoán quỹ đạo di chuyển", isOn: $config.settings.aimPredict)
+                featureCard(icon: "target", title: "ƯU TIÊN MÁU THẤP", subtitle: "Khoá mục tiêu ít máu nhất", isOn: $config.settings.aimTargetLowestHP)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("BÁN KÍNH AIM").font(.caption.bold()).foregroundStyle(.white)
                         Spacer()
-                        Text("\(Int(config.aimFovRadius)) px").font(.caption.bold()).foregroundStyle(gold)
+                        Text("\(Int(config.settings.aimFovRadius)) px").font(.caption.bold()).foregroundStyle(gold)
                     }
-                    Slider(value: $config.aimFovRadius, in: 40...260, step: 5).tint(gold)
+                    Slider(value: $config.settings.aimFovRadius, in: 40...260, step: 5).tint(gold)
+                    HStack {
+                        Text("ĐỘ MƯỢT AIM").font(.caption.bold()).foregroundStyle(.white)
+                        Spacer()
+                        Text(String(format: "%.2f", config.settings.aimSmooth)).font(.caption.bold()).foregroundStyle(gold)
+                    }
+                    Slider(value: $config.settings.aimSmooth, in: 0.1...1.0, step: 0.05).tint(gold)
                 }
                 .padding(12)
                 .background(cardBg, in: RoundedRectangle(cornerRadius: 12))
             }
         case .skin:
             VStack(spacing: 10) {
-                featureCard(icon: "sparkles", title: "UNLOCK SKIN VIP", subtitle: "Kích hoạt skin SS/SSS & hiệu ứng hạ", isOn: $config.unlockSkinVIP)
-                Text("Áp dụng gói Thanos/HeroSkin_1..4.bytes khi vào trận.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
+                featureCard(icon: "sparkles", title: "UNLOCK SKIN VIP", subtitle: "Kích hoạt skin SS/SSS & hiệu ứng hạ", isOn: $config.settings.unlockSkinVIP)
+                HStack(spacing: 10) {
+                    Button(logic.isApplyingPatch ? "Đang cài..." : "Cài Gói Skin & Lua") {
+                        Task { await logic.applySkinAndPatchPack() }
+                    }
+                    .buttonStyle(AppButtonStyle(kind: .primary))
+                    .disabled(logic.isApplyingPatch)
+
+                    Button("Gỡ Gói") {
+                        Task { await logic.restoreOriginalFiles() }
+                    }
+                    .buttonStyle(AppButtonStyle(kind: .destructive))
+                    .disabled(logic.isApplyingPatch)
+                }
             }
         case .report:
             VStack(spacing: 10) {
-                featureCard(icon: "eye.circle", title: "CHECK ELO - HUỶ", subtitle: "Kiểm tra Elo & lịch sử tố cáo", isOn: $config.checkEloCancel)
-                featureCard(icon: "person.text.rectangle", title: "CHECK PROFILE", subtitle: "Xem thông tin 2 đội lúc ban/pick", isOn: $config.checkProfile)
+                featureCard(icon: "eye.circle", title: "CHECK ELO - HUỶ", subtitle: "Kiểm tra Elo & lịch sử tố cáo", isOn: $config.settings.checkEloCancel)
+                featureCard(icon: "person.text.rectangle", title: "CHECK PROFILE", subtitle: "Xem thông tin 2 đội lúc ban/pick", isOn: $config.settings.checkProfile)
+                Button("Mở CheckTo Overlay") {
+                    logic.attachLWSCheckToOverlay()
+                }
+                .buttonStyle(AppButtonStyle(kind: .secondary))
             }
         }
     }
@@ -258,13 +277,13 @@ struct MeoCheatMenuView: View {
             }
 
             HStack(spacing: 10) {
-                Button { config.cameraScale = max(1.0, (config.cameraScale - 0.1)) } label: {
+                Button { logic.adjustCameraScale(by: -0.1) } label: {
                     Image(systemName: "minus").font(.caption.bold()).foregroundStyle(.white)
                         .frame(width: 24, height: 24).background(Color.white.opacity(0.08), in: Circle())
                 }
-                Slider(value: $config.cameraScale, in: 1.0...3.0, step: 0.1)
+                Slider(value: $config.settings.cameraScale, in: 1.0...3.0, step: 0.1)
                     .tint(gold)
-                Button { config.cameraScale = min(3.0, (config.cameraScale + 0.1)) } label: {
+                Button { logic.adjustCameraScale(by: 0.1) } label: {
                     Image(systemName: "plus").font(.caption.bold()).foregroundStyle(.white)
                         .frame(width: 24, height: 24).background(Color.white.opacity(0.08), in: Circle())
                 }
@@ -289,6 +308,11 @@ struct MeoCheatMenuView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer()
+            Button("Reset") {
+                config.resetToDefaults()
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
             Button {
                 isCollapsed = true
             } label: {
