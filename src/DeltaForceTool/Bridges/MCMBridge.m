@@ -20,7 +20,7 @@ typedef struct {
     void (*object_free)(mcm_object_t);
     mcm_xpc_t (*xpc_array_create)(const mcm_xpc_t *, size_t);
     void (*xpc_array_set_string)(mcm_xpc_t, size_t, const char *);
-    void (*xpc_release)(mcm_xpc_t);
+    void (*release_xpc)(mcm_xpc_t);
 } MCMAPI;
 
 static MCMAPI *MCMSharedAPI(void) {
@@ -42,7 +42,7 @@ static MCMAPI *MCMSharedAPI(void) {
         api.object_free = dlsym(api.handle, "container_object_free");
         api.xpc_array_create = dlsym(RTLD_DEFAULT, "xpc_array_create");
         api.xpc_array_set_string = dlsym(RTLD_DEFAULT, "xpc_array_set_string");
-        api.xpc_release = dlsym(RTLD_DEFAULT, "xpc_release");
+        api.release_xpc = dlsym(RTLD_DEFAULT, "xpc_release");
     });
     return &api;
 }
@@ -90,12 +90,12 @@ BOOL MCMSafeIdentifier(NSString *identifier) {
             if (grpArr) {
                 api->xpc_array_set_string(grpArr, (size_t)-1, group.UTF8String);
                 api->query_set_group_identifiers(q, grpArr);
-                if (api->xpc_release) api->xpc_release(grpArr);
+                if (api->release_xpc) api->release_xpc(grpArr);
             }
         } else if (api->query_set_identifiers) {
             api->query_set_identifiers(q, idArr);
         }
-        if (api->xpc_release) api->xpc_release(idArr);
+        if (api->release_xpc) api->release_xpc(idArr);
     }
 
     if (api->query_operation_set_flags) api->query_operation_set_flags(q, 0x900000000ULL);
