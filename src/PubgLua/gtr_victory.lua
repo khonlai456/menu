@@ -70321,11 +70321,11 @@ _G.xerr0rUI_Start = function()
         sub = srgb(162, 162, 178),
         dim = srgb(112, 112, 128),
         white = srgb(255, 255, 255),
-        on = srgb(0, 190, 255),
-        blue = srgb(10, 132, 255),
+        on = srgb(0, 229, 255),
+        blue = srgb(0, 136, 255),
         green = srgb(48, 209, 88),
         red = srgb(255, 69, 58),
-        off = srgb(82, 82, 95),
+        off = srgb(34, 46, 60),
         thumb = srgb(120, 120, 138),
         pillFill = srgb(88, 86, 214),
         pillRim = srgb(140, 138, 255),
@@ -71227,14 +71227,16 @@ _G.xerr0rUI_Start = function()
         labelBlock(host, x + 16 + indent, ly, w - 16 - indent - 136, title, sub, risk, 5)
 
         local plusCx, minusCx = x + w - 27, x + w - 117
+        local sliderTrackCol = (UI.T and UI.T.cyber) and srgb(0, 136, 255) or (UI.accent or P.blue)
+        local sliderThumbCol = (UI.T and UI.T.cyber) and srgb(0, 255, 255) or P.white
         local valueText = text(host, "", x + w - 98, ly, 52, 12, (UI.accent or P.blue), 6, 1, true)
         local tx, tw, ty = x + 16 + indent, w - 32 - indent, y + h - 17
         local TH = 16
         rrect(host, tx, ty - 2, tw, 4, 2, P.off, 5)
-        local fillCap = dot(host, tx + 2, ty, 4, (UI.accent or P.blue), 6)
-        local fillBody = flat(host, tx + 2, ty - 2, 4, 4, (UI.accent or P.blue), 6)
+        local fillCap = dot(host, tx + 2, ty, 4, sliderTrackCol, 6)
+        local fillBody = flat(host, tx + 2, ty - 2, 4, 4, sliderTrackCol, 6)
         local ts = softShadow(host, tx, ty - TH / 2 + 1, TH + 6, TH + 6, 0.4, 7)
-        local thumb = dot(host, tx + TH / 2, ty, TH, P.white, 8)
+        local thumb = dot(host, tx + TH / 2, ty, TH, sliderThumbCol, 8)
         local tpart = thumb and thumb.parts[1]
         local s = { shown = nil, applied = nil }
         local function curValue()
@@ -71319,7 +71321,7 @@ _G.xerr0rUI_Start = function()
         end }
     end
 
-    local ACCENT = rgb(255, 59, 48)
+    local ACCENT = srgb(0, 229, 255)
     local RAIL_DEF = {
         { id = "Aim", title = "Tự Ngắm", glyph = "g_aim", color = ACCENT,
           tabs = { "General", "Sniper", "Shotgun", "Hipfire", "Scope", "Mortar" } },
@@ -71340,10 +71342,10 @@ _G.xerr0rUI_Start = function()
 
     local THEMES = {
         cyber = {
-            text = srgb(232, 246, 255), sub = srgb(125, 175, 210),
-            card = srgb(13, 28, 48), panel = srgb(8, 17, 32), inner = srgb(16, 36, 62), rim = srgb(28, 110, 168),
-            glass = { 8, 17, 32 }, rimGlass = { 0, 200, 255, 0.35 },
-            art = true, bg = "victory_cyber_bg", ring = srgb(0, 185, 255),
+            text = srgb(232, 246, 255), sub = srgb(135, 182, 218),
+            card = srgb(16, 31, 48), panel = srgb(10, 20, 34), inner = srgb(20, 36, 54), rim = srgb(0, 63, 102),
+            glass = { 10, 20, 34 }, rimGlass = { 0, 229, 255, 0.45 },
+            art = true, bg = "victory_cyber_bg", ring = srgb(0, 229, 255),
             ornaments = "none", cyber = true, shadow = true,
         },
         christmas = {
@@ -72001,21 +72003,21 @@ _G.xerr0rUI_Start = function()
         end
         if t.cyber then
             -- Middle content panel frame (left of golden-winged VICTORY emblem)
-            rrect(host, PX0 - 1, 137, PANEL_W + 2, MENU_H - 157, 12, srgb(24, 110, 170, 0.72), 7)
-            rrect(host, PX0, 138, PANEL_W, MENU_H - 159, 11, srgb(8, 18, 34, 0.90), 8)
-            rrect(host, PX0 + 18, 137, 90, 2, 1, srgb(0, 215, 255, 0.95), 9)
+            rrect(host, PX0 - 1, 137, PANEL_W + 2, MENU_H - 157, 12, srgb(0, 63, 102, 0.90), 7)
+            rrect(host, PX0, 138, PANEL_W, MENU_H - 159, 11, srgb(16, 31, 48, 0.92), 8)
+            rrect(host, PX0 + 18, 137, 96, 2, 1, srgb(0, 229, 255, 0.95), 9)
             -- Header title next to top-left emblem
             text(host, "VICTORY", 84, 34, 130, 18, P.text, 24, 0, true)
-            text(host, "CONFIG", 184, 34, 110, 18, srgb(0, 212, 255), 24, 0, true)
-            rrect(host, 272, 23, 38, 20, 5, srgb(0, 212, 255, 0.85), 23)
-            rrect(host, 273, 24, 36, 18, 4, srgb(8, 22, 42, 0.95), 24)
-            text(host, "VIP", 273, 33, 36, 10, srgb(0, 225, 255), 25, 1, true)
+            text(host, "CONFIG", 184, 34, 110, 18, srgb(0, 229, 255), 24, 0, true)
+            rrect(host, 272, 23, 38, 20, 5, srgb(255, 215, 0, 0.90), 23)
+            rrect(host, 273, 24, 36, 18, 4, srgb(16, 31, 48, 0.96), 24)
+            text(host, "VIP", 273, 33, 36, 10, srgb(255, 215, 0), 25, 1, true)
             text(host, "VERSION 5.2 PRO  |  VICTORY VIP", 84, 55, 260, 9, P.sub, 24, 0, false)
-            -- Framed rail buttons
+            -- Framed rail buttons (#101F30 Normal, #003F66 Faint Cyber Outline)
             for i = 1, #RAIL_DEF do
                 local py = RAIL_Y + (i - 1) * RAIL_PITCH
-                rrect(host, RAIL_X - 1, py - 1, RAIL_W + 2, RAIL_ITEM_H + 2, 9, srgb(24, 105, 165, 0.65), 24)
-                rrect(host, RAIL_X, py, RAIL_W, RAIL_ITEM_H, 8, srgb(10, 22, 42, 0.88), 25)
+                rrect(host, RAIL_X - 1, py - 1, RAIL_W + 2, RAIL_ITEM_H + 2, 9, srgb(0, 63, 102, 0.85), 24)
+                rrect(host, RAIL_X, py, RAIL_W, RAIL_ITEM_H, 8, srgb(16, 31, 48, 0.92), 25)
             end
         elseif t.ornaments == "winter" then
             artLayer(host, "winter_premium_glass", 3)
@@ -72081,7 +72083,15 @@ _G.xerr0rUI_Start = function()
             local cy = py + RAIL_ITEM_H / 2
             glyph(host, r.glyph, RAIL_X + 22, cy, 18, P.text, 27)
             text(host, r.title, RAIL_X + 46, cy, RAIL_W - 52, 13, P.text, 27, 0, true)
-            transparentButton(host, RAIL_X, py, RAIL_W, RAIL_ITEM_H, 28, function() UI.SelectRail(r.id) end)
+            transparentButton(host, RAIL_X, py, RAIL_W, RAIL_ITEM_H, 28, function()
+                if t.cyber and UI.railPill then
+                    pcall(function() paintAll(UI.railPill, srgb(0, 255, 255)) end)
+                    later(0.14, function()
+                        if UI.railPill then pcall(function() paintAll(UI.railPill, srgb(0, 229, 255)) end) end
+                    end)
+                end
+                UI.SelectRail(r.id)
+            end)
         end
 
         if not t.cyber then
