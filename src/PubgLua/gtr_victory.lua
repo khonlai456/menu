@@ -71487,7 +71487,7 @@ _G.xerr0rUI_Start = function()
         if not UI.pageHost then return end
         local host = UI.pageHost.w
         local y = renderStack(host, tabRows(State.Rail, State.Tab))
-        UI.contentH = y + 4
+        UI.contentH = y + 36
         setSize(UI.pageHost, VIEW_W, UI.contentH)
         UI.SetScroll(keep)
         UI.pageSig = UI.PageSig()
@@ -72066,6 +72066,17 @@ _G.xerr0rUI_Start = function()
                     local i = UI.PickFinger(UI.scrollPressAt)
                     local p = i and t[i]
                     if p then d.finger = i; d.sry = p.ry; d.origin = UI.scroll or 0; d.moved = false; UI.scrollPressAt = nil end
+                end
+            elseif not (UI.menuDrag and UI.menuDrag.finger ~= nil) and not UI.busy then
+                local k = UI.k or 1
+                local vx1 = (UI.menuX or 0) + VIEW_X * k
+                local vy1 = (UI.menuY or 0) + VIEW_Y * k
+                local vx2, vy2 = vx1 + VIEW_W * k, vy1 + VIEW_H * k
+                for i, p in pairs(t) do
+                    if p and p.down and p.rx >= vx1 and p.rx <= vx2 and p.ry >= vy1 and p.ry <= vy2 then
+                        d.finger = i; d.sry = p.ry; d.origin = UI.scroll or 0; d.moved = false
+                        break
+                    end
                 end
             end
         else
