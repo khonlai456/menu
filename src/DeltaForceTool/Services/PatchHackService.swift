@@ -51,7 +51,31 @@ enum PatchHackTargetResult: Identifiable, Hashable {
     }
 }
 
+enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
+    case meoCheatV6 = "meo_v6"
+    case custom = "custom"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .meoCheatV6: return "Mèo Cheat • v6 (Mặc định)"
+        case .custom: return "Menu Khác (File / Link)"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .meoCheatV6: return "Menu tích hợp sẵn trong app"
+        case .custom: return "Dùng file .bin/.bytes hoặc link tải riêng"
+        }
+    }
+}
+
 enum PatchHackService {
+    static let menuChoiceKey = "patchHack.lienQuanMenuChoice"
+    static let customMenuFilenameKey = "patchHack.lienQuanCustomFilename"
+    static let customMenuURLKey = "3105.online.url.lienquan"
     struct PakRemoteInfo {
         let fingerprint: String
         let contentLength: Int64
@@ -104,8 +128,55 @@ enum PatchHackService {
         return SymmetricKey(data: bytes)
     }
 
+    static var selectedLienQuanMenu: LienQuanMenuChoice {
+        get {
+            let raw = UserDefaults.standard.string(forKey: menuChoiceKey) ?? LienQuanMenuChoice.meoCheatV6.rawValue
+            return LienQuanMenuChoice(rawValue: raw) ?? .meoCheatV6
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: menuChoiceKey)
+        }
+    }
+
+    static var customMenuDirectory: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("CustomMenus", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static var customMenuFileURL: URL {
+        customMenuDirectory.appendingPathComponent("lienquan_custom_menu.bin")
+    }
+
+    static var customMenuFilename: String {
+        get { UserDefaults.standard.string(forKey: customMenuFilenameKey) ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: customMenuFilenameKey) }
+    }
+
+    static func saveCustomMenuFile(from sourceURL: URL) throws -> String {
+        let scoped = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { sourceURL.stopAccessingSecurityScopedResource() }
+        }
+        let data = try Data(contentsOf: sourceURL)
+        guard !data.isEmpty, data.count <= 0x600_0000 else {
+            throw PatchPackageError.sizeLimitExceeded
+        }
+        try FileManager.default.createDirectory(at: customMenuDirectory, withIntermediateDirectories: true)
+        try data.write(to: customMenuFileURL, options: .atomic)
+        let name = sourceURL.lastPathComponent
+        customMenuFilename = name
+        return name
+    }
+
+    static func clearCustomMenuFile() {
+        try? FileManager.default.removeItem(at: customMenuFileURL)
+        customMenuFilename = ""
+    }
+
     static var downloadURL: URL {
-        if let raw = UserDefaults.standard.string(forKey: "3105.online.url.lienquan"),
+        if let raw = UserDefaults.standard.string(forKey: customMenuURLKey),
            let validated = validatedOnlineURL(raw) {
             return validated
         }
@@ -137,6 +208,26 @@ enum PatchHackService {
     }
 
     static func fetchRemoteInfo() async -> PakRemoteInfo? {
+        if selectedLienQuanMenu == .custom {
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: customMenuFileURL.path),
+               let size = attrs[.size] as? Int64, size > 0 {
+                return PakRemoteInfo(fingerprint: "custom-file-\(customMenuFilename)-\(size)", contentLength: size)
+            }
+            guard let raw = UserDefaults.standard.string(forKey: customMenuURLKey),
+                  let customURL = validatedOnlineURL(raw) else {
+                return nil
+            }
+            var req = URLRequest(url: customURL)
+            req.httpMethod = "HEAD"
+            req.timeoutInterval = 8
+            guard let (_, resp) = try? await URLSession.shared.data(for: req),
+                  let http = resp as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode) else {
+                return nil
+            }
+            return PakRemoteInfo(fingerprint: fingerprint(for: http), contentLength: http.expectedContentLength)
+        }
+
         if let embeddedURL = Bundle.main.url(forResource: "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244", withExtension: "bin"),
            let attrs = try? FileManager.default.attributesOfItem(atPath: embeddedURL.path),
            let size = attrs[.size] as? Int64 {
@@ -155,6 +246,29 @@ enum PatchHackService {
     }
 
     static func downloadPakData(onProgress: ((Double) -> Void)? = nil) async throws -> (data: Data, fingerprint: String) {
+        if selectedLienQuanMenu == .custom {
+            if let data = try? Data(contentsOf: customMenuFileURL), !data.isEmpty {
+                onProgress?(1.0)
+                let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                return (data, "custom-\(digest)")
+            }
+            guard let raw = UserDefaults.standard.string(forKey: customMenuURLKey),
+                  let customURL = validatedOnlineURL(raw) else {
+                throw NSError(
+                    domain: "PatchHackService",
+                    code: 404,
+                    userInfo: [NSLocalizedDescriptionKey: "Chưa chọn file hoặc nhập link Menu khác cho Liên Quân"]
+                )
+            }
+            let delegate = PakDownloadDelegate(onProgress: onProgress)
+            let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+            defer { session.invalidateAndCancel() }
+            let (data, resp) = try await session.data(from: customURL)
+            let fp = (resp as? HTTPURLResponse).map(fingerprint(for:))
+                ?? SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return (data, "custom-\(fp)")
+        }
+
         if let embeddedURL = Bundle.main.url(forResource: "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244", withExtension: "bin"),
            let data = try? Data(contentsOf: embeddedURL), !data.isEmpty {
             onProgress?(1.0)
@@ -185,6 +299,22 @@ enum PatchHackService {
             let box = try AES.GCM.SealedBox(combined: combined)
             let innerData = try AES.GCM.open(box, using: outerSymmetricKey, authenticating: outerAAD)
             return try PatchPackageCodec.decode(data: innerData, origin: .remote(downloadURL)).project
+        }
+        if let decoded = try? PatchPackageCodec.decode(data: data, origin: .remote(downloadURL)).project {
+            return decoded
+        }
+        if selectedLienQuanMenu == .custom {
+            let rule = PatchRule(
+                bundleID: "com.garena.game.kgvn",
+                relativePath: "Documents/Resources/1.64.1/MetalGear.pkg.bytes",
+                replacementFilename: customMenuFilename.isEmpty ? "MetalGear.pkg.bytes" : customMenuFilename,
+                replacementData: data
+            )
+            return PatchProject(
+                name: customMenuFilename.isEmpty ? "Custom Liên Quân Menu" : customMenuFilename,
+                bundleIdentifiers: ["com.garena.game.kgvn"],
+                rules: [rule]
+            )
         }
         return try PatchPackageCodec.decode(data: data, origin: .remote(downloadURL)).project
     }
@@ -277,7 +407,9 @@ enum PatchHackService {
         }
 
         let backupRoot = pakCacheDirectory.appendingPathComponent("Backups/\(target.bundleID)", isDirectory: true)
-        let paths = AppliedPatchRegistry.load(forKey: target.bundleID)?.targets.map(\.relativePath) ?? fallbackRelativePaths
+        let registryPaths = AppliedPatchRegistry.load(forKey: target.bundleID)?.targets.map(\.relativePath) ?? []
+        var seen = Set<String>()
+        let paths = (registryPaths + fallbackRelativePaths).filter { seen.insert($0).inserted }
 
         var restored = 0
         for rel in paths {

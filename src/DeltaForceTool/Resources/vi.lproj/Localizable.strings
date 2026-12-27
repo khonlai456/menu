@@ -510,7 +510,7 @@
 "ph.status_unsupported" = "Không hỗ trợ";
 "ph.targets" = "Mục tiêu";
 "ph.title" = "VICTORY";
-"ph.unpatch" = "Hoàn tác (%lld)";
+"ph.unpatch" = "Xóa Inject (%lld)";
 "ph.unpatch_note" = "Các tệp hack đã được gỡ khỏi game đã chọn và mọi thứ trở về trạng thái ban đầu. Bạn có thể tự mở game bất cứ lúc nào.";
 "ph.update_badge" = "MỚI";
 "ph.update_button" = "Cập nhật";
