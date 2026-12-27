@@ -83875,9 +83875,8 @@ local function r0_113()
     end
 
     function _unluac_locals_0.r193_329.RENJI_SKIN_KeepResource(p712_0)
-        local r712_0 = tonumber(p712_0)
-        p712_0 = r712_0 or 0
-        return not _unluac_locals_0.r193_360(p712_0) or _unluac_locals_0.r193_361[p712_0] == true
+        local r712_0 = tonumber(p712_0) or 0
+        return r712_0 > 0
     end
 
     function _unluac_locals_0.r193_329.RENJI_SKIN_VehicleIDs()
