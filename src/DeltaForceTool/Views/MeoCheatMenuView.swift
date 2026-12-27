@@ -113,7 +113,7 @@ struct MeoCheatMenuView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("MÈO CHEAT • v6")
+                Text("VICTORY • v6")
                     .font(.subheadline.bold())
                     .foregroundStyle(.white)
                 Text("https://t.me/lwsa2006 • LifeTime")
