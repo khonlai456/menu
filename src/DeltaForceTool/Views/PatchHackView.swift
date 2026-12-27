@@ -19,6 +19,7 @@ struct PatchHackView: View {
     @State private var isUnpatchResult = false
     @State private var updateAvailable = false
     @State private var showsProgressOverlay = false
+    @State private var showsCheatMenu = false
     @State private var overlayPhase: PatchProgressPhase = .downloading
     @State private var overlayTargetName = ""
     @State private var ringSpin = false
@@ -45,6 +46,14 @@ struct PatchHackView: View {
             .navigationTitle(language.string("ph.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showsCheatMenu = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .foregroundStyle(Color(red: 0.96, green: 0.80, blue: 0.24))
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         ForEach(AppLanguage.allCases) { lang in
@@ -86,6 +95,9 @@ struct PatchHackView: View {
         }
         .sheet(isPresented: $showsResult) {
             resultSheet
+        }
+        .fullScreenCover(isPresented: $showsCheatMenu) {
+            MeoCheatMenuView()
         }
     }
 
@@ -334,6 +346,14 @@ struct PatchHackView: View {
             }
             .navigationTitle(language.string(resultTitleKey))
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showsCheatMenu = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .foregroundStyle(Color(red: 0.96, green: 0.80, blue: 0.24))
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(language.string("ph.done")) { showsResult = false }
                 }
