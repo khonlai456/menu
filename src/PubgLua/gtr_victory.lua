@@ -11315,13 +11315,20 @@ do
                 goto lbl_779
               end
             end
-            local tPos = target:GetBonePos(selBoneName, {
-              X = 0,
-              Y = 0,
-              Z = 0
-            })
-            if (not tPos or tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0) and type(target.GetSocketLocation) == "function" then
-              tPos = target:GetSocketLocation(selBoneName)
+            local tPos = nil
+            pcall(function()
+              if type(target.GetBonePos) == "function" then
+                tPos = target:GetBonePos(selBoneName, { X = 0, Y = 0, Z = 0 })
+              end
+            end)
+            if (not tPos or (tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0)) then
+              pcall(function()
+                if slua.isValid(target.Mesh) and type(target.Mesh.GetSocketLocation) == "function" then
+                  tPos = target.Mesh:GetSocketLocation(selBoneName)
+                elseif type(target.GetSocketLocation) == "function" then
+                  tPos = target:GetSocketLocation(selBoneName)
+                end
+              end)
             end
             if (not tPos or tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0) and type(target.K2_GetActorLocation) == "function" then
               tPos = target:K2_GetActorLocation()
@@ -11370,13 +11377,20 @@ do
       if not slua.isValid(bestTarget) then
         return
       end
-      local finalBonePos = bestTarget:GetBonePos(selBoneName, {
-        X = 0,
-        Y = 0,
-        Z = 0
-      })
-      if (not finalBonePos or finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0) and type(bestTarget.GetSocketLocation) == "function" then
-        finalBonePos = bestTarget:GetSocketLocation(selBoneName)
+      local finalBonePos = nil
+      pcall(function()
+        if type(bestTarget.GetBonePos) == "function" then
+          finalBonePos = bestTarget:GetBonePos(selBoneName, { X = 0, Y = 0, Z = 0 })
+        end
+      end)
+      if (not finalBonePos or (finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0)) then
+        pcall(function()
+          if slua.isValid(bestTarget.Mesh) and type(bestTarget.Mesh.GetSocketLocation) == "function" then
+            finalBonePos = bestTarget.Mesh:GetSocketLocation(selBoneName)
+          elseif type(bestTarget.GetSocketLocation) == "function" then
+            finalBonePos = bestTarget:GetSocketLocation(selBoneName)
+          end
+        end)
       end
       if (not finalBonePos or finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0) and type(bestTarget.K2_GetActorLocation) == "function" then
         finalBonePos = bestTarget:K2_GetActorLocation()
@@ -11452,14 +11466,9 @@ do
       if deltaPitch < -180 then
         deltaPitch = deltaPitch + 360
       end
-      local smoothFactor = 0.0
-      if 100 <= speedVal then
-        smoothFactor = 1.0
-      else
-        smoothFactor = speedVal / 100.0 * 0.3
-        if smoothFactor < 0.01 then
-          smoothFactor = 0.01
-        end
+      local smoothFactor = 1.0
+      if speedVal < 95 then
+        smoothFactor = math.max(0.05, math.min(1.0, speedVal / 100.0))
       end
       local finalPitch = currentRot.Pitch + deltaPitch * smoothFactor
       local finalYaw = currentRot.Yaw + deltaYaw * smoothFactor
@@ -11542,12 +11551,16 @@ do
         finalPitch = currentRot.Pitch + deltaPitchMortar * smoothFactor
         finalYaw = currentRot.Yaw + deltaYawMortar * smoothFactor
       end
-      local finalRot = {
+      local FRotator = import("Rotator")
+      local finalRot = FRotator and FRotator(finalPitch, finalYaw, 0) or {
         Pitch = finalPitch,
         Yaw = finalYaw,
         Roll = 0
       }
-      pc:SetControlRotation(finalRot, "AimTouch")
+      local okRot = pcall(pc.SetControlRotation, pc, finalRot)
+      if not okRot then
+        pcall(pc.SetControlRotation, pc, finalRot, "AimTouch")
+      end
       if isShotgun and G.Config.AimTouchSGAutoFire then
         pcall(function()
           local distToTarget = player:GetDistanceTo(bestTarget) / 100
@@ -11856,6 +11869,10 @@ do
       G.ReleaseAutoFire()
     end
     G.Config.AimTouchEnable = on
+    if on and not G.Config.AimTouchHipfire and not G.Config.AimTouchScopeAll then
+      G.Config.AimTouchHipfire = true
+      G.Config.AimTouchScopeAll = true
+    end
     if F.Wake then
       F.Wake()
     end
