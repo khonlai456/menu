@@ -3189,6 +3189,16 @@ ESPShared.TYP = {
   LineBot = g_HackShooterVIP_ESPColor(90/255, 1.0, 90/255, 1.0),
   LinePlayer = g_HackShooterVIP_ESPColor(1.0, 45/255, 45/255, 1.0),
 }
+function ESPShared.TYPScale()
+  local ch = g_HackShooterVIP_ShotESP.ViewportH
+  if not ch or ch <= 100 then
+    local _, vh = g_HackShooterVIP_ESPGetCanvasLocalSize()
+    ch = vh or 750.0
+  end
+  local s = ch / 400.0
+  if s < 1.15 then s = 1.15 elseif s > 2.4 then s = 2.4 end
+  return s
+end
 local g_HackShooterVIP_ESPTheme
 do
   local ESP_VIS_THEME = {
@@ -6669,9 +6679,10 @@ local function g_HackShooterVIP_ESPUpdateTracer(key, colorKey, color, headScreen
       local targetX, targetY = tracerTarget.X, tracerTarget.Y
 
       if headScreen then
-        local barY = headScreen.Y - 4.0 - 14.0
+        local s = ESPShared.TYPScale()
+        local barY = headScreen.Y - 4.0 * s - 14.0 * s
         targetX = headScreen.X
-        targetY = (opt.Weapon == true) and (barY - 16.0 - 3.0 - 2.0) or (barY - 2.0)
+        targetY = (opt.Weapon == true) and (barY - 16.0 * s - 3.0 * s - 2.0 * s) or (barY - 2.0 * s)
       end
       g_HackShooterVIP_ESPDrawLine(line, originCenter.X, originCenter.Y, targetX, targetY, tonumber(_G.g_HackShooterVIP_HackShooterVIPShotESP.TracerThickness) or 1.8)
     end
@@ -6996,7 +7007,10 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
     g_HackShooterVIP_ESPPaintSet(mark.Box, boxCol)
     mark.ColorKey = boxCol
   end
-  g_HackShooterVIP_ESPDrawEdges(mark.Box, boxCol, l, top, r, bot, 1.35, opt.Box == true)
+  local s = ESPShared.TYPScale()
+  local uiFont = math.max(10, math.min(16, math.floor(11.5 * (s / 1.75) + 0.5)))
+
+  g_HackShooterVIP_ESPDrawEdges(mark.Box, boxCol, l, top, r, bot, math.max(1.3, 1.2 * s), opt.Box == true)
   g_HackShooterVIP_ESPDrawDot(mark.Dot, visCol, headScreen.X, headScreen.Y, opt.Skeleton == true)
 
   local hpOn = opt.Health == true
@@ -7012,11 +7026,11 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
   local borderCol = isKnocked and ESPShared.TYP.BorderKnock or (isBot and ESPShared.TYP.BorderBot or ESPShared.TYP.BorderPlayer)
   local wpnTint = isKnocked and ESPShared.TYP.WpnKnock or (isBot and ESPShared.TYP.WpnBot or ESPShared.TYP.WpnPlayer)
 
-  local totalW = 96.0
-  local barH = 14.0
-  local badgeW = 18.0
+  local totalW = 96.0 * s
+  local barH = 14.0 * s
+  local badgeW = 18.0 * s
   local barX = cx - totalW * 0.5
-  local barY = top - 4.0 - barH
+  local barY = top - 4.0 * s - barH
   local midY = barY + barH * 0.5
 
   if hpOn or nameOn then
@@ -7045,7 +7059,7 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
         g_HackShooterVIP_ESPHide(mark.HpFill)
       end
     end
-    g_HackShooterVIP_ESPDrawEdges(mark.PlateBorder, borderCol, barX, barY, barX + totalW, barY + barH, 1.0, true)
+    g_HackShooterVIP_ESPDrawEdges(mark.PlateBorder, borderCol, barX, barY, barX + totalW, barY + barH, math.max(1.0, s), true)
 
     if not mark.TeamClock or now - mark.TeamClock >= 1.0 or now < mark.TeamClock then
       local tid = tonumber(g_HackShooterVIP_ESPGetTeamID(character)) or 0
@@ -7054,7 +7068,7 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
     end
     mark.TeamText = mark.TeamText or g_HackShooterVIP_ESPNewTextData(canvas)
     if mark.TeamText then
-      g_HackShooterVIP_ESPPlaceText(mark.TeamText, mark.TeamStr or "0", barX + badgeW * 0.5, midY, 0.5, 10, 0.5)
+      g_HackShooterVIP_ESPPlaceText(mark.TeamText, mark.TeamStr or "0", barX + badgeW * 0.5, midY, 0.5, uiFont, 0.5)
       pcall(function() if mark.TeamText.Widget then mark.TeamText.Widget:SetColorAndOpacity(ESP_WHITE) end end)
     end
 
@@ -7063,7 +7077,7 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
       if type(name) ~= "string" or name == "" then name = isBot and "BOT" or "PLAYER" end
       mark.Name = mark.Name or g_HackShooterVIP_ESPNewTextData(canvas)
       if mark.Name then
-        g_HackShooterVIP_ESPPlaceText(mark.Name, name, barX + badgeW + (totalW - badgeW) * 0.5, midY, 0.5, 10, 0.5)
+        g_HackShooterVIP_ESPPlaceText(mark.Name, name, barX + badgeW + (totalW - badgeW) * 0.5, midY, 0.5, uiFont, 0.5)
         pcall(function() if mark.Name.Widget then mark.Name.Widget:SetColorAndOpacity(ESP_WHITE) end end)
       end
     else
@@ -7083,7 +7097,7 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
     local meters = math.max(0, math.floor((tonumber(item.Distance) or 0) + 0.5))
     mark.Dist = mark.Dist or g_HackShooterVIP_ESPNewTextData(canvas)
     if mark.Dist then
-      g_HackShooterVIP_ESPPlaceText(mark.Dist, string.format("%dM", meters), barX, barY - 2.0, 1.0, 11, 0.0)
+      g_HackShooterVIP_ESPPlaceText(mark.Dist, string.format("%dM", meters), barX, barY - 2.0 * s, 1.0, uiFont, 0.0)
       if mark.DistColorSet ~= true then
         mark.DistColorSet = true
         pcall(function() if mark.Dist.Widget then mark.Dist.Widget:SetColorAndOpacity(ESPShared.TYP.Dist) end end)
@@ -7105,10 +7119,10 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
     local tex = (type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset("typ_w_" .. tostring(slot)) or nil
     if tex and g_HackShooterVIP_ESPValid(tex) then
       local meta = TYP_WEAPON_META[slot] or { w = 110, h = 24 }
-      local drawH = 16.0
-      local drawW = math.min(42.0, drawH * (meta.w / math.max(1, meta.h)))
+      local drawH = 16.0 * s
+      local drawW = math.min(42.0 * s, drawH * (meta.w / math.max(1, meta.h)))
       local wx = cx - drawW * 0.5
-      local wy = barY - drawH - 3.0
+      local wy = barY - drawH - 3.0 * s
       mark.WeaponIcon = mark.WeaponIcon or ESPShared.NewImageData(canvas)
       if mark.WeaponIcon then
         ESPShared.PlaceImage(mark.WeaponIcon, tex, wx, wy, drawW, drawH, wpnTint, stateKey)
@@ -7118,7 +7132,7 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
       g_HackShooterVIP_ESPSetWidgetShown(mark.WeaponIcon, false)
       mark.Weapon = mark.Weapon or g_HackShooterVIP_ESPNewTextData(canvas)
       if mark.Weapon then
-        g_HackShooterVIP_ESPPlaceText(mark.Weapon, mark.WeaponLabel or "?", cx, barY - 3.0, 1.0, 10, 0.5)
+        g_HackShooterVIP_ESPPlaceText(mark.Weapon, mark.WeaponLabel or "?", cx, barY - 3.0 * s, 1.0, uiFont, 0.5)
         pcall(function() if mark.Weapon.Widget then mark.Weapon.Widget:SetColorAndOpacity(wpnTint) end end)
       end
     end
