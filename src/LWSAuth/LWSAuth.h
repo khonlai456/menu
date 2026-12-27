@@ -8,6 +8,8 @@
 extern "C" {
 #endif
 
+NS_ASSUME_NONNULL_BEGIN
+
 BOOL LWSAuthEnsureVerified(void);
 void LWSShowAuthWindow(void);
 void LWSAttachCheckToOverlay(void);
@@ -21,6 +23,8 @@ void LWSSetTargetOverride(const char *bundleID, const char *displayName);
 NSString *LWSGetCurrentTargetBundleId(void);
 NSString *LWSGetCurrentTargetShortTag(void);
 void LWSApplySavedTargetOverride(void);
+
+NS_ASSUME_NONNULL_END
 
 #ifdef __cplusplus
 }

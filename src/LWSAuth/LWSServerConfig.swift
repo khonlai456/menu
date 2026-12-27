@@ -30,18 +30,22 @@ public enum LWSTargetServer: CaseIterable {
     }
 }
 
+private func currentTargetBundleIdValue() -> String {
+    UserDefaults.standard.string(forKey: LWSDefaultsKeys.targetBundleID) ?? "com.garena.game.kgvn"
+}
+
 @_cdecl("LWSIsMultiServerEnabled")
-public func LWSIsMultiServerEnabled() -> Bool {
+public func lwsIsMultiServerEnabledImpl() -> Bool {
     UserDefaults.standard.bool(forKey: LWSDefaultsKeys.multiServerAllowed)
 }
 
 @_cdecl("LWSSetMultiServerEnabled")
-public func LWSSetMultiServerEnabled(_ enabled: Bool) {
+public func lwsSetMultiServerEnabledImpl(_ enabled: Bool) {
     UserDefaults.standard.set(enabled, forKey: LWSDefaultsKeys.multiServerAllowed)
 }
 
 @_cdecl("LWSSetTargetOverride")
-public func LWSSetTargetOverride(_ bundleID: UnsafePointer<CChar>, _ displayName: UnsafePointer<CChar>) {
+public func lwsSetTargetOverrideImpl(_ bundleID: UnsafePointer<CChar>, _ displayName: UnsafePointer<CChar>) {
     let bid = String(cString: bundleID)
     let name = String(cString: displayName)
     UserDefaults.standard.set(bid, forKey: LWSDefaultsKeys.targetBundleID)
@@ -49,18 +53,18 @@ public func LWSSetTargetOverride(_ bundleID: UnsafePointer<CChar>, _ displayName
 }
 
 @_cdecl("LWSGetCurrentTargetBundleId")
-public func LWSGetCurrentTargetBundleId() -> NSString {
-    (UserDefaults.standard.string(forKey: LWSDefaultsKeys.targetBundleID) ?? "com.garena.game.kgvn") as NSString
+public func lwsGetCurrentTargetBundleIdImpl() -> NSString {
+    currentTargetBundleIdValue() as NSString
 }
 
 @_cdecl("LWSGetCurrentTargetShortTag")
-public func LWSGetCurrentTargetShortTag() -> NSString {
-    let bid = LWSGetCurrentTargetBundleId() as String
+public func lwsGetCurrentTargetShortTagImpl() -> NSString {
+    let bid = currentTargetBundleIdValue()
     let match = LWSTargetServer.allCases.first { $0.bundleID == bid } ?? .vn
     return match.shortTag as NSString
 }
 
 @_cdecl("LWSApplySavedTargetOverride")
-public func LWSApplySavedTargetOverride() {
-    _ = LWSGetCurrentTargetBundleId()
+public func lwsApplySavedTargetOverrideImpl() {
+    _ = currentTargetBundleIdValue()
 }
