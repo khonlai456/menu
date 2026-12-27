@@ -85126,44 +85126,9 @@ local function r0_113()
     function _unluac_locals_0.r193_329.RENJI_SKIN_VehicleReady(p789_0)
         local r789_0 = tonumber(p789_0) or 0
         if r789_0 <= 0 then
-            return nil
+            return false
         end
-        local r789_1 = _unluac_locals_0.r193_363("client.slua.logic.download.puffer_const")
-        local r789_2 = r789_1 ~= nil and _unluac_locals_0.r193_379(r789_1, "ENUM_DownloadState") or nil
-        local r789_3 = r789_2 ~= nil and tonumber(_unluac_locals_0.r193_379(r789_2, "Done")) or nil
-        if r789_3 == nil then
-            return nil
-        end
-        local r789_4 = _unluac_locals_0.r193_363("client.module_framework.ModuleManager")
-        local r789_5 = nil
-        if r789_4 ~= nil then
-            local r789_6 = _unluac_locals_0.r193_379(r789_4, "CommonModuleConfig")
-            local r789_7 = r789_6 ~= nil and _unluac_locals_0.r193_379(r789_6, "puffer_odpak_manager")
-                or "puffer_odpak_manager"
-            r789_5 = _unluac_locals_0.r193_348(function()
-                return r789_4.GetModule(r789_7)
-            end)
-            if r789_5 == nil then
-                r789_5 = _unluac_locals_0.r193_348(function()
-                    return r789_4:GetModule("puffer_odpak_manager")
-                end)
-            end
-        end
-        if r789_5 == nil then
-            r789_5 = _unluac_locals_0.r193_363("client.slua.logic.download.puffer_odpak_manager")
-        end
-        if r789_5 == nil then
-            return nil
-        end
-        local r789_8 = _unluac_locals_0.r193_379(r789_5, "GetStateByItemID")
-        if _unluac_locals_0.r193_341(r789_8) ~= "function" then
-            return nil
-        end
-        local r789_9, r789_10 = _unluac_locals_0.r193_342(r789_8, r789_5, r789_0)
-        if not r789_9 or r789_10 == nil then
-            return nil
-        end
-        return tonumber(r789_10) == r789_3
+        return true
     end
 
      _unluac_locals_0.r193_416 = 20000
