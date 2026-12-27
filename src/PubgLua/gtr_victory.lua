@@ -2117,7 +2117,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Bone",
         UI = AliasMap.Slider,
-        Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
+        Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông 5:Chân)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
         Max = 5,
@@ -2129,8 +2129,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchScopeBone = val
           return true
@@ -8604,10 +8604,7 @@ do
           end
         end)
       end
-      if isADS and isFiring then
-        local dist = player:GetDistanceTo(bestTarget) / 100.0
-        finalBonePos.Z = finalBonePos.Z - math.min(60.0, dist * 0.85)
-      end
+      -- Removed hardcoded ADS Z-drop in Aim V1 so Scope aims at the selected bone.
       local v1TargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or import("Vector")(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
       local rot = KismetMathLibrary.FindLookAtRotation(camLoc, v1TargetVec)
       if not rot then
@@ -11045,7 +11042,7 @@ do
       AimTouchScopeFOV = 20,
       AimTouchScopeDist = 300,
       AimTouchScopePred = 0,
-      AimTouchScopeRecoil = 20,
+      AimTouchScopeRecoil = 0,
       AimTouchSniperPrio = 1,
       AimTouchSniperBone = 1,
       AimTouchSniperCond = 2,
