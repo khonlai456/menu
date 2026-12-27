@@ -16617,14 +16617,44 @@ do
         pcall(function()
             local UM = rawget(_G, "UIManager")
             if type(UM) == "table" and type(UM.GetUI) == "function" and type(UM.UI_Config) == "table" then
+                local function isCanv(w)
+                    if not Valid(w) or type(w.AddChildToCanvas) ~= "function" then return false end
+                    if type(w.IsVisible) == "function" then
+                        local okV, vis = pcall(w.IsVisible, w)
+                        if okV and vis == false then return false end
+                    end
+                    return true
+                end
                 local function pickCanvas(ui)
                     if not Valid(ui) then return nil end
-                    for _, k in ipairs({ "CanvasPanel_0", "CanvasPanel_42", "CanvasPanel_Root", "RootCanvas" }) do
-                        local c = ui[k]
-                        if Valid(c) and type(c.AddChildToCanvas) == "function" then return c end
+                    local root = ui.UIRoot or ui
+                    if isCanv(root) then return root end
+                    for _, k in ipairs({ "CanvasPanel_0", "CanvasPanel_42", "CanvasPanel", "RootCanvas", "Canvas_Root", "CanvasPanel_Root" }) do
+                        local c = root[k]
+                        if isCanv(c) then return c end
+                        if type(root.GetWidgetFromName) == "function" then
+                            local okG, wg = pcall(root.GetWidgetFromName, root, k)
+                            if okG and isCanv(wg) then return wg end
+                        end
                     end
                     local rw = ui.WidgetTree and ui.WidgetTree.RootWidget
-                    if Valid(rw) and type(rw.AddChildToCanvas) == "function" then return rw end
+                    if isCanv(rw) then return rw end
+                    if type(root) == "table" then
+                        local n = 0
+                        for _, w in pairs(root) do
+                            n = n + 1; if n > 128 then break end
+                            if type(w) == "table" or type(w) == "userdata" then
+                                local cur = w
+                                for _ = 1, 8 do
+                                    if isCanv(cur) then return cur end
+                                    if type(cur.GetParent) ~= "function" then break end
+                                    local okP, par = pcall(cur.GetParent, cur)
+                                    if not okP or not par or par == cur then break end
+                                    cur = par
+                                end
+                            end
+                        end
+                    end
                     return nil
                 end
                 if H._lobbyUIKey and UM.UI_Config[H._lobbyUIKey] then
@@ -16633,16 +16663,22 @@ do
                 end
                 if not lobbyHost then
                     local tries = 0
-                    for name, cfg in pairs(UM.UI_Config) do
-                        if type(name) == "string" then
-                            local ln = name:lower()
-                            if ln:find("lobby", 1, true) and (ln:find("main", 1, true) or ln:find("hall", 1, true) or ln:find("root", 1, true)) and not ln:find("camera", 1, true) then
+                    for pass = 1, 2 do
+                        for name, cfg in pairs(UM.UI_Config) do
+                            local ln = tostring(name):lower()
+                            local isLob = ln:find("lobby", 1, true) or ln:find("maincity", 1, true) or ln:find("main_city", 1, true) or ln:find("hall", 1, true)
+                            local skip = ln:find("loading", 1, true) or ln:find("camera", 1, true)
+                            if not skip and ((pass == 1 and isLob) or (pass == 2 and not isLob)) then
                                 tries = tries + 1
-                                if tries > 16 then break end
-                                local c = pickCanvas(UM.GetUI(cfg))
-                                if c then H._lobbyUIKey = name; lobbyHost = c; break end
+                                if tries > 256 then break end
+                                local okU, ui = pcall(UM.GetUI, cfg)
+                                if okU and ui then
+                                    local c = pickCanvas(ui)
+                                    if c then H._lobbyUIKey = name; lobbyHost = c; break end
+                                end
                             end
                         end
+                        if lobbyHost or tries > 256 then break end
                     end
                 end
             end
