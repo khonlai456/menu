@@ -18551,17 +18551,7 @@ do
                 function()
                     LM.sec = i
                     LM.tab = 1
-                    do
-            local lx, ly, lw, lh = 1104 - 140, 14, 72, 34
-            LM.RoundRect(lx, ly, lw, lh, 8, LM.C.navOn, 6, LM.items)
-            LM.Text(_G.VICTORY_LANG == "vi" and "VI | EN" or "EN | VI", lx + lw * 0.5, ly + lh * 0.5, 16, LM.C.cyan, 0.5, 0.5, 7, LM.items)
-            LM.Button(lx, ly, lw, lh, 12, LM.items, function()
-                _G.VICTORY_LANG = (_G.VICTORY_LANG == "vi") and "en" or "vi"
-                LM.Reset()
-                LM.SetOpen(true, pc)
-            end)
-        end
-        LM.BuildNav()
+                    LM.BuildNav()
                     LM.BuildTabs()
                     LM.BuildContent()
                 end,
@@ -19218,6 +19208,16 @@ do
             )
         end
 
+        do
+            local lx, ly, lw, lh = 1104 - 140, 14, 72, 34
+            LM.RoundRect(lx, ly, lw, lh, 8, LM.C.navOn, 6, LM.items)
+            LM.Text(_G.VICTORY_LANG == "vi" and "VI | EN" or "EN | VI", lx + lw * 0.5, ly + lh * 0.5, 16, LM.C.cyan, 0.5, 0.5, 7, LM.items)
+            LM.Button(lx, ly, lw, lh, 12, LM.items, function()
+                _G.VICTORY_LANG = (_G.VICTORY_LANG == "vi") and "en" or "vi"
+                LM.Reset()
+                LM.SetOpen(true, pc)
+            end)
+        end
         LM.BuildNav()
         LM.BuildTabs()
         LM.BuildContent()
