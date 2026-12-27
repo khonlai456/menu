@@ -4294,6 +4294,9 @@ local g_HackShooterVIP_ESPDestroyWidgetData = function(data)
     local widget = data[field]
     if g_HackShooterVIP_ESPValid(widget) then
       pcall(function()
+        widget:SetWidgetVisibility(UEnums.ESlateVisibility.Collapsed)
+      end)
+      pcall(function()
         widget:RemoveFromParent()
       end)
     end
@@ -4669,7 +4672,14 @@ local g_HackShooterVIP_ESPActorOnScreen = function(head, feet, minX, minY, maxX,
   end
   head = head or feet
   feet = feet or head
-  return minX <= math.max(head.X, feet.X) and maxX >= math.min(head.X, feet.X) and minY <= math.max(head.Y, feet.Y) and maxY >= math.min(head.Y, feet.Y)
+  local pad = 40.0
+  local hx, hy = head.X, head.Y
+  local fx, fy = feet.X, feet.Y
+  if math.abs(hx - fx) > (maxX - minX) * 0.75 then return false end
+  return (minX - pad) <= math.max(hx, fx) and (maxX + pad) >= math.min(hx, fx)
+     and (minY - pad) <= math.max(hy, fy) and (maxY + pad) >= math.min(hy, fy)
+     and ((hx >= minX - pad and hx <= maxX + pad and hy >= minY - pad and hy <= maxY + pad)
+       or (fx >= minX - pad and fx <= maxX + pad and fy >= minY - pad and fy <= maxY + pad))
 end
 
 function ESPShared.ViewSize(pc)
@@ -4728,6 +4738,23 @@ function ESPShared.ProbeActor(pc, actor)
   entry.PC = pc
   entry.OnScreen = false
   if not entry.Alive or not entry.Location then
+    return entry
+  end
+  local inFront = true
+  pcall(function()
+    local cm = pc.PlayerCameraManager
+    local camLoc = cm and cm.GetCameraLocation and cm:GetCameraLocation()
+    local camRot = (cm and cm.GetCameraRotation and cm:GetCameraRotation()) or (pc.GetControlRotation and pc:GetControlRotation())
+    if camLoc and camRot and entry.Location then
+      local yawRad = math.rad(camRot.Yaw or 0)
+      local pitchRad = math.rad(camRot.Pitch or 0)
+      local cp, sp = math.cos(pitchRad), math.sin(pitchRad)
+      local fx, fy, fz = cp * math.cos(yawRad), cp * math.sin(yawRad), sp
+      local dotF = (entry.Location.X - camLoc.X) * fx + (entry.Location.Y - camLoc.Y) * fy + (entry.Location.Z - camLoc.Z) * fz
+      if dotF <= 10.0 then inFront = false end
+    end
+  end)
+  if not inFront then
     return entry
   end
   local ok, head, feet = pcall(ESPShared.ActorProbeLocations, actor, entry)
@@ -71703,7 +71730,7 @@ _G.xerr0rUI_Start = function()
             for i, name in ipairs(tabs) do
                 local sx = tabX + (i - 1) * (pillW + gap)
                 local _tabVi = ({ General = "General", Sniper = "Sniper", Shotgun = "Shotgun", Hipfire = "Hip-Fire", Scope = "Scope", Mortar = "Mortar", Wall = "Wall", Magic = "Magic", Skins = "Skins", Menu = "Menu", UC = "UC" })[name] or name
-                text(host, _tabVi, sx, tabY + tabH / 2, pillW, fitPt(_tabVi, 9.5, pillW - 8, true), P.text, 7, 1, true)
+                text(host, _tabVi, sx, tabY + tabH / 2, pillW, fitPt(_tabVi, 7.5, pillW - 14, true), P.text, 7, 1, true)
                 transparentButton(host, sx, tabY, pillW, tabH, 20, function() UI.SelectTab(name) end)
             end
             return
