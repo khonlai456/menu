@@ -3608,6 +3608,8 @@ _G.LexusConfig = _G.LexusConfig or {
     MagicBulletEnabled = false,
     MagicHeadScale = 3,
     FastShootEnabled = false,
+    AutoFireEnabled = false,
+    QuickGiveUpEnabled = false,
     FastSpeedEnabled = false,
     FastSpeedPercent = 145,
     FastCarEnabled = false,
@@ -13078,7 +13080,7 @@ function _G.SecureXMatchReset()
     pcall(function() if _G.SecureXClearGrenadeMarks then _G.SecureXClearGrenadeMarks() end end)
     pcall(function() if _G.ClearAllWallhackState then _G.ClearAllWallhackState() end end)
     pcall(function() if _G.NativeESP_Reset then _G.NativeESP_Reset() end end)
-    pcall(function() if _G.MWMenu then _G.MWMenu.Reset(); _G.MWMenu.open = false end end)
+    pcall(function() if _G.MWMenu then local _wo = (_G.MWMenu.open == true); _G.MWMenu.Reset(); if _wo then _G._VICTORY_REOPEN_MENU = true end end end)
     pcall(function() if _G.FpsButton then _G.FpsButton.open = false end end)
     pcall(function() if _G.MWIconResetCache then _G.MWIconResetCache() end end)
     pcall(function() if _G.MWIconPreload and _G.MWIconPreload.Reset then _G.MWIconPreload.Reset(true) end end)
@@ -16465,7 +16467,7 @@ do
         lostT = nil,
         chkT = nil,
         StableSec = 0.35,
-        LostSec = 0.8,
+        LostSec = 3.0,
         scaleX = 1.0,
         scaleY = 1.0,
         offsetX = 0.0,
@@ -16752,7 +16754,7 @@ do
             if _G.FpsButton and _G.FpsButton.Reset then _G.FpsButton.Reset() end
         end)
         pcall(function()
-            if _G.MWMenu then _G.MWMenu.Reset(); _G.MWMenu.open = false end
+            if _G.MWMenu then local _wo = (_G.MWMenu.open == true); _G.MWMenu.Reset(); if _wo then _G._VICTORY_REOPEN_MENU = true end end
         end)
         pcall(function() if _G.MWIconResetCache then _G.MWIconResetCache() end end)
         pcall(function() if _G.MWIconPreload then _G.MWIconPreload.Reset(false) end end)
@@ -18075,6 +18077,18 @@ do
                 MarkDirty(false)
             end
         )
+        tog("AutoFireEnabled", "Auto Fire (Visible Enemies)",
+            function() return _G.LexusConfig.AutoFireEnabled == true end,
+            function(val)
+                _G.LexusConfig.AutoFireEnabled = (val == true)
+                if not val and _G._GTR_StopAutoFire then pcall(_G._GTR_StopAutoFire) end
+                MarkDirty(false)
+            end
+        )
+        tog("QuickGiveUpEnabled", "Quick Give-Up (Instant)",
+            function() return _G.LexusConfig.QuickGiveUpEnabled == true end,
+            function(val) _G.LexusConfig.QuickGiveUpEnabled = (val == true); MarkDirty(false) end
+        )
         tog("FastSpeedEnabled", "Fast Speed (Player)",
             function() return _G.LexusConfig.FastSpeedEnabled == true end,
             function(val)
@@ -18229,7 +18243,7 @@ do
             { title = "Loot",    keys = { "_title:Loot Scan Radius", "LootDistance", "_title:Loot Categories", "Loot_Cat_AirDrop", "Loot_Cat_AR", "Loot_Cat_Snipers", "Loot_Cat_SMG", "Loot_Cat_Shotguns", "Loot_Cat_Gear", "Loot_Cat_Scopes", "Loot_Cat_Throwables", "_title:Lucky Egg ESP", "Loot_Cat_LuckyEgg", "LuckyEggDistance" } },
         } },
         { name = "Aimbot", icon = "ic_aimbot", tabs = {
-            { title = "Aimbot", keys = { "_title:Aim Assist", "AimAssistEnabled", "BulletTrackEnabled", "ShotgunNoSpreadEnabled", "MagicBulletEnabled", "MagicHeadScale", "FastShootEnabled", "IgnoreKnocked", "IgnoreBots", "_title:Recoil Control", "NoRecoilEnabled" } },
+            { title = "Aimbot", keys = { "_title:Aim Assist", "AimAssistEnabled", "BulletTrackEnabled", "ShotgunNoSpreadEnabled", "MagicBulletEnabled", "MagicHeadScale", "FastShootEnabled", "AutoFireEnabled", "IgnoreKnocked", "IgnoreBots", "_title:Recoil Control", "NoRecoilEnabled" } },
         } },
         { name = "Skins", icon = "ic_memory", tabs = {
             { title = "Setup",  rowH = 38, keys = { "_title:Skin Mod Settings", "ModSkin", "LobbyCosmeticEnabled", "SkinDeadBox", "SkinKillFeed", "SkinKillCounter", "SkinAttachments", "_title:Quick Access", "_btn_skin:find|Search Skin by Name::clear|Reset All Equipped Skins" } },
@@ -18242,7 +18256,7 @@ do
             { title = "Other",  cols = 2, keys = { "_title:Upgradable LMG, Melee & Sidearms", "SkinM249", "SkinDP28", "SkinMG3", "SkinPan", "SkinMachete", "SkinDagger", "SkinCrowbar", "SkinSkorpion", "SkinDualMP7", "SkinCrossbow", "SkinMGL" } },
         } },
         { name = "Optimizer", icon = "ic_optimizer", tabs = {
-            { title = "Optimizer", keys = { "_title:FPS & Lag Fix", "MaxFPSEnabled", "FpsCap", "FPSStabilizerEnabled", "_title:Low-End Optimization", "PotatoGraphicsEnabled", "_title:Movement & Vehicle", "FastSpeedEnabled", "FastSpeedPercent", "FastCarEnabled", "FastCarSpeed" } },
+            { title = "Optimizer", keys = { "_title:FPS & Lag Fix", "MaxFPSEnabled", "FpsCap", "FPSStabilizerEnabled", "_title:Low-End Optimization", "PotatoGraphicsEnabled", "_title:Movement & Vehicle", "FastSpeedEnabled", "FastSpeedPercent", "FastCarEnabled", "FastCarSpeed", "QuickGiveUpEnabled" } },
         } },
         { name = "Rules", icon = "ic_configs", tabs = {
             { title = "Rules & Regs", keys = { "_title:Rules & Regulations — Anti-Flag Guide", "_rules:guide", "_btn_pair:save|Save Settings::reset|Reset Settings" } },
@@ -18387,6 +18401,8 @@ do
         ["Magic Bullet (Hitbox Scale)"] = "Đạn Ma Thuật (Magic Bullet)",
         ["Magic Hitbox Scale"] = "Độ Lớn Hitbox (Magic)",
         ["Fast Shoot (Rapid Fire)"] = "Bắn Nhanh (Fast Shoot)",
+        ["Auto Fire (Visible Enemies)"] = "Tự Bắn (Khi Thấy Địch)",
+        ["Quick Give-Up (Instant)"] = "Gục Tự Kết Liễu Nhanh",
         ["Movement & Vehicle"] = "Di Chuyển & Xe Cộ",
         ["Fast Speed (Player)"] = "Chạy Nhanh (Speed)",
         ["Player Speed (%)"] = "Tốc Độ Chạy (%)",
@@ -19855,6 +19871,7 @@ function _G.InitModMenuTab()
     RemoveLegacySettingsTab()
     local pc = GetActivePlayerController()
     if _G.MWHud and _G.MWHud.Refresh then pcall(_G.MWHud.Refresh) end
+    if _G._VICTORY_REOPEN_MENU and _G.MWHud and _G.MWHud.Ready and _G.MWHud.Ready() and _G.MWMenu then _G._VICTORY_REOPEN_MENU = nil; _G.MWMenu.open = true end
     if _G.MWIconPreload and _G.MWIconPreload.Tick then pcall(_G.MWIconPreload.Tick) end
     if _G.MWHud and _G.MWHud.Ready and _G.MWHud.Ready() then
         if _G.HideWatermark and _G.HideWatermark.Tick then pcall(_G.HideWatermark.Tick, pc) end
@@ -19963,6 +19980,8 @@ local function MainLoop()
         if _G._GTR_TickFastShoot then pcall(_G._GTR_TickFastShoot, localPlayer) end
         if _G._GTR_TickSpeed then pcall(_G._GTR_TickSpeed, localPlayer) end
         if _G._GTR_TickFastCar then pcall(_G._GTR_TickFastCar, localPlayer) end
+        if _G._GTR_TickAutoFire then pcall(_G._GTR_TickAutoFire, pc, localPlayer) end
+        if _G._GTR_TickQuickGiveUp then pcall(_G._GTR_TickQuickGiveUp, localPlayer) end
     end
 
     if Valid(localPlayer) and localPlayer ~= _G._LastCheckedPlayer then
@@ -20351,6 +20370,56 @@ do
             _GTR_SpeedState.modifyId = lp.AttrModifyComp:AddModifyItemAndCache("SpeedRate", 0, rate, true, lp, false)
             _GTR_SpeedState.char = lp
             _GTR_SpeedState.hash = h
+            if lp.ForceNetUpdate then lp:ForceNetUpdate() end
+        end)
+    end
+    local _GTR_AutoFiring = false
+    local _GTR_FireWep = nil
+    _G._GTR_StopAutoFire = function()
+        if _GTR_AutoFiring and Valid(_GTR_FireWep) and type(_GTR_FireWep.StopFire) == "function" then
+            pcall(_GTR_FireWep.StopFire, _GTR_FireWep)
+        end
+        _GTR_AutoFiring = false
+        _GTR_FireWep = nil
+    end
+    _G._GTR_TickAutoFire = function(pc, lp)
+        if not (_G.LexusConfig and _G.LexusConfig.AutoFireEnabled == true) then
+            if _GTR_AutoFiring then _G._GTR_StopAutoFire() end
+            return
+        end
+        if not Valid(pc) or not Valid(lp) then _G._GTR_StopAutoFire(); return end
+        local wm = lp.WeaponManagerComponent or (lp.GetWeaponManager and lp:GetWeaponManager())
+        local w = (Valid(wm) and wm.GetCurrentUsingWeapon and wm:GetCurrentUsingWeapon()) or (wm and wm.CurrentWeaponReplicated)
+        if not Valid(w) or (type(w.GetCurrentAmmo) == "function" and (w:GetCurrentAmmo() or 0) <= 0) then
+            _G._GTR_StopAutoFire(); return
+        end
+        local seen = false
+        pcall(function()
+            local okC, pawns = GetCachedPlayerPawns()
+            if not okC or not pawns then return end
+            for _, enemy in pairs(pawns) do
+                if Valid(enemy) and enemy ~= lp and enemy.TeamID ~= lp.TeamID and not IsPawnDead(enemy) then
+                    if type(pc.LineOfSightTo) == "function" and pc:LineOfSightTo(enemy) then
+                        seen = true; break
+                    end
+                end
+            end
+        end)
+        if seen then
+            pcall(function()
+                if not _GTR_AutoFiring and type(w.StartFire) == "function" then
+                    w:StartFire(); _GTR_FireWep = w; _GTR_AutoFiring = true
+                end
+            end)
+        elseif _GTR_AutoFiring then
+            _G._GTR_StopAutoFire()
+        end
+    end
+    _G._GTR_TickQuickGiveUp = function(lp)
+        if not (_G.LexusConfig and _G.LexusConfig.QuickGiveUpEnabled == true) or not Valid(lp) then return end
+        pcall(function()
+            lp.bCanNearDeathGiveup = true
+            if type(lp.SetNearDeathGiveup) == "function" then lp:SetNearDeathGiveup(true) end
         end)
     end
     _G._GTR_TickFastCar = function(lp)
