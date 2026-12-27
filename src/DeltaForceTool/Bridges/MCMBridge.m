@@ -3,21 +3,24 @@
 
 typedef void *mcm_query_t;
 typedef void *mcm_object_t;
-typedef void *mcm_error_t;
+typedef void *mcm_xpc_t;
 
 typedef struct {
     void *handle;
-    mcm_query_t (*query_create)(uint64_t, uint64_t, mcm_error_t *);
+    mcm_query_t (*query_create)(void);
     void (*query_set_class)(mcm_query_t, uint64_t);
-    void (*query_set_identifiers)(mcm_query_t, CFArrayRef);
-    void (*query_set_group_identifiers)(mcm_query_t, CFArrayRef);
+    void (*query_set_identifiers)(mcm_query_t, mcm_xpc_t);
+    void (*query_set_group_identifiers)(mcm_query_t, mcm_xpc_t);
     void (*query_operation_set_flags)(mcm_query_t, uint64_t);
     mcm_object_t (*query_get_single_result)(mcm_query_t);
     void (*query_free)(mcm_query_t);
+    mcm_object_t (*object_copy)(mcm_object_t);
     const char *(*object_get_path)(mcm_object_t);
-    const char *(*copy_sandbox_token)(mcm_object_t);
-    BOOL (*object_sandbox_extension_activate)(mcm_object_t);
+    bool (*object_sandbox_extension_activate)(mcm_object_t);
     void (*object_free)(mcm_object_t);
+    mcm_xpc_t (*xpc_array_create)(const mcm_xpc_t *, size_t);
+    void (*xpc_array_set_string)(mcm_xpc_t, size_t, const char *);
+    void (*xpc_release)(mcm_xpc_t);
 } MCMAPI;
 
 static MCMAPI *MCMSharedAPI(void) {
@@ -33,17 +36,20 @@ static MCMAPI *MCMSharedAPI(void) {
         api.query_operation_set_flags = dlsym(api.handle, "container_query_operation_set_flags");
         api.query_get_single_result = dlsym(api.handle, "container_query_get_single_result");
         api.query_free = dlsym(api.handle, "container_query_free");
+        api.object_copy = dlsym(api.handle, "container_object_copy");
         api.object_get_path = dlsym(api.handle, "container_object_get_path");
-        api.copy_sandbox_token = dlsym(api.handle, "container_copy_sandbox_token");
         api.object_sandbox_extension_activate = dlsym(api.handle, "container_object_sandbox_extension_activate");
         api.object_free = dlsym(api.handle, "container_object_free");
+        api.xpc_array_create = dlsym(RTLD_DEFAULT, "xpc_array_create");
+        api.xpc_array_set_string = dlsym(RTLD_DEFAULT, "xpc_array_set_string");
+        api.xpc_release = dlsym(RTLD_DEFAULT, "xpc_release");
     });
     return &api;
 }
 
 BOOL MCMBridgeAvailable(void) {
     MCMAPI *api = MCMSharedAPI();
-    return api->handle != NULL && api->query_create != NULL && api->object_get_path != NULL;
+    return api->handle != NULL && api->query_create != NULL && api->object_get_path != NULL && api->xpc_array_create != NULL;
 }
 
 BOOL MCMSafeIdentifier(NSString *identifier) {
@@ -71,27 +77,48 @@ BOOL MCMSafeIdentifier(NSString *identifier) {
     }
 
     MCMAPI *api = MCMSharedAPI();
-    mcm_query_t q = api->query_create(containerClass, 0, NULL);
+    mcm_query_t q = api->query_create();
     if (!q) return nil;
 
     if (api->query_set_class) api->query_set_class(q, containerClass);
-    if (api->query_set_identifiers) api->query_set_identifiers(q, (__bridge CFArrayRef)@[identifier]);
-    if (group && api->query_set_group_identifiers) api->query_set_group_identifiers(q, (__bridge CFArrayRef)@[group]);
-    if (api->query_operation_set_flags) api->query_operation_set_flags(q, 0x100000001ULL);
+
+    mcm_xpc_t idArr = api->xpc_array_create(NULL, 0);
+    if (idArr && api->xpc_array_set_string) {
+        api->xpc_array_set_string(idArr, (size_t)-1, identifier.UTF8String);
+        if (group && api->query_set_group_identifiers) {
+            mcm_xpc_t grpArr = api->xpc_array_create(NULL, 0);
+            if (grpArr) {
+                api->xpc_array_set_string(grpArr, (size_t)-1, group.UTF8String);
+                api->query_set_group_identifiers(q, grpArr);
+                if (api->xpc_release) api->xpc_release(grpArr);
+            }
+        } else if (api->query_set_identifiers) {
+            api->query_set_identifiers(q, idArr);
+        }
+        if (api->xpc_release) api->xpc_release(idArr);
+    }
+
+    if (api->query_operation_set_flags) api->query_operation_set_flags(q, 0x900000000ULL);
 
     mcm_object_t obj = api->query_get_single_result ? api->query_get_single_result(q) : NULL;
-    if (api->query_free) api->query_free(q);
-    if (!obj) return nil;
-
-    const char *rawPath = api->object_get_path(obj);
-    if (!rawPath) {
-        if (api->object_free) api->object_free(obj);
+    if (!obj) {
+        if (api->query_free) api->query_free(q);
         return nil;
     }
 
+    const char *rawPath = api->object_get_path(obj);
+    if (!rawPath) {
+        if (api->query_free) api->query_free(q);
+        return nil;
+    }
+
+    NSString *pathStr = [NSString stringWithUTF8String:rawPath];
+    mcm_object_t copied = api->object_copy ? api->object_copy(obj) : NULL;
+    if (api->query_free) api->query_free(q);
+
     MCMRetainedLease *lease = [[MCMRetainedLease alloc] init];
-    lease->_retainedObject = obj;
-    lease.rootPath = [NSString stringWithUTF8String:rawPath];
+    lease->_retainedObject = copied;
+    lease.rootPath = pathStr;
     return lease;
 }
 
@@ -99,7 +126,7 @@ BOOL MCMSafeIdentifier(NSString *identifier) {
     if (_activated) return YES;
     MCMAPI *api = MCMSharedAPI();
     if (!_retainedObject || !api->object_sandbox_extension_activate) return NO;
-    _activated = api->object_sandbox_extension_activate(_retainedObject);
+    _activated = api->object_sandbox_extension_activate(_retainedObject) ? YES : NO;
     return _activated;
 }
 
