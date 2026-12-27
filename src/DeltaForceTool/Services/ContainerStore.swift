@@ -17,7 +17,7 @@ enum ContainerStore {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
-        if let path = try? MCMContainerPathForIdentifier(bundleID) {
+        if let path = MCMContainerPathForIdentifier(bundleID, nil) {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
