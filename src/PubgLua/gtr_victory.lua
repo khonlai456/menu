@@ -25947,6 +25947,8 @@ local AVATAR_IDS = {
   end
 
   function F.start()
+    -- Disabled to avoid conflicting with CustomStateBase (RENJI_SKIN) wardrobe & skin hooks
+    if true then return end
     F.restorePufferHooks()
     F.buildSkinMappings()
     if not _G.AddOutfitPersistLoaded then
