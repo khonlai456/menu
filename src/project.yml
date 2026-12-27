@@ -22,6 +22,7 @@ targets:
       base:
         PRODUCT_NAME: LWSAuth
         PRODUCT_BUNDLE_IDENTIFIER: com.lws.LWSAuth
+        GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         CLANG_ENABLE_MODULES: YES
         MACH_O_TYPE: mh_dylib
