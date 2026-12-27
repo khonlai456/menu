@@ -8604,7 +8604,10 @@ do
           end
         end)
       end
-      -- Removed hardcoded ADS Z-drop in Aim V1 so Scope aims at the selected bone.
+      if isADS then
+        local dist = player:GetDistanceTo(bestTarget) / 100.0
+        finalBonePos.Z = finalBonePos.Z - math.min(60.0, dist * 0.85)
+      end
       local v1TargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or import("Vector")(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
       local rot = KismetMathLibrary.FindLookAtRotation(camLoc, v1TargetVec)
       if not rot then
@@ -11451,7 +11454,10 @@ do
           end
         end)
       end
-      -- Note: ADS recoil compensation is handled via recoilCompVal below; do not hardcode-drop Z here or bone selection misses.
+      if isADS then
+        local dist = player:GetDistanceTo(bestTarget) / 100.0
+        finalBonePos.Z = finalBonePos.Z - math.min(60.0, dist * 0.85)
+      end
       local aimTargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or FVector(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
       local rot = KismetMathLibrary.FindLookAtRotation(camLoc, aimTargetVec)
       if not rot then
@@ -83864,9 +83870,8 @@ local function r0_113()
     end
 
     function _unluac_locals_0.r193_329.RENJI_SKIN_KeepResource(p712_0)
-        local r712_0 = tonumber(p712_0)
-        p712_0 = r712_0 or 0
-        return not _unluac_locals_0.r193_360(p712_0) or _unluac_locals_0.r193_361[p712_0] == true
+        local r712_0 = tonumber(p712_0) or 0
+        return r712_0 > 0
     end
 
     function _unluac_locals_0.r193_329.RENJI_SKIN_VehicleIDs()
