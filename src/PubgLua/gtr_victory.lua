@@ -26496,7 +26496,8 @@ local AVATAR_IDS = {
   end)
 end
 
-pcall(_G.__HackShooterInstallSkinCore)
+-- Disabled old AddOutfit skin core so CustomStateBase (RENJI_SKIN) has exclusive outfit/skin control
+-- pcall(_G.__HackShooterInstallSkinCore)
 pcall(function()
   local QuickExpressionUtils = require("GameLua.Mod.BaseMod.Client.Emote.QuickExpressionUtils")
   local EXTRA_EMOTES = {
@@ -26629,7 +26630,7 @@ pcall(function()
 end)
 do
   local ok, ticker = pcall(require, "common.time_ticker")
-  if ok and ticker and type(ticker.AddTimerLoop) == "function" then
+  if false and ok and ticker and type(ticker.AddTimerLoop) == "function" then
     local marker = {}
     _G.__HackShooter_SkinRefreshToken = marker
     ticker.AddTimerLoop(0, function()
@@ -75547,7 +75548,8 @@ local function r0_113()
         z = 100000,
         tick = 0.5,
         customX = nil,
-        customY = nil
+        customY = nil,
+        dragging = false
     }
      _unluac_locals_0.r193_22 = {
         run = false,
@@ -75995,8 +75997,18 @@ local function r0_113()
             _unluac_locals_0.r193_42(r252_6, "Visible")
             _unluac_locals_0.r193_49(r252_0, r252_6, 0, 0, p252_0, p252_1)
             _unluac_locals_0.r193_29(function()
-                local drag = { active = false, moved = false, finger = nil, srx = 0, sry = 0, ox = 0, oy = 0 }
+                local drag = { active = false, moved = false, finger = nil, pressAt = 0, srx = 0, sry = 0, ox = 0, oy = 0 }
                 local function getPC()
+                    local gd = _unluac_locals_0.r193_32("GameLua.GameCore.Data.GameplayData")
+                    if gd and gd.GetPlayerController then
+                        local pc = _unluac_locals_0.r193_29(function() return gd.GetPlayerController() end)
+                        if pc then return pc end
+                    end
+                    local hud = _unluac_locals_0.r193_27(_unluac_locals_0.r193_24, "slua_GameFrontendHUD")
+                    if hud and hud.GetPlayerController then
+                        local pc = _unluac_locals_0.r193_29(function() return hud:GetPlayerController() end)
+                        if pc then return pc end
+                    end
                     local gi = _unluac_locals_0.r193_36()
                     if gi and gi.GetPlayerController then
                         return _unluac_locals_0.r193_29(function() return gi:GetPlayerController() end)
@@ -76018,39 +76030,61 @@ local function r0_113()
                 local function dragStep()
                     if not drag.active or _unluac_locals_0.r193_22.dead then
                         drag.active = false
+                        _unluac_locals_0.r193_21.dragging = false
                         return
                     end
                     local pc = getPC()
-                    if pc and drag.finger ~= nil then
-                        local rx, ry, down = readTouch(pc, drag.finger)
-                        if rx and ry and down then
-                            local vw = _unluac_locals_0.r193_22.vw or 1920
-                            local vh = _unluac_locals_0.r193_22.vh or 1080
-                            local vpW, vpH = _unluac_locals_0.r193_54()
-                            local scaleX = (vpW and vpW > 0) and (vw / vpW) or 1
-                            local scaleY = (vpH and vpH > 0) and (vh / vpH) or 1
-                            local dx = (rx - drag.srx) * scaleX
-                            local dy = (ry - drag.sry) * scaleY
-                            if math.abs(dx) > 6 or math.abs(dy) > 6 then
-                                drag.moved = true
-                            end
-                            if drag.moved then
-                                local bw = _unluac_locals_0.r193_22.w or p252_0
-                                local bh = _unluac_locals_0.r193_22.h or p252_1
-                                local margin = math.max(4, math.min(vw, vh) * 0.004)
-                                local nx = math.max(margin, math.min(vw - bw - margin, drag.ox + dx))
-                                local ny = math.max(margin, math.min(vh - bh - margin, drag.oy + dy))
-                                _unluac_locals_0.r193_21.customX = nx
-                                _unluac_locals_0.r193_21.customY = ny
-                                _unluac_locals_0.r193_22.x = nx
-                                _unluac_locals_0.r193_22.y = ny
-                                if _unluac_locals_0.r193_22.slot then
-                                    _unluac_locals_0.r193_48(_unluac_locals_0.r193_22.slot, nx, ny, bw, bh)
+                    if pc then
+                        if drag.finger == nil then
+                            for i = 0, 4 do
+                                local rx, ry, down = readTouch(pc, i)
+                                if rx and ry and down then
+                                    drag.finger = i
+                                    drag.srx = rx
+                                    drag.sry = ry
+                                    drag.ox = _unluac_locals_0.r193_22.x or 0
+                                    drag.oy = _unluac_locals_0.r193_22.y or 0
+                                    break
                                 end
                             end
-                        else
-                            drag.active = false
-                            return
+                            if drag.finger == nil and (os.clock() - drag.pressAt) > 0.5 then
+                                drag.active = false
+                                _unluac_locals_0.r193_21.dragging = false
+                                return
+                            end
+                        end
+                        if drag.finger ~= nil then
+                            local rx, ry, down = readTouch(pc, drag.finger)
+                            if rx and ry and down then
+                                local vw = _unluac_locals_0.r193_22.vw or 1920
+                                local vh = _unluac_locals_0.r193_22.vh or 1080
+                                local vpW, vpH = _unluac_locals_0.r193_54()
+                                local scaleX = (vpW and vpW > 0) and (vw / vpW) or 1
+                                local scaleY = (vpH and vpH > 0) and (vh / vpH) or 1
+                                local dx = (rx - drag.srx) * scaleX
+                                local dy = (ry - drag.sry) * scaleY
+                                if math.abs(dx) > 6 or math.abs(dy) > 6 then
+                                    drag.moved = true
+                                end
+                                if drag.moved then
+                                    local bw = _unluac_locals_0.r193_22.w or p252_0
+                                    local bh = _unluac_locals_0.r193_22.h or p252_1
+                                    local margin = math.max(4, math.min(vw, vh) * 0.004)
+                                    local nx = math.max(margin, math.min(vw - bw - margin, drag.ox + dx))
+                                    local ny = math.max(margin, math.min(vh - bh - margin, drag.oy + dy))
+                                    _unluac_locals_0.r193_21.customX = nx
+                                    _unluac_locals_0.r193_21.customY = ny
+                                    _unluac_locals_0.r193_22.x = nx
+                                    _unluac_locals_0.r193_22.y = ny
+                                    if _unluac_locals_0.r193_22.slot then
+                                        _unluac_locals_0.r193_48(_unluac_locals_0.r193_22.slot, nx, ny, bw, bh)
+                                    end
+                                end
+                            else
+                                drag.active = false
+                                _unluac_locals_0.r193_21.dragging = false
+                                return
+                            end
                         end
                     end
                     local ticker = _unluac_locals_0.r193_32("common.time_ticker")
@@ -76061,37 +76095,27 @@ local function r0_113()
                 if r252_6.OnPressed and r252_6.OnPressed.Add then
                     r252_6.OnPressed:Add(function()
                         drag.active = true
+                        _unluac_locals_0.r193_21.dragging = true
                         drag.moved = false
+                        drag.finger = nil
+                        drag.pressAt = os.clock()
                         drag.ox = _unluac_locals_0.r193_22.x or 0
                         drag.oy = _unluac_locals_0.r193_22.y or 0
-                        drag.finger = nil
-                        local pc = getPC()
-                        if pc then
-                            for i = 0, 4 do
-                                local rx, ry, down = readTouch(pc, i)
-                                if rx and ry and down then
-                                    drag.finger = i
-                                    drag.srx = rx
-                                    drag.sry = ry
-                                    break
-                                end
-                            end
-                        end
-                        if drag.finger ~= nil then
-                            local ticker = _unluac_locals_0.r193_32("common.time_ticker")
-                            if ticker and ticker.AddTimerOnce then
-                                _unluac_locals_0.r193_26(ticker.AddTimerOnce, 0.016, dragStep)
-                            end
+                        local ticker = _unluac_locals_0.r193_32("common.time_ticker")
+                        if ticker and ticker.AddTimerOnce then
+                            _unluac_locals_0.r193_26(ticker.AddTimerOnce, 0.016, dragStep)
                         end
                     end)
                 end
                 if r252_6.OnReleased and r252_6.OnReleased.Add then
                     r252_6.OnReleased:Add(function()
                         drag.active = false
+                        _unluac_locals_0.r193_21.dragging = false
                     end)
                 end
                 r252_6.OnClicked:Add(function()
                     drag.active = false
+                    _unluac_locals_0.r193_21.dragging = false
                     if drag.moved then
                         drag.moved = false
                         return
@@ -76405,6 +76429,9 @@ local function r0_113()
     end
 
      function _unluac_locals_0.r193_60()
+        if _unluac_locals_0.r193_21.dragging then
+            return true
+        end
         local r271_0 = _unluac_locals_0.r193_22.kind
         local r271_1 = _unluac_locals_0.r193_22.host
         local r271_2, r271_3 = _unluac_locals_0.r193_55(r271_0, r271_1)
