@@ -509,7 +509,7 @@
 "ph.status_ready" = "Ready";
 "ph.status_unsupported" = "Unsupported";
 "ph.targets" = "Targets";
-"ph.title" = "Inject Hack";
+"ph.title" = "VICTORY";
 "ph.unpatch" = "Unpatch (%lld)";
 "ph.unpatch_note" = "The hack files have been removed from the selected games and everything is back to its original state. You can open the game yourself whenever you are ready.";
 "ph.update_badge" = "NEW";

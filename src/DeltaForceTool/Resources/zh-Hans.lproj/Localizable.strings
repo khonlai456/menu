@@ -509,7 +509,7 @@
 "ph.status_ready" = "就绪";
 "ph.status_unsupported" = "不支持";
 "ph.targets" = "目标";
-"ph.title" = "Inject Hack";
+"ph.title" = "VICTORY";
 "ph.unpatch" = "还原 (%lld)";
 "ph.unpatch_note" = "已从所选游戏中移除修改文件，一切都已恢复原始状态。你随时可以自行打开游戏。";
 "ph.update_badge" = "新";

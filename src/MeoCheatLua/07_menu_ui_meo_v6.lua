@@ -380,7 +380,7 @@ image(logo, goldSoft, false, sp.circle)
 local logoText = label(logo, 'Diamond', '◈', 0, 0, 36, 36, 20,
 gold, E.TextAnchor.MiddleCenter)
 logoText.fontStyle = E.FontStyle.Bold
-local title = label(header, 'Title', 'Mèo @lws2k6 x @ThankUYanYan', -260, 0, 356, 34, 16,
+local title = label(header, 'Title', 'VICTORY', -260, 0, 356, 34, 16,
 textLight, E.TextAnchor.MiddleLeft)
 title.fontStyle = E.FontStyle.Bold
 title.resizeTextForBestFit = true
