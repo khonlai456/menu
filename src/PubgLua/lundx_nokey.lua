@@ -16540,13 +16540,13 @@ do
         if inMatch == false then
             if _G.LexusState and _G.LexusState._ArmHold then _G.LexusState._ArmHold() end
             if _G.LexusState and _G.LexusState._HoldActive and _G.LexusState._HoldActive() then return "match" end
-            return "hide"
+            return "lobby"
         end
         local okUI, InGameUITools = pcall(require, "GameLua.Mod.BaseMod.Common.UI.InGameUITools")
         if okUI and InGameUITools and InGameUITools.GetMainControlBaseUI and Valid(InGameUITools.GetMainControlBaseUI()) then
             return "match"
         end
-        return "hide"
+        return "lobby"
     end
 
     local function CleanupLobbyRoot()
@@ -16655,6 +16655,8 @@ do
         if sc == "match" then
             if H.lobbyRoot then CleanupLobbyRoot() end
             cur = CurrentMatchHudCanvas()
+        elseif sc == "lobby" then
+            cur = AcquireLobbyCanvas()
         else
             if H.lobbyRoot then CleanupLobbyRoot() end
         end
@@ -18114,7 +18116,11 @@ do
         ["Cars"] = "Siêu Xe",
         ["Other"] = "Khác",
         ["Rules & Regs"] = "Quy Tắc",
+        ["AR"] = "Súng Trường",
+        ["SMG"] = "Tiểu Liên",
+        ["SR/DMR"] = "Bắn Tỉa",
         ["Player ESP Controls"] = "Điều Khiển ESP Người Chơi",
+        ["Wallhack Appearance"] = "Hiển Thị Xuyên Tường",
         ["Danger Alerts"] = "Cảnh Báo Nguy Hiểm",
         ["iPad Camera Perspective"] = "Góc Nhìn iPad",
         ["World Environment"] = "Môi Trường",
@@ -18122,14 +18128,126 @@ do
         ["Vehicle Types"] = "Loại Xe",
         ["Loot Scan Radius"] = "Phạm Vi Quét Đồ",
         ["Loot Categories"] = "Loại Vật Phẩm",
+        ["Lucky Egg ESP"] = "ESP Trứng May Mắn",
         ["Aim Assist"] = "Hỗ Trợ Ngắm",
         ["Recoil Control"] = "Giảm Giật",
         ["Skin Mod Settings"] = "Cài Đặt Mod Skin",
+        ["Quick Access"] = "Truy Cập Nhanh",
+        ["Search Skin by Name"] = "Tìm Skin Theo Tên",
+        ["Reset All Equipped Skins"] = "Gỡ Tất Cả Skin",
+        ["X-Suits, Forest Elf, Mummy & Iconic Gear"] = "Giáp X-Suit, Xác Ướp & Trang Bị",
+        ["Supercars, Collabs & KillBox Vehicles"] = "Siêu Xe & Hòm Xác",
+        ["Upgradable Assault Rifles (Gun Lab)"] = "Súng Trường Nâng Cấp",
+        ["Upgradable SMGs & Shotguns"] = "Tiểu Liên & Shotgun Nâng Cấp",
+        ["Upgradable Snipers & DMRs"] = "Súng Ngắm Nâng Cấp",
+        ["Upgradable LMG, Melee & Sidearms"] = "Súng Máy, Cận Chiến & Lục",
         ["FPS & Lag Fix"] = "Tăng FPS & Giảm Lag",
         ["Low-End Optimization"] = "Tối Ưu Máy Yếu",
         ["Rules & Regulations — Anti-Flag Guide"] = "Quy Tắc An Toàn — Chống Tố Cáo",
+        ["Player ESP (Master Switch)"] = "Bật/Tắt Tổng ESP Người Chơi",
+        ["Player ESP Opacity"] = "Độ Mờ ESP Người Chơi",
+        ["Box ESP"] = "Khung Hộp Địch",
+        ["Name / Bot / Knock Status"] = "Tên / Bot / Trạng Thái Gục",
+        ["Distance"] = "Khoảng Cách",
+        ["Weapon in Hand"] = "Vũ Khí Đang Cầm",
+        ["Health Bar"] = "Thanh Máu",
+        ["Enemy Counter (Top Pill)"] = "Đếm Địch (Thanh Trên)",
+        ["Snapline Tracer"] = "Đường Kẻ Tới Địch",
+        ["Snapline Opacity"] = "Độ Mờ Đường Kẻ",
+        ["Rear Enemy Alert (360 Behind)"] = "Cảnh Báo Địch Sau Lưng",
+        ["Wallhack (X-Ray Chams)"] = "Xuyên Tường (Chams)",
+        ["Wallhack Glow"] = "Phát Sáng Xuyên Tường",
+        ["Glow Quality (Balanced = Less GPU)"] = "Chất Lượng Phát Sáng",
+        ["Glow Intensity (10% - 100%)"] = "Cường Độ Sáng (10% - 100%)",
+        ["Wallhack Visible Color"] = "Màu Địch Thấy Được",
+        ["Wallhack Hidden Color"] = "Màu Địch Khuất Tường",
+        ["Frag Grenade Warning"] = "Cảnh Báo Lựu Đạn",
+        ["Molotov Warning"] = "Cảnh Báo Bom Xăng",
+        ["iPad View (Wide Perspective)"] = "Góc Nhìn iPad (Góc Rộng)",
+        ["Field of View (90 - 120)"] = "Góc Nhìn FOV (90 - 120)",
+        ["No Grass"] = "Xóa Cỏ",
+        ["No Fog"] = "Xóa Sương Mù",
+        ["Vehicle Text Opacity"] = "Độ Mờ Tên Xe",
+        ["UAZ (4x4)"] = "Xe UAZ (4x4)",
+        ["Dacia Sedan"] = "Xe Dacia",
+        ["Buggy"] = "Xe Buggy",
+        ["Coupe RB"] = "Xe Coupe RB",
+        ["Mirado"] = "Xe Mirado",
+        ["Roadster"] = "Xe Mui Trần",
+        ["Monster Truck"] = "Xe Quái Vật",
+        ["Bikes / Boats / Other"] = "Xe Máy / Thuyền / Khác",
+        ["Scan Radius (20m - 30m)"] = "Bán Kính Quét (20m - 30m)",
+        ["Show All Lucky Eggs"] = "Hiện Tất Cả Trứng May Mắn",
+        ["Lucky Egg Range"] = "Phạm Vi Trứng May Mắn",
+        ["Airdrop Weapons (MG3 / AWM / Groza / AMR)"] = "Súng Thính (MG3 / AWM / Groza / AMR)",
+        ["Assault Rifles (M416 / AKM / SCAR-L)"] = "Súng Trường (M416 / AKM / SCAR-L)",
+        ["SMG (P90 / UMP45)"] = "Tiểu Liên (P90 / UMP45)",
+        ["Sniper Rifle (M24)"] = "Súng Ngắm (M24)",
+        ["Shotguns (DBS / S12K)"] = "Shotgun (DBS / S12K)",
+        ["Level 3 Gear (Helmet / Vest / Bag)"] = "Đồ Cấp 3 (Mũ / Giáp / Balo)",
+        ["High Scopes (3x / 4x / 6x / 8x)"] = "Ống Ngắm Xa (3x / 4x / 6x / 8x)",
+        ["Throwables (Frag / Smoke / Molotov)"] = "Đồ Ném (Lựu / Khói / Lửa)",
+        ["Loot Crate (DeadBox)"] = "Hòm Xác Địch",
+        ["Aim Assist (ON/OFF)"] = "Hỗ Trợ Ngắm (Bật/Tắt)",
+        ["Ignore Bots"] = "Bỏ Qua Bot",
+        ["Ignore Knocked Enemies"] = "Bỏ Qua Địch Đã Gục",
+        ["Less Recoil (Recoil Control)"] = "Giảm Giật Súng",
+        ["Master Skin Mod (Enable Skins)"] = "Bật/Tắt Mod Skin",
+        ["Weapon Kill Counter"] = "Đếm Hạ Gục Trên Súng",
+        ["Kill Feed Broadcast + X-Suit FX"] = "Thông Báo Hạ + Hiệu Ứng X-Suit",
+        ["VIP Gun Lab Attachments"] = "Phụ Kiện Súng VIP",
+        ["FPS Unlock (Auto Display Cap)"] = "Mở Khóa FPS",
+        ["FPS Cap (thermal saver)"] = "Giới Hạn FPS (Chống Nóng)",
+        ["Lag Fix (Smooth FPS)"] = "Giảm Lag (Mượt FPS)",
+        ["Low-End Mode (FPS Boost)"] = "Chế Độ Máy Yếu (Tăng FPS)",
+        ["Save Settings"] = "Lưu Cài Đặt",
+        ["Reset Settings"] = "Đặt Lại",
+        ["Saved!"] = "Đã Lưu!",
+        ["Find"] = "Tìm",
+        ["Clear"] = "Xóa",
+        ["EQUIP"] = "TRANG BỊ",
+        ["EQUIPPED"] = "ĐÃ MẶC",
+        ["< Prev"] = "< Trước",
+        ["Next >"] = "Sau >",
+        ["Balanced"] = "Cân Bằng",
+        ["Full"] = "Tối Đa",
+        ["Red"] = "Đỏ",
+        ["Green"] = "Xanh Lá",
+        ["Cyan"] = "Xanh Ngọc",
+        ["Yellow"] = "Vàng",
+        ["Purple"] = "Tím",
+        ["Pink"] = "Hồng",
+        ["White"] = "Trắng",
+        ["Lime"] = "Xanh Chuối",
+        ["Play Natural"] = "Chơi Tự Nhiên",
+        ["Avoid dominating every lobby; miss shots & fight like a normal player."] = "Tránh bắn quá gắt; bắn trượt vài viên như người chơi bình thường.",
+        ["No Reports"] = "Không Tố Cáo",
+        ["Do NOT report any enemy; drawing attention triggers inspection."] = "Không tố cáo người khác để tránh bị hệ thống chú ý.",
+        ["No 6h Fixer"] = "Không Dùng Fix 6h",
+        ["Avoid using '6 Hour Fixer' tools — they create unnatural activity."] = "Tránh dùng tool Fix 6h vì dễ tạo log bất thường.",
+        ["Safe Mode"] = "Chế Độ An Toàn",
+        ["Stick to low-power features on your main ID; avoid heavy stacks."] = "Ưu tiên bật tính năng nhẹ trên acc chính.",
+        ["Take Breaks"] = "Nghỉ Giữa Trận",
+        ["Do not play continuous high-kill matches; rest between lobbies."] = "Không cày liên tục nhiều trận kill cao.",
+        ["ESP Habit"] = "Thói Quen ESP",
+        ["Never track or pre-aim through walls; peek corners naturally."] = "Không lia tâm xuyên tường; check góc tự nhiên.",
+        ["Thermals"] = "Nhiệt Độ",
+        ["Match FPS to display refresh rate; keep Lag Fix ON for cool pacing."] = "Chọn FPS vừa màn hình; bật Giảm Lag để máy mát.",
+        ["Privacy"] = "Riêng Tư",
+        ["Device telemetry is removed; tap Save Settings after tuning."] = "Đã tắt gửi telemetry; nhớ bấm Lưu Cài Đặt sau khi chỉnh.",
         ["WELCOME TO VICTORY"] = "CHÀO MỪNG ĐẾN VỚI VICTORY",
         ["RULES, REGULATIONS & MENU GUIDE"] = "QUY TẮC AN TOÀN & HƯỚNG DẪN MENU",
+        ["RULES & REGULATIONS (ANTI-REPORT SAFETY)"] = "QUY TẮC AN TOÀN (TRÁNH BỊ TỐ CÁO)",
+        ["DO NOT PLAY AGGRESSIVELY"] = "KHÔNG CHƠI QUÁ GẮT / LỘ LIỄU",
+        ["BE DEFENSIVE & STAY STEALTHY AT ALL TIMES"] = "DI CHUYỂN CẨN THẬN VÀ GIỮ KÍN ĐÁO",
+        ["DO NOT RUSH ON CAMPERS - HOLD SMART ANGLES"] = "KHÔNG LAO THẲNG VÀO ĐỊCH NÚP - KÊ GÓC HỢP LÝ",
+        ["PLAY NATURAL & AVOID REPORTS"] = "CHƠI TỰ NHIÊN ĐỂ TRÁNH BỊ REPORT",
+        ["WHERE IS THE MOD MENU & ENEMY COUNTER?"] = "VỊ TRÍ MENU & BỘ ĐẾM ĐỊCH Ở ĐÂU?",
+        ["LOCATION: MIDDLE-TOP OF SCREEN (BELOW COMPASS)"] = "VỊ TRÍ: GIỮA MÉP TRÊN MÀN HÌNH (DƯỚI LA BÀN)",
+        ["OPEN / CLOSE: TAP THE "VICTORY MENU" PILL BUTTON ANYTIME"] = "ĐÓNG / MỞ: CHẠM VÀO NÚT "VICTORY MENU" BẤT CỨ LÚC NÀO",
+        ["LIVE COUNTER: IN-MATCH SAME PILL SHOWS PLAYER | BOT OR CLEAR"] = "ĐẾM ĐỊCH: TRONG TRẬN NÚT NÀY HIỆN SỐ NGƯỜI | BOT HOẶC TRỐNG",
+        ["Follow rules for safe & smooth gameplay"] = "Tuân thủ quy tắc để chơi an toàn & mượt mà",
+        ["I UNDERSTAND"] = "TÔI ĐÃ HIỂU",
     }
     function LM.Tr(s)
         local text = tostring(s or "")
@@ -18334,8 +18452,13 @@ do
         local on = false
         pcall(function() on = R.GetFunc() and true or false end)
         local ck = LM.Check * f
-        local img = LM.Img(on and "ui_check_on" or "ui_check_off", x, y + (rh - ck) * 0.5, ck, ck, nil, 5, LM.content)
-        local tx = LM.Text(R.Text, x + ck + 12 * f, y + rh * 0.5, LM.Font * f, LM.C.rowText, 0, 0.5, 6, LM.content)
+        local cy = y + (rh - ck) * 0.5
+        local pad = math.max(2, 3 * f)
+        local onCol = { 1.0, 0.82, 0.12, 1.0 }
+        local offCol = { 0.10, 0.13, 0.18, 1.0 }
+        local edgeBox = LM.Rect(x, cy, ck, ck, on and onCol or LM.C.comboEdge, 5, LM.content)
+        local fillBox = LM.Rect(x + pad, cy + pad, ck - pad * 2, ck - pad * 2, on and onCol or offCol, 6, LM.content)
+        local tx = LM.Text(R.Text, x + ck + 12 * f, y + rh * 0.5, LM.Font * f, on and onCol or LM.C.rowText, 0, 0.5, 6, LM.content)
         local function grow(p)
             pcall(function()
                 if tx and tx.w and Valid(tx.w) then
@@ -18349,7 +18472,15 @@ do
             local cur = false; pcall(function() cur = R.GetFunc() and true or false end)
             pcall(function() R.SetFunc(not cur) end)
             local now = false; pcall(function() now = R.GetFunc() and true or false end)
-            if img then _G.MWIconSet(img, now and "ui_check_on" or "ui_check_off") end
+            if edgeBox and edgeBox.w and Valid(edgeBox.w) then
+                pcall(function() edgeBox.w:SetBrushColor(LMcol(now and onCol or LM.C.comboEdge)) end)
+            end
+            if fillBox and fillBox.w and Valid(fillBox.w) then
+                pcall(function() fillBox.w:SetBrushColor(LMcol(now and onCol or offCol)) end)
+            end
+            if tx and tx.w and Valid(tx.w) then
+                pcall(function() tx.w:SetColorAndOpacity(LMslate(now and onCol or LM.C.rowText)) end)
+            end
         end, function() grow(true) end, function() grow(false) end)
     end
 
@@ -19367,6 +19498,7 @@ do
         end
 
         local function wText(str, x, y, size, col, ax, ay, z, outline)
+            if LM and LM.Tr then str = LM.Tr(str) end
             local t = NewUMGObj("/Script/UMG.TextBlock", card)
             if not t then return nil end
             pcall(function() t:SetText(tostring(str or "")) end)
