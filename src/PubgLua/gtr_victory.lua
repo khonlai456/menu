@@ -97548,19 +97548,7 @@ hallTheme=]]
             _unluac_locals_0.r193_736.Pcall(function()
                 p1529_0.InitialVehicleAvatarList = r1529_7
             end)
-            if _unluac_locals_0.r193_736.Has(p1529_0, "InitVehicleAvatarList") then
-                _unluac_locals_0.r193_736.Pcall(function()
-                    p1529_0:InitVehicleAvatarList()
-                end)
-            end
-            _unluac_locals_0.r193_736.Pcall(function()
-                p1529_0.InitialVehicleAvatarSkinList = r1529_8
-            end)
-            if _unluac_locals_0.r193_736.Has(p1529_0, "InitVehicleAvatarSkinList") then
-                _unluac_locals_0.r193_736.Pcall(function()
-                    p1529_0:InitVehicleAvatarSkinList()
-                end)
-            end
+            -- Client-only: skip InitVehicleAvatarList / InitVehicleAvatarSkinList to avoid server avatar state mismatch.
             r193_756(p1529_0, r1529_0)
             local r1529_14 = p1529_0
             r193_746.injectedSig = r1529_6
@@ -98049,9 +98037,6 @@ hallTheme=]]
             local r1589_1 = r193_753(p1589_1)
             if r1589_1 ~= nil then
                 _unluac_locals_0.r193_736.Pcall(function()
-                    if _unluac_locals_0.r193_736.Valid(p1589_2) and _unluac_locals_0.r193_736.Has(r1589_1, "SetVehicleNetAvatarData") then
-                        r1589_1:SetVehicleNetAvatarData(p1589_2)
-                    end
                     if _unluac_locals_0.r193_736.Field(r1589_1, "bIsLobbyAvatar") ~= nil then
                         r1589_1.bIsLobbyAvatar = false
                     end
@@ -106035,13 +106020,8 @@ wide=]]
         if p2169_0 == nil then
             return
         end
-        local r2169_0 = _unluac_locals_0.r193_1041(p2169_0, "ServerSetSelfForceHideState")
-        if r2169_0 == nil then
-            return
-        end
-        _unluac_locals_0.r193_1028(r2169_0, p2169_0, p2169_4.helmet, p2169_1 == true)
-        _unluac_locals_0.r193_1028(r2169_0, p2169_0, p2169_4.armor, p2169_3 == true)
-        _unluac_locals_0.r193_1028(r2169_0, p2169_0, p2169_4.bag, p2169_2 == true)
+        -- Client-only: skip ServerSetSelfForceHideState RPC.
+        if true then return end
     end
 
      function _unluac_locals_0.r193_1044()
