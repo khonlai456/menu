@@ -19716,11 +19716,7 @@ local AVATAR_IDS = {
           av.CanChangeAvatar = true
         end
       end)
-      pcall(function()
-        if slua.isValid(pc) and av.SetVehicleNetAvatarData then
-          av:SetVehicleNetAvatarData(pc)
-        end
-      end)
+      -- Client-only: skip SetVehicleNetAvatarData.
       pcall(function()
         if av.ChangeItemAvatar then
           av:ChangeItemAvatar(skinId, false)
@@ -19917,11 +19913,6 @@ local AVATAR_IDS = {
       F.directInjectVehicleSkinList(pc, {skinId})
     end)
     local ok = true
-    pcall(function()
-      if pc.PlayerState and slua.isValid(pc.PlayerState) then
-        pc.PlayerState.nVst_skin = skinId
-      end
-    end)
     return ok
   end
 
@@ -97708,14 +97699,7 @@ hallTheme=]]
                 end
                 r193_756(p1548_1, { p1548_0 })
             end)
-            local r1548_1 = true
-            _unluac_locals_0.r193_736.Pcall(function()
-                local r1551_0 = _unluac_locals_0.r193_736.Field(p1548_1, "PlayerState")
-                if r1551_0 ~= nil then
-                    r1551_0.nVst_skin = p1548_0
-                end
-            end)
-            return r1548_1
+            return true
         end
 
         local function r193_765()
@@ -98191,11 +98175,6 @@ hallTheme=]]
                     p1595_2.nVehicleSwitchEffectId = r1595_8
                 end
             end)
-            if _unluac_locals_0.r193_736.Valid(p1595_2) and _unluac_locals_0.r193_736.Has(r1595_2, "SetVehicleNetAvatarData") then
-                _unluac_locals_0.r193_736.Pcall(function()
-                    r1595_2:SetVehicleNetAvatarData(p1595_2)
-                end)
-            end
             if _unluac_locals_0.r193_736.Has(r1595_2, "CollectVehicleMeshMaterials") then
                 _unluac_locals_0.r193_736.Pcall(function()
                     r1595_2:CollectVehicleMeshMaterials()
