@@ -1033,7 +1033,7 @@ local floIconTxt = label(floIconBg, 'I', '✿', 0, 0, 28, 28, 14, silver, E.Text
 floIconTxt.fontStyle = E.FontStyle.Bold
 local floTitle = label(floCard, 'Title', 'AUTO FLO V1 [FLO]', -24, 10, 156, 17, 11, pearl)
 floTitle.fontStyle = E.FontStyle.Bold
-local floStatusLbl = label(floCard, 'Status', 'C2+ĐT • Tay tung C1 & lướt hoa', -24, -9, 156, 15, 9, silver)
+local floStatusLbl = label(floCard, 'Status', 'Full Auto • C1 + Nhặt hoa + ĐT + C2', -24, -9, 156, 15, 9, silver)
 local floToggleBtn = node(floCard, 'FloV1Toggle', 100, 0, 76, 28)
 local _, floToggleBg = button(floToggleBtn, tileOff, function()
 lwsExt.floV1 = (lwsExt.floV1 == 0) and 1 or 0
