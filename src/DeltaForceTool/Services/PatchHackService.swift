@@ -65,7 +65,7 @@ enum PatchHackService {
     static let targets: [PatchHackTarget] = [
         PatchHackTarget(bundleID: "com.garena.game.kgvn", displayName: "Liên Quân Mobile VN"),
         PatchHackTarget(bundleID: "com.tencent.ig", displayName: "PUBG Mobile (Global)"),
-        PatchHackTarget(bundleID: "com.vng.pubgmobile", displayName: "PUBG Mobile VN"),
+        PatchHackTarget(bundleID: "vn.vng.pubgmobile", displayName: "PUBG Mobile VN"),
         PatchHackTarget(bundleID: "com.pubg.krmobile", displayName: "PUBG Mobile KR"),
         PatchHackTarget(bundleID: "com.rekoo.pubgm", displayName: "PUBG Mobile TW"),
         PatchHackTarget(bundleID: "com.garena.game.dfvn", displayName: "Delta Force VN"),
