@@ -1234,7 +1234,7 @@ do
       return {
         Key = "LunarV2_All",
         UI = AliasMap.Switcher,
-        Text = "All ESP",
+        Text = "Bật/Tắt Tất Cả ESP",
         LunarBulk = true,
         SwitcherText = {"All On", "All Off"},
         EventType = F.ESPSettingsEventType,
@@ -1264,21 +1264,21 @@ do
     end
     local V2 = {
       espAll(),
-      espSwitch("Name", "ESP NAME"),
-      espSwitch("Line", "ESP LINE"),
-      espSwitch("Box", "ESP BOX"),
-      espSwitch("Health", "ESP HEALTH"),
-      espSwitch("Distance", "ESP DISTANCE"),
-      espSwitch("Skeleton", "ESP SKELETON"),
-      espSwitch("Weapon", "ESP WEAPON"),
-      espSwitch("Counter", "ESP COUNTER"),
-      espSwitch("Radar", "RADAR MAP")
+      espSwitch("Name", "ESP Tên"),
+      espSwitch("Line", "ESP Đường Kẻ"),
+      espSwitch("Box", "ESP Khung Hộp"),
+      espSwitch("Health", "ESP Thanh Máu"),
+      espSwitch("Distance", "ESP Khoảng Cách"),
+      espSwitch("Skeleton", "ESP Khung Xương"),
+      espSwitch("Weapon", "ESP Vũ Khí"),
+      espSwitch("Counter", "Đếm Địch / Bot"),
+      espSwitch("Radar", "Bản Đồ Radar")
     }
     local Other = {
       {
         Key = "LunarIpad",
         UI = AliasMap.Switcher,
-        Text = "iPad View",
+        Text = "Góc Nhìn iPad",
         ExpandIndex = 0,
         GetFunc = function()
           return _G.LexusConfig.IpadView
@@ -1291,7 +1291,7 @@ do
       {
         Key = "LunarAim",
         UI = AliasMap.Switcher,
-        Text = "Aimbot V1",
+        Text = "Tự Ngắm V1",
         ExpandIndex = 0,
         EventType = F.AimSettingsEventType,
         EventID = F.AimSettingsEventID,
@@ -1306,7 +1306,7 @@ do
       {
         Key = "LunarAutoHeadshot",
         UI = AliasMap.Switcher,
-        Text = "Auto Headshot",
+        Text = "Tự Động Bắn Đầu",
         ExpandIndex = 0,
         GetFunc = function()
           return featureState().Settings.AutoHeadshotEnabled == true
@@ -1326,7 +1326,7 @@ do
       {
         Key = "LunarBulletTrack",
         UI = AliasMap.Switcher,
-        Text = "Bullet Track",
+        Text = "Đạn Đuổi (Bullet Track)",
         ExpandIndex = 0,
         GetFunc = function()
           return featureState().Settings.BulletTrackEnabled == true
@@ -1358,7 +1358,7 @@ do
     Other[#Other + 1] = {
       Key = "LunarBulletTrackDistance",
       UI = AliasMap.Switcher,
-      Text = "Distance priority",
+      Text = "Ưu Tiên Khoảng Cách",
       ExpandIndex = 0,
       GetFunc = function()
         return featureState().Settings.BulletTrackDistancePriority == true
@@ -1373,7 +1373,7 @@ do
     Other[#Other + 1] = {
       Key = "LunarBulletTrackVisibility",
       UI = AliasMap.Switcher,
-      Text = "Bullet Visibility",
+      Text = "Kiểm Tra Vật Cản Đạn",
       ExpandIndex = 0,
       GetFunc = function()
         return featureState().Settings.BulletTrackVisibility ~= false
@@ -1386,24 +1386,24 @@ do
       end
     }
     if sliderReady then
-      Other[#Other + 1] = rangeItem("LunarBulletTrackLock", "Track lock size", 20, 100, "LunarBulletTrack", function()
+      Other[#Other + 1] = rangeItem("LunarBulletTrackLock", "Phạm Vi Khóa Đạn", 20, 100, "LunarBulletTrack", function()
         return featureState().Settings.BulletTrackSize
       end, "SetBulletTrackSize")
     end
     if sliderReady then
-      table.insert(Other, 2, rangeItem("LunarIpadFOV", "iPad FOV", 90, 120, "LunarIpad", function()
+      table.insert(Other, 2, rangeItem("LunarIpadFOV", "Góc Nhìn FOV iPad", 90, 120, "LunarIpad", function()
         return featureState().Settings.IpadFOV
       end, "SetIpadFOV"))
     end
     if sliderReady then
-      Other[#Other + 1] = rangeItem("LunarAimSpeed", "Aim speed", 100, 120, "LunarAim", function()
+      Other[#Other + 1] = rangeItem("LunarAimSpeed", "Tốc Độ Ngắm", 100, 120, "LunarAim", function()
         return featureState().Settings.AimSpeed
       end, "SetAimSpeed")
     end
     Other[#Other + 1] = {
       Key = "LunarAimTarget",
       UI = AliasMap.Switcher,
-      Text = "Aim target",
+      Text = "Mục Tiêu Ngắm",
       ExpandHandle = "LunarAim",
       SwitcherText = {
         "Head",
@@ -1427,7 +1427,7 @@ do
       {
         Key = "HackShooterQuickGiveUp",
         UI = AliasMap.Switcher,
-        Text = "Quick Give-Up",
+        Text = "Gục Tự Kết Liễu Nhanh",
         GetFunc = function()
           return _G.HackShooterQuickGiveUpEnabled == true
         end,
@@ -1441,7 +1441,7 @@ do
       {
         Key = "HackShooterModEmote",
         UI = AliasMap.Switcher,
-        Text = "Unlock All VIP Emotes",
+        Text = "Mở Khóa Tất Cả Hành Động VIP",
         GetFunc = function()
           return _G.LexusConfig.ModEmote == true
         end,
@@ -1453,7 +1453,7 @@ do
       {
         Key = "HackShooterOriginalSkin",
         UI = AliasMap.Switcher,
-        Text = "VIP SKINS (Open inventory)",
+        Text = "Skin VIP (Mở Kho Đồ)",
         GetFunc = function()
           return _G.LexusConfig.ModSkin == true
         end,
@@ -1480,7 +1480,7 @@ do
       {
         Key = "HackShooterSkinDeadBox",
         UI = AliasMap.Switcher,
-        Text = "Deadbox Skin",
+        Text = "Skin Hòm Xác",
         GetFunc = function()
           return _G.LexusConfig.SkinDeadBox == true
         end,
@@ -1492,7 +1492,7 @@ do
       {
         Key = "HackShooterSkinAttachment",
         UI = AliasMap.Switcher,
-        Text = "Weapon Attachment Skins",
+        Text = "Skin Phụ Kiện Súng",
         GetFunc = function()
           return _G.LexusConfig.SkinAttachment == true
         end,
@@ -1504,7 +1504,7 @@ do
       {
         Key = "HackShooterKillMessage",
         UI = AliasMap.Switcher,
-        Text = "VIP Kill Messenger",
+        Text = "Thông Báo Hạ VIP",
         GetFunc = function()
           return _G.LexusConfig.KillMessage == true
         end,
@@ -1516,7 +1516,7 @@ do
       {
         Key = "HackShooterKillCount",
         UI = AliasMap.Switcher,
-        Text = "Kill Counter UI",
+        Text = "Đếm Hạ Gục Trên Súng",
         GetFunc = function()
           return _G.LexusConfig.KillCountUI == true
         end,
@@ -1528,7 +1528,7 @@ do
       {
         Key = "HackShooterSkinGuide",
         UI = AliasMap.Switcher,
-        Text = "Skin Guide (Link)",
+        Text = "Hướng Dẫn Skin (Link)",
         GetFunc = function()
           return _G.LexusConfig.SkinOpenLink == true
         end,
@@ -1550,7 +1550,7 @@ do
       {
         Key = "HackShooterWallMain",
         UI = AliasMap.Switcher,
-        Text = "WALLHACK / COLOR BODY",
+        Text = "Xuyên Tường / Đổi Màu Địch",
         GetFunc = function()
           return _G.LunarFeatures and _G.LunarFeatures.Settings.WallEnabled == true
         end,
@@ -1605,7 +1605,7 @@ do
       {
         Key = "ModMenu_AT_Ex",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-        Text = "▶ Enable Custom Aimbot V2",
+        Text = "▶ Bật Tự Ngắm V2",
         ExpandIndex = 0,
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchEnable
@@ -1617,7 +1617,7 @@ do
       {
         Key = "ModMenu_FovCircle_Main",
         UI = AliasMap.Switcher,
-        Text = "▶SHOW AIMBOT FOV CIRCLE",
+        Text = "▶ Hiện Vòng FOV Aimbot",
         GetFunc = function()
           return featureState().GodV2.Config.EspFovCircle
         end,
@@ -1632,7 +1632,7 @@ do
       {
         Key = "ModMenu_AT_Hip_Ex",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-        Text = "  Hipfire Aimbot",
+        Text = "▶ Aimbot Bắn Thẳng (Hipfire)",
         ExpandHandle = "ModMenu_AT_Ex",
         ExpandIndex = 0,
         GetFunc = function()
@@ -1649,7 +1649,7 @@ do
       {
         Key = "ModMenu_AT_Hip_IgKnock",
         UI = AliasMap.Switcher,
-        Text = " Ignore Knocked",
+        Text = "Bỏ Qua Địch Đã Gục",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchHipIgKnock
@@ -1665,7 +1665,7 @@ do
       {
         Key = "ModMenu_AT_Hip_IgBot",
         UI = AliasMap.Switcher,
-        Text = "   Ignore Bots",
+        Text = "Bỏ Qua Bot",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchHipIgBot
@@ -1681,7 +1681,7 @@ do
       {
         Key = "ModMenu_AT_Hip_Vis",
         UI = AliasMap.Switcher,
-        Text = "   Visibility Check",
+        Text = "Kiểm Tra Vật Cản",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchHipVisCheck
@@ -1697,7 +1697,7 @@ do
       {
         Key = "ModMenu_AT_Hip_Prio",
         UI = AliasMap.Slider,
-        Text = "      Priority (1:Crosshair 2:Distance 3:HP)",
+        Text = "Ưu Tiên (1:Gần Tâm 2:Khoảng Cách 3:Máu)",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         Min = 1,
         Max = 4,
@@ -1719,7 +1719,7 @@ do
       {
         Key = "ModMenu_AT_Hip_Bone",
         UI = AliasMap.Slider,
-        Text = "   Bone (1:Head 2:Chest 3:Stomach 4:Pelvis)",
+        Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         Min = 1,
         Max = 4,
@@ -1741,7 +1741,7 @@ do
       {
         Key = "ModMenu_AT_Hip_Cond",
         UI = AliasMap.Slider,
-        Text = "    Trigger (1:On Fire, 2:Always)",
+        Text = "Kích Hoạt (1:Khi Bắn, 2:Luôn Bật)",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         Min = 1,
         Max = 2,
@@ -1763,7 +1763,7 @@ do
       {
         Key = "ModMenu_AT_Hip_Spd",
         UI = AliasMap.Slider,
-        Text = "   Smoothness / Speed (1-100)",
+        Text = "Độ Mượt / Tốc Độ (1-100)",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         Min = 1,
         Max = 100,
@@ -1778,7 +1778,7 @@ do
       {
         Key = "ModMenu_AT_Hip_Dist",
         UI = AliasMap.Slider,
-        Text = "   Distance Limit (1-500m)",
+        Text = "Giới Hạn Khoảng Cách (1-500m)",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         Min = 1,
         Max = 100,
@@ -1793,7 +1793,7 @@ do
       {
         Key = "ModMenu_AT_Hip_FOV",
         UI = AliasMap.Slider,
-        Text = "    FOV Radius (1-100)",
+        Text = "Bán Kính FOV (1-100)",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         Min = 1,
         Max = 100,
@@ -1808,7 +1808,7 @@ do
       {
         Key = "ModMenu_AT_Hip_FOVColor",
         UI = AliasMap.Slider,
-        Text = "     Circle Color (1-7)",
+        Text = "Màu Vòng FOV (1-7)",
         ExpandHandle = "ModMenu_AT_Hip_Ex",
         Min = 1,
         Max = 7,
@@ -1823,7 +1823,7 @@ do
       {
         Key = "ModMenu_AT_SG_Ex",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-        Text = "   ▶ Shotgun Aimbot",
+        Text = "▶ Aimbot Shotgun",
         ExpandHandle = "ModMenu_AT_Ex",
         ExpandIndex = 0,
         GetFunc = function()
@@ -1840,7 +1840,7 @@ do
       {
         Key = "ModMenu_AT_SG_AutoFire",
         UI = AliasMap.Switcher,
-        Text = "       Auto Fire",
+        Text = "Tự Động Bắn",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchSGAutoFire
@@ -1856,7 +1856,7 @@ do
       {
         Key = "ModMenu_AT_SG_IgKnock",
         UI = AliasMap.Switcher,
-        Text = "      Ignore Knocked",
+        Text = "Bỏ Qua Địch Đã Gục",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchSGIgKnock
@@ -1872,7 +1872,7 @@ do
       {
         Key = "ModMenu_AT_SG_IgBot",
         UI = AliasMap.Switcher,
-        Text = "     Ignore Bots",
+        Text = "Bỏ Qua Bot",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchSGIgBot
@@ -1888,7 +1888,7 @@ do
       {
         Key = "ModMenu_AT_SG_Vis",
         UI = AliasMap.Switcher,
-        Text = "      Visibility Check",
+        Text = "Kiểm Tra Vật Cản",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchSGVisCheck
@@ -1904,7 +1904,7 @@ do
       {
         Key = "ModMenu_AT_SG_Prio",
         UI = AliasMap.Slider,
-        Text = "       Priority (1:Crosshair 2:Distance 3:HP)",
+        Text = "Ưu Tiên (1:Gần Tâm 2:Khoảng Cách 3:Máu)",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         Min = 1,
         Max = 4,
@@ -1926,7 +1926,7 @@ do
       {
         Key = "ModMenu_AT_SG_Bone",
         UI = AliasMap.Slider,
-        Text = "        Bone (1:Head 2:Chest 3:Stomach 4:Pelvis)",
+        Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         Min = 1,
         Max = 4,
@@ -1948,7 +1948,7 @@ do
       {
         Key = "ModMenu_AT_SG_Cond",
         UI = AliasMap.Slider,
-        Text = "      Trigger (1:On Fire, 2:Always)",
+        Text = "Kích Hoạt (1:Khi Bắn, 2:Luôn Bật)",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         Min = 1,
         Max = 2,
@@ -1970,7 +1970,7 @@ do
       {
         Key = "ModMenu_AT_SG_Spd",
         UI = AliasMap.Slider,
-        Text = "     Smoothness / Speed (1-100)",
+        Text = "Độ Mượt / Tốc Độ (1-100)",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         Min = 1,
         Max = 100,
@@ -1985,7 +1985,7 @@ do
       {
         Key = "ModMenu_AT_SG_Dist",
         UI = AliasMap.Slider,
-        Text = "        Distance Limit (1-100m)",
+        Text = "Giới Hạn Khoảng Cách (1-100m)",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         Min = 1,
         Max = 100,
@@ -2000,7 +2000,7 @@ do
       {
         Key = "ModMenu_AT_SG_FOV",
         UI = AliasMap.Slider,
-        Text = "        FOV Radius (1-100)",
+        Text = "Bán Kính FOV (1-100)",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         Min = 1,
         Max = 100,
@@ -2015,7 +2015,7 @@ do
       {
         Key = "ModMenu_AT_SG_FOVColor",
         UI = AliasMap.Slider,
-        Text = "     Circle Color (1-7)",
+        Text = "Màu Vòng FOV (1-7)",
         ExpandHandle = "ModMenu_AT_SG_Ex",
         Min = 1,
         Max = 7,
@@ -2030,7 +2030,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Ex",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-        Text = "   ▶ Scope Aimbot",
+        Text = "▶ Aimbot Khi Mở Ngắm (Scope)",
         ExpandHandle = "ModMenu_AT_Ex",
         ExpandIndex = 0,
         GetFunc = function()
@@ -2047,7 +2047,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_IgKnock",
         UI = AliasMap.Switcher,
-        Text = "     Ignore Knocked",
+        Text = "Bỏ Qua Địch Đã Gục",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchScopeIgKnock
@@ -2063,7 +2063,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_IgBot",
         UI = AliasMap.Switcher,
-        Text = "      Ignore Bots",
+        Text = "Bỏ Qua Bot",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchScopeIgBot
@@ -2079,7 +2079,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Vis",
         UI = AliasMap.Switcher,
-        Text = "     Visibility Check",
+        Text = "Kiểm Tra Vật Cản",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchScopeVisCheck
@@ -2095,7 +2095,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Prio",
         UI = AliasMap.Slider,
-        Text = "       Priority (1:Crosshair 2:Distance 3:HP)",
+        Text = "Ưu Tiên (1:Gần Tâm 2:Khoảng Cách 3:Máu)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
         Max = 4,
@@ -2117,7 +2117,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Bone",
         UI = AliasMap.Slider,
-        Text = "      Bone (1:Head 2:Chest 3:Stomach 4:Pelvis)",
+        Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
         Max = 4,
@@ -2139,7 +2139,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Cond",
         UI = AliasMap.Slider,
-        Text = "      Trigger (1:On Fire, 2:Always)",
+        Text = "Kích Hoạt (1:Khi Bắn, 2:Luôn Bật)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
         Max = 2,
@@ -2161,7 +2161,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Spd",
         UI = AliasMap.Slider,
-        Text = "   Smoothness / Speed (1-100)",
+        Text = "Độ Mượt / Tốc Độ (1-100)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
         Max = 100,
@@ -2176,7 +2176,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Dist",
         UI = AliasMap.Slider,
-        Text = "      Distance Limit (1-500m)",
+        Text = "Giới Hạn Khoảng Cách (1-500m)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
         Max = 100,
@@ -2191,7 +2191,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Pred",
         UI = AliasMap.Slider,
-        Text = "      Prediction Value",
+        Text = "Giá Trị Đoán Hướng",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 0,
         Max = 100,
@@ -2206,7 +2206,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_Recoil",
         UI = AliasMap.Slider,
-        Text = "   Auto Recoil Comp.",
+        Text = "Tự Động Giảm Giật",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 0,
         Max = 50,
@@ -2221,7 +2221,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_FOV",
         UI = AliasMap.Slider,
-        Text = "     FOV Radius (1-100)",
+        Text = "Bán Kính FOV (1-100)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
         Max = 100,
@@ -2236,7 +2236,7 @@ do
       {
         Key = "ModMenu_AT_ScopeAll_FOVColor",
         UI = AliasMap.Slider,
-        Text = "    Circle Color (1-7)",
+        Text = "Màu Vòng FOV (1-7)",
         ExpandHandle = "ModMenu_AT_ScopeAll_Ex",
         Min = 1,
         Max = 7,
@@ -2251,7 +2251,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_Ex",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-        Text = "   ▶ Sniper Aimbot",
+        Text = "▶ Aimbot Súng Ngắm (Sniper)",
         ExpandHandle = "ModMenu_AT_Ex",
         ExpandIndex = 0,
         GetFunc = function()
@@ -2268,7 +2268,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_IgKnock",
         UI = AliasMap.Switcher,
-        Text = "     Ignore Knocked",
+        Text = "Bỏ Qua Địch Đã Gục",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchSniperIgKnock
@@ -2284,7 +2284,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_IgBot",
         UI = AliasMap.Switcher,
-        Text = "     Ignore Bots",
+        Text = "Bỏ Qua Bot",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchSniperIgBot
@@ -2300,7 +2300,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_Vis",
         UI = AliasMap.Switcher,
-        Text = "      Visibility Check",
+        Text = "Kiểm Tra Vật Cản",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         GetFunc = function()
           return featureState().GodV2.Config.AimTouchSniperVisCheck
@@ -2316,7 +2316,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_Prio",
         UI = AliasMap.Slider,
-        Text = "       Priority (1:Crosshair 2:Distance 3:HP)",
+        Text = "Ưu Tiên (1:Gần Tâm 2:Khoảng Cách 3:Máu)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 1,
         Max = 4,
@@ -2338,7 +2338,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_Bone",
         UI = AliasMap.Slider,
-        Text = "      Bone (1:Head 2:Chest 3:Stomach 4:Pelvis)",
+        Text = "Vị Trí (1:Đầu 2:Ngực 3:Bụng 4:Hông)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 1,
         Max = 4,
@@ -2360,7 +2360,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_Cond",
         UI = AliasMap.Slider,
-        Text = "    Trigger (1:On Fire, 2:Always)",
+        Text = "Kích Hoạt (1:Khi Bắn, 2:Luôn Bật)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 1,
         Max = 2,
@@ -2382,7 +2382,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_Spd",
         UI = AliasMap.Slider,
-        Text = "     Smoothness / Speed (1-100)",
+        Text = "Độ Mượt / Tốc Độ (1-100)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 1,
         Max = 100,
@@ -2397,7 +2397,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_Dist",
         UI = AliasMap.Slider,
-        Text = "      Distance Limit (1-500m)",
+        Text = "Giới Hạn Khoảng Cách (1-500m)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 1,
         Max = 100,
@@ -2412,7 +2412,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_Pred",
         UI = AliasMap.Slider,
-        Text = "     Prediction Value (0-100)",
+        Text = "Đoán Hướng (0-100)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 0,
         Max = 100,
@@ -2427,7 +2427,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_FOV",
         UI = AliasMap.Slider,
-        Text = "   FOV Radius (1-100)",
+        Text = "Bán Kính FOV (1-100)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 1,
         Max = 100,
@@ -2442,7 +2442,7 @@ do
       {
         Key = "ModMenu_AT_Sniper_FOVColor",
         UI = AliasMap.Slider,
-        Text = "       Circle Color (1-7)",
+        Text = "Màu Vòng FOV (1-7)",
         ExpandHandle = "ModMenu_AT_Sniper_Ex",
         Min = 1,
         Max = 7,
@@ -2457,7 +2457,7 @@ do
       {
         Key = "ModMenu_AT_Mortar_Ex",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-        Text = "  ▶ Mortar Aimbot",
+        Text = "▶ Aimbot Súng Cối (Mortar)",
         ExpandHandle = "ModMenu_AT_Ex",
         ExpandIndex = 0,
         GetFunc = function()
@@ -2474,7 +2474,7 @@ do
       {
         Key = "ModMenu_AT_Mortar_Pred",
         UI = AliasMap.Slider,
-        Text = "  Prediction Value (0-100)",
+        Text = "Đoán Hướng (0-100)",
         ExpandHandle = "ModMenu_AT_Mortar_Ex",
         Min = 0,
         Max = 100,
@@ -2489,7 +2489,7 @@ do
       {
         Key = "ModMenu_AT_Mortar_FOV",
         UI = AliasMap.Slider,
-        Text = "     FOV Radius (1-360)",
+        Text = "Bán Kính FOV (1-360)",
         ExpandHandle = "ModMenu_AT_Mortar_Ex",
         Min = 1,
         Max = 360,
@@ -2504,7 +2504,7 @@ do
       {
         Key = "ModMenu_AT_Mortar_FOVColor",
         UI = AliasMap.Slider,
-        Text = "   Circle Color (1-7)",
+        Text = "Màu Vòng FOV (1-7)",
         ExpandHandle = "ModMenu_AT_Mortar_Ex",
         Min = 1,
         Max = 7,
@@ -2528,7 +2528,7 @@ do
       {
         Key = "HackShooterFastCar",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-        Text = "Fast Car / Flying Car",
+        Text = "Xe Nhanh / Xe Bay",
         ExpandIndex = 0,
         GetFunc = function()
           return featureState().GodV2.Config.FastCar
@@ -2542,7 +2542,7 @@ do
       {
         Key = "HackShooterGodFastShoot",
         UI = AliasMap.Switcher,
-        Text = "God Mode (Fast Shoot + Ban Risk)",
+        Text = "Bắn Nhanh (Có Rủi Ro Ban)",
         GetFunc = function()
           return featureState().GodV2.Config.GodMode
         end,
@@ -2555,7 +2555,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterAutoFireAll",
       UI = AliasMap.Switcher,
-      Text = "AutoFire (visible enemies only)",
+      Text = "Tự Bắn (Khi Thấy Địch)",
       GetFunc = function()
         return featureState().GodV2.Config.AutoFireAll
       end,
@@ -2566,7 +2566,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterHairStyle",
       UI = AliasMap.Slider,
-      Text = "Hair Style",
+      Text = "Kiểu Tóc",
       Min = 1,
       Max = math.max(1, #(_G.HackShooterHairOptions or {})),
       GetFunc = function()
@@ -2595,7 +2595,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterUCEnabled",
       UI = AliasMap.Switcher,
-      Text = "UC Wallet (local)",
+      Text = "Ví UC (Ảo Local)",
       GetFunc = function()
         return _G.HackShooterUC.enabled
       end,
@@ -2608,7 +2608,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterUCAmount",
       UI = AliasMap.Slider,
-      Text = "UC Amount",
+      Text = "Số Lượng UC",
       Min = 1,
       Max = 19000,
       GetFunc = function()
@@ -2622,7 +2622,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterUCAdd",
       UI = AliasMap.Switcher,
-      Text = "Add UC Amount",
+      Text = "Thêm UC",
       GetFunc = function()
         return false
       end,
@@ -2637,7 +2637,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterUCImport",
       UI = AliasMap.Switcher,
-      Text = "Import UC Codes",
+      Text = "Nhập Mã UC",
       GetFunc = function()
         return false
       end,
@@ -2652,7 +2652,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterUCCrate",
       UI = AliasMap.Switcher,
-      Text = "Crate Buy With Local UC",
+      Text = "Mở Hòm Bằng UC Ảo",
       GetFunc = function()
         return _G.HackShooterUC.crateOn
       end,
@@ -2664,7 +2664,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterProfile",
       UI = AliasMap.Switcher,
-      Text = "Profile Override",
+      Text = "Giả Lập Hồ Sơ",
       GetFunc = function()
         return _G.HackShooterProfile.enabled
       end,
@@ -2677,7 +2677,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterProfileLevel",
       UI = AliasMap.Slider,
-      Text = "Player Level",
+      Text = "Cấp Độ Nhân Vật",
       Min = 1,
       Max = 100,
       GetFunc = function()
@@ -2692,7 +2692,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterProfileFrame",
       UI = AliasMap.Slider,
-      Text = "Avatar Frame",
+      Text = "Khung Ảnh Đại Diện",
       Min = 1,
       Max = 1070,
       GetFunc = function()
@@ -2707,7 +2707,7 @@ do
     table.insert(SpeedStack, {
       Key = "HackShooterProfileAvatar",
       UI = AliasMap.Slider,
-      Text = "Avatar Picture",
+      Text = "Ảnh Đại Diện",
       Min = 1,
       Max = 1583,
       GetFunc = function()
@@ -2723,7 +2723,7 @@ do
       table.insert(SpeedStack, 2, {
         Key = "HackShooterFastCarLimit",
         UI = AliasMap.Slider,
-        Text = "Car Speed Limit (1-100)",
+        Text = "Giới Hạn Tốc Độ Xe (1-100)",
         Min = 1,
         Max = 100,
         ExpandHandle = "HackShooterFastCar",
@@ -2740,7 +2740,7 @@ do
     table.insert(SpeedStack, playerSpeedIndex, {
       Key = "HackShooterPlayerFastSpeed",
       UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-      Text = "FAST SPEED (Player)",
+      Text = "Chạy Nhanh (Nhân Vật)",
       ExpandIndex = 0,
       GetFunc = function()
         return _G.HackShooterPlayerSpeedConfig.SpeedHack
@@ -2755,7 +2755,7 @@ do
       table.insert(SpeedStack, playerSpeedIndex + 1, {
         Key = "HackShooterPlayerFastSpeedPercent",
         UI = AliasMap.Slider,
-        Text = "Player Speed % (100-500)",
+        Text = "Tốc Độ Chạy % (100-500)",
         ExpandHandle = "HackShooterPlayerFastSpeed",
         Min = 0,
         Max = 100,
@@ -2776,7 +2776,7 @@ do
       {
         Key = "HackShooterMagicBullet",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
-        Text = "(RISK BAN) Custom Magic Bullet",
+        Text = "(Rủi Ro Ban) Đạn Ma Thuật",
         ExpandIndex = 0,
         GetFunc = function()
           return featureState().GodV2.Config.CustomMagicBullet
@@ -2831,37 +2831,37 @@ do
       Category = {
         {
           Key = "Lunar_ESP_V2",
-          Text = "Visuals",
+          Text = "Hiển Thị",
           Stack = V2
         },
         {
           Key = "HackShooterGodWall",
-          Text = "Wall Vision",
+          Text = "Nhìn Xuyên Tường",
           Stack = WallStack
         },
         {
           Key = "Lunar_Other",
-          Text = "External",
+          Text = "Bổ Sung",
           Stack = Other
         },
         {
           Key = "HackShooterGodV2",
-          Text = "Aim Assist",
+          Text = "Hỗ Trợ Ngắm",
           Stack = StackAimbotV2
         },
         {
           Key = "HackShooterGodSpeed",
-          Text = "Movement & Economy",
+          Text = "Di Chuyển & Kinh Tế",
           Stack = SpeedStack
         },
         {
           Key = "HackShooterGodMagic",
-          Text = "Bullet Modifiers",
+          Text = "Tinh Chỉnh Đạn",
           Stack = MagicStack
         },
         {
           Key = "HackShooter_Skins",
-          Text = "Cosmetics",
+          Text = "Trang Phục & Skin",
           Stack = SkinStack
         }
       }
@@ -70116,7 +70116,7 @@ _G.xerr0rUI_Start = function()
     UI.State = { MenuOpen = false, Rail = "Aim", Tab = "General", Theme = "christmas", Scale = 1, PosX = 0.5, PosY = 0.5 }
     local State = UI.State
     UI.Brand = "VICTORY"
-    UI.Subtitle = "VICTORY VIP Edition"
+    UI.Subtitle = "Phiên Bản VICTORY VIP"
     UI.PillBrand = "VICTORY"
     UI.Version = VERSION
     UI.anims, UI.touch, UI.navItems, UI.rows = {}, {}, {}, {}
@@ -70180,10 +70180,10 @@ _G.xerr0rUI_Start = function()
     }
     local NAV_FALLBACK = { color = rgb(88, 86, 214), glyph = "g_extra" }
     local PRETTY = {
-        ["ESP NAME"] = "Player Names", ["ESP LINE"] = "SnapLines", ["ESP WEAPON"] = "Weapon", ["ESP BOX"] = "Boxes", ["ESP HEALTH"] = "Health Bars",
-        ["ESP DISTANCE"] = "Distance", ["ESP SKELETON"] = "Skeletons", ["ESP COUNTER"] = "Player Counter", ["RADAR MAP"] = "Radar Map",
-        ["All ESP"] = "All ESP", ["WALLHACK / COLOR BODY"] = "Wall Colour", ["VIP SKINS (Open inventory)"] = "VIP Skins",
-        ["FAST SPEED (Player)"] = "Player Speed",
+        ["ESP Tên"] = "Player Names", ["ESP Đường Kẻ"] = "SnapLines", ["ESP Vũ Khí"] = "Weapon", ["ESP Khung Hộp"] = "Boxes", ["ESP Thanh Máu"] = "Health Bars",
+        ["ESP Khoảng Cách"] = "Distance", ["ESP Khung Xương"] = "Skeletons", ["Đếm Địch / Bot"] = "Player Counter", ["Bản Đồ Radar"] = "Radar Map",
+        ["Bật/Tắt Tất Cả ESP"] = "Bật/Tắt Tất Cả ESP", ["Xuyên Tường / Đổi Màu Địch"] = "Wall Colour", ["Skin VIP (Mở Kho Đồ)"] = "VIP Skins",
+        ["Chạy Nhanh (Nhân Vật)"] = "Player Speed",
     }
 
     local function now()
@@ -71152,17 +71152,17 @@ _G.xerr0rUI_Start = function()
 
     local ACCENT = rgb(255, 59, 48)
     local RAIL_DEF = {
-        { id = "Aim", title = "Aim", glyph = "g_aim", color = ACCENT,
+        { id = "Aim", title = "Tự Ngắm", glyph = "g_aim", color = ACCENT,
           tabs = { "General", "Sniper", "Shotgun", "Hipfire", "Scope", "Mortar" } },
         { id = "ESP", title = "ESP", glyph = "g_eye", color = ACCENT,
           tabs = { "General", "Wall" } },
-        { id = "Movement", title = "Movement", glyph = "g_speed", color = ACCENT,
+        { id = "Movement", title = "Di Chuyển", glyph = "g_speed", color = ACCENT,
           tabs = { "General" } },
-        { id = "Vehicle", title = "Vehicle", glyph = "g_speed", color = ACCENT,
+        { id = "Vehicle", title = "Xe Cộ", glyph = "g_speed", color = ACCENT,
           tabs = { "General" } },
-        { id = "Misc", title = "Misc", glyph = "g_extra", color = ACCENT,
+        { id = "Misc", title = "Tiện Ích", glyph = "g_extra", color = ACCENT,
           tabs = { "General", "Magic", "Skins", "UC" } },
-        { id = "Setting", title = "Setting", glyph = "g_gear", color = ACCENT,
+        { id = "Setting", title = "Cài Đặt", glyph = "g_gear", color = ACCENT,
           tabs = { "Menu" } },
     }
     local RAIL_BY_ID = {}
@@ -71251,18 +71251,18 @@ _G.xerr0rUI_Start = function()
     local function settingsStack()
         return {
             {
-                Key = "xerr0rUI_Size", Text = "Menu Size", Sub = "Scales the whole menu",
-                SwitcherText = { "Compact", "Standard", "Large", "Extra Large" }, SwitcherValue = { 0.82, 1, 1.14, 1.28 },
+                Key = "xerr0rUI_Size", Text = "Kích Thước Menu", Sub = "Phóng to / thu nhỏ toàn bộ menu",
+                SwitcherText = { "Nhỏ", "Chuẩn", "Lớn", "Rất Lớn" }, SwitcherValue = { 0.82, 1, 1.14, 1.28 },
                 GetFunc = function() return State.Scale or 1 end,
                 SetFunc = function(_, v) State.Scale = tonumber(v) or 1; UI.layoutDirty = true; return true end,
             },
             {
-                Key = "xerr0rUI_Reset", Text = "Reset Position", Sub = "Centre the menu on the screen", ActionLabel = "Reset",
+                Key = "xerr0rUI_Reset", Text = "Đặt Lại Vị Trí", Sub = "Đưa menu về giữa màn hình", ActionLabel = "Đặt Lại",
                 SetFunc = function() State.PosX, State.PosY = 0.5, 0.5; UI.layoutDirty = true; return true end,
             },
-            { Key = "xerr0rUI_Version", Text = "Version", Info = function() return UI.Version end },
-            { Key = "xerr0rUI_Mode", Text = "Mode", Info = function() return tostring(UI.mode or "Ready") end },
-            { Key = "xerr0rUI_Gfx", Text = "Rounded Graphics", Info = function() return UI.texOK and "Active" or "Flat fallback" end },
+            { Key = "xerr0rUI_Version", Text = "Phiên Bản", Info = function() return UI.Version end },
+            { Key = "xerr0rUI_Mode", Text = "Chế Độ", Info = function() return tostring(UI.mode or "Sẵn Sàng") end },
+            { Key = "xerr0rUI_Gfx", Text = "Đồ Họa Bo Tròn", Info = function() return UI.texOK and "Đang Bật" or "Cơ Bản" end },
         }
     end
 
@@ -72207,7 +72207,7 @@ _G.xerr0rUI_Start = function()
                 end
                 local st = _G.LunarNativeSettingsRuntime
                 local ready = catalogPage() and st and st.Ready
-                setText(UI.homeStatus, tostring(UI.mode or "Ready") .. "  \226\128\162  Settings " .. (ready and "ready" or "loading"))
+                setText(UI.homeStatus, tostring(UI.mode or "Sẵn Sàng") .. "  \226\128\162  Settings " .. (ready and "ready" or "loading"))
                 UI.UpdatePager()
             end
         end)
