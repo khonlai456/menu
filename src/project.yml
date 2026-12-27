@@ -1,0 +1,48 @@
+name: DeltaForceTool
+options:
+  bundleIdPrefix: com.apple.mobile
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "15.0"
+settings:
+  base:
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+
+targets:
+  LWSAuth:
+    type: framework
+    platform: iOS
+    sources:
+      - path: LWSAuth
+    settings:
+      base:
+        PRODUCT_NAME: LWSAuth
+        PRODUCT_BUNDLE_IDENTIFIER: com.lws.LWSAuth
+        SWIFT_VERSION: "5.0"
+        CLANG_ENABLE_MODULES: YES
+        MACH_O_TYPE: mh_dylib
+        LD_DYLIB_INSTALL_NAME: "@executable_path/Frameworks/LWSAuth.dylib"
+
+  DeltaForceTool:
+    type: application
+    platform: iOS
+    sources:
+      - path: DeltaForceTool/App
+      - path: DeltaForceTool/Views
+      - path: DeltaForceTool/Services
+      - path: DeltaForceTool/Bridges
+      - path: DeltaForceTool/Resources
+    dependencies:
+      - target: LWSAuth
+    settings:
+      base:
+        PRODUCT_NAME: DeltaForceTool
+        PRODUCT_BUNDLE_IDENTIFIER: com.apple.mobile.MobileHouseArrest
+        INFOPLIST_FILE: DeltaForceTool/Info.plist
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: DeltaForceTool/Bridges/DeltaForceTool-Bridging-Header.h
+        ENABLE_BITCODE: NO

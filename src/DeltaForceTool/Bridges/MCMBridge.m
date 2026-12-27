@@ -1,0 +1,124 @@
+#import "MCMBridge.h"
+#import <dlfcn.h>
+
+typedef void *mcm_query_t;
+typedef void *mcm_object_t;
+typedef void *mcm_error_t;
+
+typedef struct {
+    void *handle;
+    mcm_query_t (*query_create)(uint64_t, uint64_t, mcm_error_t *);
+    void (*query_set_class)(mcm_query_t, uint64_t);
+    void (*query_set_identifiers)(mcm_query_t, CFArrayRef);
+    void (*query_set_group_identifiers)(mcm_query_t, CFArrayRef);
+    void (*query_operation_set_flags)(mcm_query_t, uint64_t);
+    mcm_object_t (*query_get_single_result)(mcm_query_t);
+    void (*query_free)(mcm_query_t);
+    const char *(*object_get_path)(mcm_object_t);
+    const char *(*copy_sandbox_token)(mcm_object_t);
+    BOOL (*object_sandbox_extension_activate)(mcm_object_t);
+    void (*object_free)(mcm_object_t);
+} MCMAPI;
+
+static MCMAPI *MCMSharedAPI(void) {
+    static MCMAPI api;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        api.handle = dlopen("/usr/lib/system/libsystem_containermanager.dylib", RTLD_LAZY);
+        if (!api.handle) return;
+        api.query_create = dlsym(api.handle, "container_query_create");
+        api.query_set_class = dlsym(api.handle, "container_query_set_class");
+        api.query_set_identifiers = dlsym(api.handle, "container_query_set_identifiers");
+        api.query_set_group_identifiers = dlsym(api.handle, "container_query_set_group_identifiers");
+        api.query_operation_set_flags = dlsym(api.handle, "container_query_operation_set_flags");
+        api.query_get_single_result = dlsym(api.handle, "container_query_get_single_result");
+        api.query_free = dlsym(api.handle, "container_query_free");
+        api.object_get_path = dlsym(api.handle, "container_object_get_path");
+        api.copy_sandbox_token = dlsym(api.handle, "container_copy_sandbox_token");
+        api.object_sandbox_extension_activate = dlsym(api.handle, "container_object_sandbox_extension_activate");
+        api.object_free = dlsym(api.handle, "container_object_free");
+    });
+    return &api;
+}
+
+BOOL MCMBridgeAvailable(void) {
+    MCMAPI *api = MCMSharedAPI();
+    return api->handle != NULL && api->query_create != NULL && api->object_get_path != NULL;
+}
+
+BOOL MCMSafeIdentifier(NSString *identifier) {
+    if (identifier.length == 0 || [identifier containsString:@".."]) return NO;
+    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_"];
+    return [[identifier stringByTrimmingCharactersInSet:allowed] length] == 0;
+}
+
+@interface MCMRetainedLease () {
+    mcm_object_t _retainedObject;
+}
+@end
+
+@implementation MCMRetainedLease
+
++ (nullable instancetype)leaseForClass:(uint64_t)containerClass
+                            identifier:(NSString *)identifier
+                                 group:(nullable NSString *)group
+                                 error:(NSError * _Nullable * _Nullable)error {
+    if (!MCMBridgeAvailable() || !MCMSafeIdentifier(identifier)) {
+        if (error) {
+            *error = [NSError errorWithDomain:@"MCMBridge" code:1 userInfo:@{NSLocalizedDescriptionKey: @"MCM unavailable or identifier contains unsupported characters"}];
+        }
+        return nil;
+    }
+
+    MCMAPI *api = MCMSharedAPI();
+    mcm_query_t q = api->query_create(containerClass, 0, NULL);
+    if (!q) return nil;
+
+    if (api->query_set_class) api->query_set_class(q, containerClass);
+    if (api->query_set_identifiers) api->query_set_identifiers(q, (__bridge CFArrayRef)@[identifier]);
+    if (group && api->query_set_group_identifiers) api->query_set_group_identifiers(q, (__bridge CFArrayRef)@[group]);
+    if (api->query_operation_set_flags) api->query_operation_set_flags(q, 0x100000001ULL);
+
+    mcm_object_t obj = api->query_get_single_result ? api->query_get_single_result(q) : NULL;
+    if (api->query_free) api->query_free(q);
+    if (!obj) return nil;
+
+    const char *rawPath = api->object_get_path(obj);
+    if (!rawPath) {
+        if (api->object_free) api->object_free(obj);
+        return nil;
+    }
+
+    MCMRetainedLease *lease = [[MCMRetainedLease alloc] init];
+    lease->_retainedObject = obj;
+    lease.rootPath = [NSString stringWithUTF8String:rawPath];
+    return lease;
+}
+
+- (BOOL)activate:(NSError * _Nullable * _Nullable)error {
+    if (_activated) return YES;
+    MCMAPI *api = MCMSharedAPI();
+    if (!_retainedObject || !api->object_sandbox_extension_activate) return NO;
+    _activated = api->object_sandbox_extension_activate(_retainedObject);
+    return _activated;
+}
+
+- (void)dealloc {
+    MCMAPI *api = MCMSharedAPI();
+    if (_retainedObject && api->object_free) {
+        api->object_free(_retainedObject);
+        _retainedObject = NULL;
+    }
+}
+
+@end
+
+nullable NSString *MCMContainerPathForIdentifier(NSString *identifier, NSError * _Nullable * _Nullable error) {
+    MCMRetainedLease *lease = [MCMRetainedLease leaseForClass:2 identifier:identifier group:nil error:error];
+    [lease activate:error];
+    return lease.rootPath;
+}
+
+BOOL MCMActivateContainerPath(NSString *path, NSError * _Nullable * _Nullable error) {
+    return path.length > 0 && [path hasPrefix:@"/"];
+}

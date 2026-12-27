@@ -1,0 +1,324 @@
+import Foundation
+import CryptoKit
+
+struct PatchHackTarget: Identifiable, Hashable {
+    var id: String { bundleID }
+    let bundleID: String
+    let displayName: String
+}
+
+enum PatchProgressPhase: Equatable {
+    case downloading
+    case installing
+    case launching
+}
+
+enum PatchHackTargetResult: Identifiable, Hashable {
+    case success(target: PatchHackTarget, detail: String)
+    case removed(target: PatchHackTarget, detail: String)
+    case containerNotFound(target: PatchHackTarget)
+    case downloadFailed(target: PatchHackTarget, reason: String)
+    case writeFailed(target: PatchHackTarget, reason: String)
+
+    var id: String { target.bundleID }
+
+    var target: PatchHackTarget {
+        switch self {
+        case .success(let t, _),
+             .removed(let t, _),
+             .containerNotFound(let t),
+             .downloadFailed(let t, _),
+             .writeFailed(let t, _):
+            return t
+        }
+    }
+
+    var isSuccess: Bool {
+        switch self {
+        case .success, .removed: return true
+        default: return false
+        }
+    }
+
+    var detailMessage: String {
+        switch self {
+        case .success(_, let d): return d
+        case .removed(_, let d): return d
+        case .containerNotFound: return "Not installed / container unavailable"
+        case .downloadFailed(_, let r): return r
+        case .writeFailed(_, let r): return r
+        }
+    }
+}
+
+enum PatchHackService {
+    struct PakRemoteInfo {
+        let fingerprint: String
+        let contentLength: Int64
+    }
+
+    struct ApplyOutcome {
+        let results: [PatchHackTargetResult]
+        let fingerprint: String
+    }
+
+    static let targets: [PatchHackTarget] = [
+        PatchHackTarget(bundleID: "com.garena.game.kgvn", displayName: "Liên Quân Mobile VN"),
+        PatchHackTarget(bundleID: "com.garena.game.dfvn", displayName: "Delta Force VN"),
+        PatchHackTarget(bundleID: "com.garena.game.df", displayName: "Delta Force Global"),
+        PatchHackTarget(bundleID: "com.tencent.tmgp.dfm", displayName: "Delta Force CN")
+    ]
+
+    static let fallbackRelativePaths: [String] = [
+        "Documents/Resources/1.64.1/MetalGear.pkg.bytes",
+        "Documents/Resources/1.64.1/Thanos/HeroSkin_1.bytes",
+        "Documents/Resources/1.64.1/Thanos/HeroSkin_2.bytes",
+        "Documents/Resources/1.64.1/Thanos/HeroSkin_3.bytes",
+        "Documents/Resources/1.64.1/Thanos/HeroSkin_4.bytes"
+    ]
+
+    static let embeddedPackageFilename = "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244.bin"
+
+    private static let outerMagic = Data("3105AG01".utf8)
+    private static let outerAAD = Data("3105.embedded.patch.v1".utf8)
+    private static let outerKeyPartA: [UInt8] = [
+        0xad, 0xb3, 0xf4, 0x13, 0x94, 0xd9, 0x9d, 0xd9,
+        0xde, 0x07, 0xd9, 0x0e, 0x17, 0xfe, 0x8e, 0xfa,
+        0x3e, 0xaa, 0x4e, 0x79, 0xb4, 0x71, 0xc4, 0x56,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    ]
+    private static let outerKeyPartB: [UInt8] = [
+        0xdc, 0x81, 0x65, 0x41, 0xba, 0x0a, 0xb2, 0x6f,
+        0x63, 0x0d, 0xe9, 0xef, 0xc0, 0x5a, 0xa4, 0x7e,
+        0x1c, 0xb7, 0xba, 0x47, 0x68, 0x67, 0xbf, 0x4c,
+        0x40, 0xda, 0x1d, 0x52, 0x04, 0x41, 0x1c, 0xf4
+    ]
+
+    private static var outerSymmetricKey: SymmetricKey {
+        let bytes = zip(outerKeyPartA, outerKeyPartB).map(^)
+        return SymmetricKey(data: bytes)
+    }
+
+    static var downloadURL: URL {
+        if let raw = UserDefaults.standard.string(forKey: "3105.online.url.lienquan"),
+           let validated = validatedOnlineURL(raw) {
+            return validated
+        }
+        return URL(string: "http://127.0.0.1:9/offline00/b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244.bin")!
+    }
+
+    static func validatedOnlineURL(_ raw: String) -> URL? {
+        guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              url.host != nil else {
+            return nil
+        }
+        return url
+    }
+
+    static var pakCacheDirectory: URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let dir = caches.appendingPathComponent("PakCache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static var manualInstallDirectory: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("ManualInstall", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static func fetchRemoteInfo() async -> PakRemoteInfo? {
+        if let embeddedURL = Bundle.main.url(forResource: "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244", withExtension: "bin"),
+           let attrs = try? FileManager.default.attributesOfItem(atPath: embeddedURL.path),
+           let size = attrs[.size] as? Int64 {
+            return PakRemoteInfo(fingerprint: "embedded-\(size)", contentLength: size)
+        }
+
+        var req = URLRequest(url: downloadURL)
+        req.httpMethod = "HEAD"
+        req.timeoutInterval = 8
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            return nil
+        }
+        return PakRemoteInfo(fingerprint: fingerprint(for: http), contentLength: http.expectedContentLength)
+    }
+
+    static func downloadPakData(onProgress: ((Double) -> Void)? = nil) async throws -> (data: Data, fingerprint: String) {
+        if let embeddedURL = Bundle.main.url(forResource: "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244", withExtension: "bin"),
+           let data = try? Data(contentsOf: embeddedURL), !data.isEmpty {
+            onProgress?(1.0)
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return (data, digest)
+        }
+
+        let delegate = PakDownloadDelegate(onProgress: onProgress)
+        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+
+        let (data, resp) = try await session.data(from: downloadURL)
+        let fp: String
+        if let http = resp as? HTTPURLResponse {
+            fp = fingerprint(for: http)
+        } else {
+            fp = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        }
+        return (data, fp)
+    }
+
+    static func decodePatchPackage(from data: Data) throws -> PatchProject {
+        guard data.count >= 36, data.count <= 0x600_0000 else {
+            throw PatchPackageError.sizeLimitExceeded
+        }
+        if data.starts(with: outerMagic) {
+            let combined = Data(data.dropFirst(outerMagic.count))
+            let box = try AES.GCM.SealedBox(combined: combined)
+            let innerData = try AES.GCM.open(box, using: outerSymmetricKey, authenticating: outerAAD)
+            return try PatchPackageCodec.decode(data: innerData, origin: .remote(downloadURL)).project
+        }
+        return try PatchPackageCodec.decode(data: data, origin: .remote(downloadURL)).project
+    }
+
+    static func apply(
+        to targets: [PatchHackTarget],
+        onPhase: ((PatchProgressPhase) -> Void)? = nil,
+        onProgress: ((Double) -> Void)? = nil,
+        onStep: ((String) -> Void)? = nil
+    ) async -> ApplyOutcome {
+        onPhase?(.downloading)
+        let loaded: (project: PatchProject, rawPackageURL: URL, fingerprint: String)
+        do {
+            loaded = try await loadDecodedProject(onProgress: onProgress)
+        } catch {
+            let failed = targets.map { PatchHackTargetResult.downloadFailed(target: $0, reason: error.localizedDescription) }
+            return ApplyOutcome(results: failed, fingerprint: "")
+        }
+
+        onPhase?(.installing)
+        var results: [PatchHackTargetResult] = []
+        for target in targets {
+            onStep?(target.displayName)
+            let res = await applyProject(loaded.project, to: target, rawPackageURL: loaded.rawPackageURL, onStep: onStep)
+            results.append(res)
+        }
+
+        if let firstSuccess = results.first(where: \.isSuccess) {
+            onPhase?(.launching)
+            openApplicationForBundleID(firstSuccess.target.bundleID)
+        }
+        return ApplyOutcome(results: results, fingerprint: loaded.fingerprint)
+    }
+
+    static func unpatch(from targets: [PatchHackTarget]) async -> [String: PatchHackTargetResult] {
+        var out: [String: PatchHackTargetResult] = [:]
+        for target in targets {
+            out[target.bundleID] = await restorePatchedFiles(from: target)
+        }
+        return out
+    }
+
+    private static func loadDecodedProject(onProgress: ((Double) -> Void)?) async throws -> (project: PatchProject, rawPackageURL: URL, fingerprint: String) {
+        let (data, fp) = try await downloadPakData(onProgress: onProgress)
+        let rawURL = pakCacheDirectory.appendingPathComponent(embeddedPackageFilename)
+        try data.write(to: rawURL, options: .atomic)
+        let project = try decodePatchPackage(from: data)
+        return (project, rawURL, fp)
+    }
+
+    private static func applyProject(
+        _ project: PatchProject,
+        to target: PatchHackTarget,
+        rawPackageURL: URL,
+        onStep: ((String) -> Void)?
+    ) async -> PatchHackTargetResult {
+        guard let root = ContainerStore.resolveDataContainer(forBundleID: target.bundleID) else {
+            return .containerNotFound(target: target)
+        }
+
+        let rules = project.rules.filter { $0.bundleID == target.bundleID }
+        guard !rules.isEmpty else {
+            return .writeFailed(target: target, reason: "No patch rules matched \(target.bundleID)")
+        }
+
+        let backupRoot = pakCacheDirectory.appendingPathComponent("Backups/\(target.bundleID)", isDirectory: true)
+        var appliedTargets: [AppliedPatchRegistry.Target] = []
+
+        do {
+            for rule in rules {
+                let rel = try PatchPathValidator.validateRelativePath(rule.relativePath)
+                let dst = root.appendingPathComponent(rel)
+                try ensureNotSymbolicLink(at: dst)
+                let backup = backupRoot.appendingPathComponent(rel)
+                try PatchWorkspaceService.backupOriginalFile(at: dst, backupURL: backup)
+                try FileManager.default.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try rule.replacementData.write(to: dst, options: .atomic)
+                appliedTargets.append(.init(bundleID: target.bundleID, relativePath: rel))
+            }
+            AppliedPatchRegistry.save(projectID: project.id, targets: appliedTargets, forKey: target.bundleID)
+            return .success(target: target, detail: "Patched \(appliedTargets.count) file(s)")
+        } catch {
+            return .writeFailed(target: target, reason: error.localizedDescription)
+        }
+    }
+
+    private static func restorePatchedFiles(from target: PatchHackTarget) async -> PatchHackTargetResult {
+        guard let root = ContainerStore.resolveDataContainer(forBundleID: target.bundleID) else {
+            return .containerNotFound(target: target)
+        }
+
+        let backupRoot = pakCacheDirectory.appendingPathComponent("Backups/\(target.bundleID)", isDirectory: true)
+        let paths = AppliedPatchRegistry.load(forKey: target.bundleID)?.targets.map(\.relativePath) ?? fallbackRelativePaths
+
+        var restored = 0
+        for rel in paths {
+            let dst = root.appendingPathComponent(rel)
+            let backup = backupRoot.appendingPathComponent(rel)
+            if FileManager.default.fileExists(atPath: backup.path) {
+                try? PatchWorkspaceService.restoreOriginalFile(from: backup, to: dst)
+                restored += 1
+            } else if FileManager.default.fileExists(atPath: dst.path) {
+                try? FileManager.default.removeItem(at: dst)
+                restored += 1
+            }
+        }
+        AppliedPatchRegistry.clear(forKey: target.bundleID)
+        return .removed(target: target, detail: "Restored \(restored) path(s)")
+    }
+
+    private static func ensureNotSymbolicLink(at url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        if (attrs[.type] as? FileAttributeType) == .typeSymbolicLink {
+            throw PatchPackageError.symbolicLinkUnsupported
+        }
+    }
+
+    private static func fingerprint(for response: HTTPURLResponse) -> String {
+        let etag = response.value(forHTTPHeaderField: "ETag") ?? ""
+        let lm = response.value(forHTTPHeaderField: "Last-Modified") ?? ""
+        let len = response.expectedContentLength
+        return "\(etag)|\(lm)|\(len)"
+    }
+
+    private final class PakDownloadDelegate: NSObject, URLSessionDataDelegate {
+        private let onProgress: ((Double) -> Void)?
+        private var received: Int64 = 0
+
+        init(onProgress: ((Double) -> Void)?) {
+            self.onProgress = onProgress
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            received += Int64(data.count)
+            let total = dataTask.countOfBytesExpectedToReceive
+            if total > 0 {
+                onProgress?(min(1.0, Double(received) / Double(total)))
+            }
+        }
+    }
+}
