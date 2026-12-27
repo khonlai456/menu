@@ -24149,10 +24149,10 @@ local function r0_113()
         x = 35,
         y = 2,
         hr = 0.034,
-        hmin = 26,
-        hmax = 56,
-        wr = 3.4,
-        label = "VICTORY",
+        hmin = 42,
+        hmax = 52,
+        wr = 1.0,
+        label = "V",
         fr = 0.46,
         strips = 12,
         z = 100000,
@@ -24590,8 +24590,48 @@ local function r0_113()
             _unluac_locals_0.r193_42(r252_6, "Visible")
             _unluac_locals_0.r193_49(r252_0, r252_6, 0, 0, p252_0, p252_1)
             _unluac_locals_0.r193_29(function()
+                local _dragMoved, _dragTimer = false, nil
+                local function _stopDrag()
+                    if _dragTimer then
+                        pcall(function()
+                            local tk = require("common.time_ticker")
+                            if tk and tk.RemoveTimer then tk.RemoveTimer(_dragTimer) end
+                        end)
+                        _dragTimer = nil
+                    end
+                end
+                r252_6.OnPressed:Add(function()
+                    _dragMoved = false
+                    _stopDrag()
+                    pcall(function()
+                        local pc = _unluac_locals_0.r193_36() and _unluac_locals_0.r193_36():GetPlayerController()
+                        if not pc or type(pc.GetInputTouchState) ~= "function" then return end
+                        local sx, sy, down = pc:GetInputTouchState(0)
+                        if not down then return end
+                        local ox, oy = _unluac_locals_0.r193_21.x, _unluac_locals_0.r193_21.y
+                        local vw, vh = math.max(1, _unluac_locals_0.r193_22.vw or 1920), math.max(1, _unluac_locals_0.r193_22.vh or 1080)
+                        local tk = require("common.time_ticker")
+                        if tk and tk.AddTimer then
+                            _dragTimer = tk.AddTimer(0.02, true, function()
+                                local cx, cy, cd = pc:GetInputTouchState(0)
+                                if not cd then _stopDrag(); return end
+                                local dx, dy = (cx or sx) - sx, (cy or sy) - sy
+                                if not _dragMoved and (math.abs(dx) > 6 or math.abs(dy) > 6) then _dragMoved = true end
+                                if _dragMoved then
+                                    _unluac_locals_0.r193_21.x = math.max(2, math.min(98, ox + (dx / vw) * 100))
+                                    _unluac_locals_0.r193_21.y = math.max(2, math.min(92, oy + (dy / vh) * 100))
+                                    if _unluac_locals_0.r193_20.RENJI_SKIN_Refresh then pcall(_unluac_locals_0.r193_20.RENJI_SKIN_Refresh) end
+                                end
+                            end)
+                        end
+                    end)
+                end)
+                r252_6.OnReleased:Add(function() _stopDrag() end)
                 r252_6.OnClicked:Add(function()
-                    _unluac_locals_0.r193_20.RENJI_SKIN_OpenPanel()
+                    _stopDrag()
+                    if not _dragMoved then
+                        _unluac_locals_0.r193_20.RENJI_SKIN_OpenPanel()
+                    end
                 end)
             end)
         end
