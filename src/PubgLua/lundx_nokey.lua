@@ -16613,6 +16613,56 @@ do
                 pcall(function() if root.RemoveFromParent then root:RemoveFromParent() end end)
             end
         end
+        local lobbyHost = nil
+        pcall(function()
+            local UM = rawget(_G, "UIManager")
+            if type(UM) == "table" and type(UM.GetUI) == "function" and type(UM.UI_Config) == "table" then
+                local function pickCanvas(ui)
+                    if not Valid(ui) then return nil end
+                    for _, k in ipairs({ "CanvasPanel_0", "CanvasPanel_42", "CanvasPanel_Root", "RootCanvas" }) do
+                        local c = ui[k]
+                        if Valid(c) and type(c.AddChildToCanvas) == "function" then return c end
+                    end
+                    local rw = ui.WidgetTree and ui.WidgetTree.RootWidget
+                    if Valid(rw) and type(rw.AddChildToCanvas) == "function" then return rw end
+                    return nil
+                end
+                if H._lobbyUIKey and UM.UI_Config[H._lobbyUIKey] then
+                    lobbyHost = pickCanvas(UM.GetUI(UM.UI_Config[H._lobbyUIKey]))
+                    if not lobbyHost then H._lobbyUIKey = nil end
+                end
+                if not lobbyHost then
+                    local tries = 0
+                    for name, cfg in pairs(UM.UI_Config) do
+                        if type(name) == "string" then
+                            local ln = name:lower()
+                            if ln:find("lobby", 1, true) and (ln:find("main", 1, true) or ln:find("hall", 1, true) or ln:find("root", 1, true)) and not ln:find("camera", 1, true) then
+                                tries = tries + 1
+                                if tries > 16 then break end
+                                local c = pickCanvas(UM.GetUI(cfg))
+                                if c then H._lobbyUIKey = name; lobbyHost = c; break end
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+        if Valid(lobbyHost) then
+            local root = NewUMGObj("/Script/UMG.CanvasPanel", lobbyHost)
+            if root then
+                local okAdd = pcall(lobbyHost.AddChildToCanvas, lobbyHost, root)
+                if okAdd and Valid(root.Slot) then
+                    pcall(function() root.Slot:SetAnchors(MakeAnchors(0, 0, 1, 1)) end)
+                    pcall(function() root.Slot:SetOffsets(MakeMargin(0, 0, 0, 0)) end)
+                    pcall(function() if root.Slot.SetZOrder then root.Slot:SetZOrder(500) end end)
+                    pcall(function() root:SetWidgetVisibility(VIS.SelfHitTestInvisible) end)
+                    H.lobbyRoot = root
+                    H.lobbyContainer = lobbyHost
+                    return root
+                end
+                pcall(function() if root.RemoveFromParent then root:RemoveFromParent() end end)
+            end
+        end
         local pc = GetActivePlayerController()
         if pc and Valid(pc) then
             local uw = NewUMGObj("/Script/UMG.UserWidget", pc)
