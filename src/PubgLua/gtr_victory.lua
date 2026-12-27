@@ -11025,7 +11025,7 @@ do
       AimTouchScopeFOV = 20,
       AimTouchScopeDist = 300,
       AimTouchScopePred = 0,
-      AimTouchScopeRecoil = 0,
+      AimTouchScopeRecoil = 25,
       AimTouchSniperPrio = 1,
       AimTouchSniperBone = 1,
       AimTouchSniperCond = 2,
@@ -11324,7 +11324,11 @@ do
             if (not tPos or (tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0)) then
               pcall(function()
                 if slua.isValid(target.Mesh) and type(target.Mesh.GetSocketLocation) == "function" then
+                  local altName = selBoneName:gsub("^%l", string.upper)
                   tPos = target.Mesh:GetSocketLocation(selBoneName)
+                  if not tPos or (tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0) then
+                    tPos = target.Mesh:GetSocketLocation(altName)
+                  end
                 elseif type(target.GetSocketLocation) == "function" then
                   tPos = target:GetSocketLocation(selBoneName)
                 end
@@ -11334,11 +11338,11 @@ do
               tPos = target:K2_GetActorLocation()
               if tPos then
                 if boneIdx == 1 then
-                  tPos.Z = tPos.Z + 70
+                  tPos.Z = tPos.Z + 48
                 elseif boneIdx == 2 then
-                  tPos.Z = tPos.Z + 40
+                  tPos.Z = tPos.Z + 22
                 elseif boneIdx == 3 then
-                  tPos.Z = tPos.Z + 20
+                  tPos.Z = tPos.Z + 8
                 end
               end
             end
@@ -11386,7 +11390,11 @@ do
       if (not finalBonePos or (finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0)) then
         pcall(function()
           if slua.isValid(bestTarget.Mesh) and type(bestTarget.Mesh.GetSocketLocation) == "function" then
+            local altName = selBoneName:gsub("^%l", string.upper)
             finalBonePos = bestTarget.Mesh:GetSocketLocation(selBoneName)
+            if not finalBonePos or (finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0) then
+              finalBonePos = bestTarget.Mesh:GetSocketLocation(altName)
+            end
           elseif type(bestTarget.GetSocketLocation) == "function" then
             finalBonePos = bestTarget:GetSocketLocation(selBoneName)
           end
@@ -11396,11 +11404,11 @@ do
         finalBonePos = bestTarget:K2_GetActorLocation()
         if finalBonePos then
           if boneIdx == 1 then
-            finalBonePos.Z = finalBonePos.Z + 70
+            finalBonePos.Z = finalBonePos.Z + 48
           elseif boneIdx == 2 then
-            finalBonePos.Z = finalBonePos.Z + 40
+            finalBonePos.Z = finalBonePos.Z + 22
           elseif boneIdx == 3 then
-            finalBonePos.Z = finalBonePos.Z + 20
+            finalBonePos.Z = finalBonePos.Z + 8
           end
         end
       end
