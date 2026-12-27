@@ -7130,6 +7130,59 @@ local g_HackShooterVIP_ESPUpdate = function()
       renderedCount = renderedCount + 1
       active[key] = true
       g_HackShooterVIP_ESPStep("Enemy", g_HackShooterVIP_ESPDrawEnemy, item, key, headScreen, footScreen, pc, c, opt, originCenter, now)
+    elseif opt.Line and maxRendered > renderedCount then
+      local offPt = nil
+      pcall(function()
+        local rec = ESPShared.GetFrameRecord(c)
+        local loc = (rec and rec.Location) or (c.K2_GetActorLocation and c:K2_GetActorLocation())
+        local cm = pc.PlayerCameraManager
+        local camLoc = cm and cm.GetCameraLocation and cm:GetCameraLocation() or myLoc
+        local camRot = (cm and cm.GetCameraRotation and cm:GetCameraRotation()) or (pc.GetControlRotation and pc:GetControlRotation())
+        if loc and camLoc and camRot then
+          local dx, dy, dz = loc.X - camLoc.X, loc.Y - camLoc.Y, loc.Z - camLoc.Z
+          local yawRad = math.rad(camRot.Yaw or 0)
+          local pitchRad = math.rad(camRot.Pitch or 0)
+          local cp, sp = math.cos(pitchRad), math.sin(pitchRad)
+          local cy, sy = math.cos(yawRad), math.sin(yawRad)
+          local rx, ry = -sy, cy
+          local ux, uy, uz = -sp * cy, -sp * sy, cp
+          local fx, fy, fz = cp * cy, cp * sy, sp
+          local dotR = dx * rx + dy * ry
+          local dotU = dx * ux + dy * uy + dz * uz
+          local dotF = dx * fx + dy * fy + dz * fz
+          local vx = dotR
+          local vy = (dotF < 0) and math.max(0.35, -dotU) or (-dotU)
+          local mag = math.sqrt(vx * vx + vy * vy)
+          if mag > 1e-4 then
+            vx, vy = vx / mag, vy / mag
+            local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
+            local cx, cyScreen = (minX + maxX) * 0.5, (minY + maxY) * 0.5
+            local pad = 16.0
+            local halfW = math.max(20.0, (maxX - minX) * 0.5 - pad)
+            local halfH = math.max(20.0, (maxY - minY) * 0.5 - pad)
+            local tx = (math.abs(vx) > 1e-4) and (halfW / math.abs(vx)) or 1e9
+            local ty = (math.abs(vy) > 1e-4) and (halfH / math.abs(vy)) or 1e9
+            local tEdge = math.min(tx, ty)
+            offPt = g_HackShooterVIP_ESPV2(cx + vx * tEdge, cyScreen + vy * tEdge)
+          end
+        end
+      end)
+      if offPt then
+        renderedCount = renderedCount + 1
+        active[key] = true
+        if g_HackShooterVIP_ShotESP.Marks and g_HackShooterVIP_ShotESP.Marks[key] then
+          g_HackShooterVIP_ESPDestroyMark(g_HackShooterVIP_ShotESP.Marks[key])
+          g_HackShooterVIP_ShotESP.Marks[key] = nil
+        end
+        if g_HackShooterVIP_ShotESP.Skeletons and g_HackShooterVIP_ShotESP.Skeletons[key] then
+          g_HackShooterVIP_ESPDestroyGroup(g_HackShooterVIP_ShotESP.Skeletons[key])
+          g_HackShooterVIP_ShotESP.Skeletons[key] = nil
+        end
+        local isCovered = ESPShared.IsCovered(pc, c, key, now)
+        local col = isCovered and ESP_VIS_COVER or ESP_VIS_OK
+        local cKey = isCovered and "COVER" or "VISIBLE"
+        g_HackShooterVIP_ESPStep("Tracer", g_HackShooterVIP_ESPUpdateTracer, key, cKey, col, nil, offPt, originCenter, opt)
+      end
     end
   end
   g_HackShooterVIP_ESPPrune(active, alive)
