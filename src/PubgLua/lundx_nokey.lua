@@ -18244,7 +18244,7 @@ do
         ["PLAY NATURAL & AVOID REPORTS"] = "CHƠI TỰ NHIÊN ĐỂ TRÁNH BỊ REPORT",
         ["WHERE IS THE MOD MENU & ENEMY COUNTER?"] = "VỊ TRÍ MENU & BỘ ĐẾM ĐỊCH Ở ĐÂU?",
         ["LOCATION: MIDDLE-TOP OF SCREEN (BELOW COMPASS)"] = "VỊ TRÍ: GIỮA MÉP TRÊN MÀN HÌNH (DƯỚI LA BÀN)",
-        ["OPEN / CLOSE: TAP THE "VICTORY MENU" PILL BUTTON ANYTIME"] = "ĐÓNG / MỞ: CHẠM VÀO NÚT "VICTORY MENU" BẤT CỨ LÚC NÀO",
+        ["OPEN / CLOSE: TAP THE \"VICTORY MENU\" PILL BUTTON ANYTIME"] = "ĐÓNG / MỞ: CHẠM VÀO NÚT \"VICTORY MENU\" BẤT CỨ LÚC NÀO",
         ["LIVE COUNTER: IN-MATCH SAME PILL SHOWS PLAYER | BOT OR CLEAR"] = "ĐẾM ĐỊCH: TRONG TRẬN NÚT NÀY HIỆN SỐ NGƯỜI | BOT HOẶC TRỐNG",
         ["Follow rules for safe & smooth gameplay"] = "Tuân thủ quy tắc để chơi an toàn & mượt mà",
         ["I UNDERSTAND"] = "TÔI ĐÃ HIỂU",
