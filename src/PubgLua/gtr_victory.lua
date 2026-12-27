@@ -11454,12 +11454,7 @@ do
           end
         end)
       end
-      if isADS and isFiring and not isMortar then
-        pcall(function()
-          local distM = player:GetDistanceTo(bestTarget) / 100.0
-          finalBonePos.Z = finalBonePos.Z - math.min(60.0, distM * 0.85)
-        end)
-      end
+      -- Note: ADS recoil compensation is handled via recoilCompVal below; do not hardcode-drop Z here or bone selection misses.
       local aimTargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or FVector(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
       local rot = KismetMathLibrary.FindLookAtRotation(camLoc, aimTargetVec)
       if not rot then
