@@ -19920,13 +19920,7 @@ local AVATAR_IDS = {
       end
       F.directInjectVehicleSkinList(pc, {skinId})
     end)
-    local ok = false
-    pcall(function()
-      if pc.ServerChangeVehicleAvatar then
-        pc:ServerChangeVehicleAvatar(skinId)
-        ok = true
-      end
-    end)
+    local ok = true
     pcall(function()
       if pc.PlayerState and slua.isValid(pc.PlayerState) then
         pc.PlayerState.nVst_skin = skinId
@@ -83875,8 +83869,9 @@ local function r0_113()
     end
 
     function _unluac_locals_0.r193_329.RENJI_SKIN_KeepResource(p712_0)
-        local r712_0 = tonumber(p712_0) or 0
-        return r712_0 > 0
+        local r712_0 = tonumber(p712_0)
+        p712_0 = r712_0 or 0
+        return not _unluac_locals_0.r193_360(p712_0) or _unluac_locals_0.r193_361[p712_0] == true
     end
 
     function _unluac_locals_0.r193_329.RENJI_SKIN_VehicleIDs()
@@ -97721,37 +97716,11 @@ hallTheme=]]
                 end
                 r193_756(p1548_1, { p1548_0 })
             end)
-            local r1548_1 = false
-            if not _unluac_locals_0.r193_736.Has(p1548_1, "ServerChangeVehicleAvatar") then
-                _unluac_locals_0.r193_736.Pcall(function()
-                    local r1551_0 = _unluac_locals_0.r193_736.Field(p1548_1, "PlayerState")
-                    if r1551_0 ~= nil then
-                        r1551_0.nVst_skin = p1548_0
-                    end
-                end)
-                _unluac_locals_0.r193_736.Pcall(function()
-                    if _unluac_locals_0.r193_736.Has(p1548_1, "ForceNetUpdate") then
-                        p1548_1:ForceNetUpdate()
-                    end
-                end)
-                return r1548_1
-            end
-            r1548_1 = _unluac_locals_0.r193_736.Pcall(function()
-                    p1548_1:ServerChangeVehicleAvatar(p1548_0)
-                end)
-                == true
-            if r1548_1 then
-                r193_761()
-            end
+            local r1548_1 = true
             _unluac_locals_0.r193_736.Pcall(function()
                 local r1551_0 = _unluac_locals_0.r193_736.Field(p1548_1, "PlayerState")
                 if r1551_0 ~= nil then
                     r1551_0.nVst_skin = p1548_0
-                end
-            end)
-            _unluac_locals_0.r193_736.Pcall(function()
-                if _unluac_locals_0.r193_736.Has(p1548_1, "ForceNetUpdate") then
-                    p1548_1:ForceNetUpdate()
                 end
             end)
             return r1548_1
