@@ -36,7 +36,7 @@ local MeowPack = {
 local MeowBuild = (function()
     return{
         Version = MeowClientConfig.Version,
-        Product = "Meow Lua",
+        Product = "VICTORY",
         FooterTemplate = "",
         TelegramLabel = "",
         ProductText = "",
@@ -1594,7 +1594,7 @@ local embeddedLogin = (function()
                 rotRect(lx + 11.5, ly + 15.5, 12, 3.4, cyan, 86, 48, 0, 0.5)
                 rotRect(lx + 20.5, ly + 23.5, 12, 3.4, cyan, 86, -48, 0, 0.5)
                 d.BuildStage = "titles"
-                label("MEOW PUBLIC V.11", 82, 33, 19, white, 0, 0.5)
+                label("VICTORY V.11", 82, 33, 19, white, 0, 0.5)
                 label("LICENSE AUTHENTICATION", 82, 54, 11, cyan, 0, 0.5)
                 round(mw - 58, 28, 30, 30, 8, inputEdge, 85)
                 round(mw - 57, 29, 28, 28, 7, inputBg, 86)
@@ -1678,7 +1678,7 @@ local embeddedLogin = (function()
                 d.BuildStage = "buy-key"
                 local fy = mh - 42
                 rectangle(28, fy, pw, 1, divCol, 84)
-                label("MEOW PUBLIC V.11", px, fy + 20, 11, muted, 0, 0.5)
+                label("VICTORY V.11", px, fy + 20, 11, muted, 0, 0.5)
                 label("Get Key / Support >", px + pw, fy + 20, 11, cyan, 1, 0.5)
                 button(px + pw - 140, fy + 4, 145, 32, function()
                     local runtime = rawget(_G, "LunarLoginRuntime")
@@ -1974,7 +1974,7 @@ local embeddedLogin = (function()
                     local ok, err = pcall(function()
                         d.Container = make("CanvasPanel", p)
                         local slot = add(p, d.Container, 0, 0, width, height, 9200)d.RootSlot = slot anchor(slot, 0, 0)slot:SetAlignment(vec(0.5, 0.5))M.Reflow(d)show(d.Container, true)rectangle(d, - 4, 5, width + 8, height + 5, theme.Shadow)rectangle(d, 0, 0, width, height, theme.Border)rectangle(d, 1, 1, width - 2, height - 2, theme.Background)text(d, "MEOW LUA", 28, 23, width - 160, 22, 13, true, theme.Accent, false)text(d, "v".. D.Info.Version, width - 108, 23, 80, 22, 12, false, theme.Muted, true)if channel then
-                            d.Title = text(d, "Welcome, ".. tostring(key or "Meow"), 28, 62, width - 56, 57, 24, true, theme.Text, false)d.Detail = text(d, "Join our Telegram channel", 28, 130, width - 56, 29, 19, true, theme.Text, false)d.Hint = text(d, status or "Updates, news and support", 28, 170, width - 56, 46, 15, false, theme.Muted, false)button(d, "Cancel", 28, 244, (width - 72)/ 2, false, function()
+                            d.Title = text(d, "Welcome, ".. tostring(key or "VICTORY"), 28, 62, width - 56, 57, 24, true, theme.Text, false)d.Detail = text(d, "Join our Telegram channel", 28, 130, width - 56, 29, 19, true, theme.Text, false)d.Hint = text(d, status or "Updates, news and support", 28, 170, width - 56, 46, 15, false, theme.Muted, false)button(d, "Cancel", 28, 244, (width - 72)/ 2, false, function()
                                 if submit and submit.cancel then
                                     submit.cancel()
                                 end
@@ -19147,9 +19147,9 @@ do
             local l2 = LM.Rect(lx + 27, ly + 31, 16, 4.5, LM.C.cyan, 8, LM.items)
             if l2 and l2.w then pcall(function() l2.w:SetRenderTransformPivot(MakeV2(0, 0.5)); l2.w:SetRenderAngle(-48) end) end
         end
-        LM.Text("MEOW", 94, 52, 28, LM.C.cyan, 0, 0, 6, LM.items, true)
+        LM.Text("VICTORY", 94, 52, 28, LM.C.cyan, 0, 0, 6, LM.items, true)
         LM.Text("V.11", 96, 86, 16, LM.C.logoWhite, 0, 0, 6, LM.items, true)
-        LM.Text("MEOW", 133, 652, 20, LM.C.navText, 0.5, 0.5, 6, LM.items)
+        LM.Text("VICTORY", 133, 652, 20, LM.C.navText, 0.5, 0.5, 6, LM.items)
 
         do
             local xs = 30
@@ -19379,7 +19379,7 @@ do
             local l2 = wRect(lx + 23, ly + 26, 14, 4, LM.C.cyan, 8)
             if l2 and l2.w then pcall(function() l2.w:SetRenderTransformPivot(MakeV2(0, 0.5)); l2.w:SetRenderAngle(-48) end) end
         end
-        wText("WELCOME TO MEOW", 88, 24, 24, LM.C.cyan, 0, 0, 6, true)
+        wText("WELCOME TO VICTORY", 88, 24, 24, LM.C.cyan, 0, 0, 6, true)
         wText("RULES, REGULATIONS & MENU GUIDE", 94, 54, 14, LM.C.tabText, 0, 0, 6)
 
         -- Top-right close icon
