@@ -1,0 +1,46 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: src
+        run: xcodegen generate
+
+      - name: Build Unsigned App
+        working-directory: src
+        run: |
+          xcodebuild -project DeltaForceTool.xcodeproj \
+            -scheme DeltaForceTool \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            BUILD_DIR=build \
+            build
+
+      - name: Package IPA
+        working-directory: src
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/DeltaForceTool.app Payload/
+          zip -r DeltaForceTool_unsigned.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeltaForceTool_unsigned
+          path: src/DeltaForceTool_unsigned.ipa
