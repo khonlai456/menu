@@ -16595,6 +16595,27 @@ do
                 pcall(function() if root.RemoveFromParent then root:RemoveFromParent() end end)
             end
         end
+        local pc = GetActivePlayerController()
+        if pc and Valid(pc) then
+            local uw = NewUMGObj("/Script/UMG.UserWidget", pc)
+            if uw then
+                local root = NewUMGObj("/Script/UMG.CanvasPanel", uw)
+                if root then
+                    local okTree = pcall(function()
+                        if uw.WidgetTree then uw.WidgetTree.RootWidget = root end
+                    end)
+                    local okVp = pcall(function() uw:AddToViewport(500) end)
+                    if okTree and okVp then
+                        pcall(function() uw:SetWidgetVisibility(VIS.SelfHitTestInvisible) end)
+                        pcall(function() root:SetWidgetVisibility(VIS.SelfHitTestInvisible) end)
+                        H.lobbyRoot = root
+                        H.lobbyContainer = uw
+                        return root
+                    end
+                end
+                pcall(function() if uw.RemoveFromParent then uw:RemoveFromParent() end end)
+            end
+        end
         return nil
     end
 
