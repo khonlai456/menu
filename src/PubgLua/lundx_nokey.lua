@@ -18096,7 +18096,50 @@ do
         return it
     end
 
+    _G.VICTORY_LANG = _G.VICTORY_LANG or "en"
+    local VICTORY_VI = {
+        ["Visuals"] = "Hiển Thị",
+        ["Aimbot"] = "Tự Ngắm",
+        ["Skins"] = "Trang Phục",
+        ["Optimizer"] = "Tối Ưu FPS",
+        ["Rules"] = "Quy Tắc",
+        ["Player"] = "Người Chơi",
+        ["Alerts"] = "Cảnh Báo",
+        ["View"] = "Góc Nhìn",
+        ["Vehicle"] = "Xe Cộ",
+        ["Loot"] = "Vật Phẩm",
+        ["Setup"] = "Cài Đặt",
+        ["Find"] = "Tìm Kiếm",
+        ["Outfit"] = "Bộ Đồ",
+        ["Cars"] = "Siêu Xe",
+        ["Other"] = "Khác",
+        ["Rules & Regs"] = "Quy Tắc",
+        ["Player ESP Controls"] = "Điều Khiển ESP Người Chơi",
+        ["Danger Alerts"] = "Cảnh Báo Nguy Hiểm",
+        ["iPad Camera Perspective"] = "Góc Nhìn iPad",
+        ["World Environment"] = "Môi Trường",
+        ["Vehicle Text ESP (400m)"] = "ESP Xe (400m)",
+        ["Vehicle Types"] = "Loại Xe",
+        ["Loot Scan Radius"] = "Phạm Vi Quét Đồ",
+        ["Loot Categories"] = "Loại Vật Phẩm",
+        ["Aim Assist"] = "Hỗ Trợ Ngắm",
+        ["Recoil Control"] = "Giảm Giật",
+        ["Skin Mod Settings"] = "Cài Đặt Mod Skin",
+        ["FPS & Lag Fix"] = "Tăng FPS & Giảm Lag",
+        ["Low-End Optimization"] = "Tối Ưu Máy Yếu",
+        ["Rules & Regulations — Anti-Flag Guide"] = "Quy Tắc An Toàn — Chống Tố Cáo",
+        ["WELCOME TO VICTORY"] = "CHÀO MỪNG ĐẾN VỚI VICTORY",
+        ["RULES, REGULATIONS & MENU GUIDE"] = "QUY TẮC AN TOÀN & HƯỚNG DẪN MENU",
+    }
+    function LM.Tr(s)
+        local text = tostring(s or "")
+        if _G.VICTORY_LANG == "vi" then
+            return VICTORY_VI[text] or text
+        end
+        return text
+    end
     function LM.Text(str, x, y, size, c, ax, ay, z, list, outline)
+        str = LM.Tr(str)
         local k = LM.k
         local t = NewUMGObj("/Script/UMG.TextBlock", LM.root)
         if not t then return nil end
@@ -18508,7 +18551,17 @@ do
                 function()
                     LM.sec = i
                     LM.tab = 1
-                    LM.BuildNav()
+                    do
+            local lx, ly, lw, lh = 1104 - 140, 14, 72, 34
+            LM.RoundRect(lx, ly, lw, lh, 8, LM.C.navOn, 6, LM.items)
+            LM.Text(_G.VICTORY_LANG == "vi" and "VI | EN" or "EN | VI", lx + lw * 0.5, ly + lh * 0.5, 16, LM.C.cyan, 0.5, 0.5, 7, LM.items)
+            LM.Button(lx, ly, lw, lh, 12, LM.items, function()
+                _G.VICTORY_LANG = (_G.VICTORY_LANG == "vi") and "en" or "vi"
+                LM.Reset()
+                LM.SetOpen(true, pc)
+            end)
+        end
+        LM.BuildNav()
                     LM.BuildTabs()
                     LM.BuildContent()
                 end,
