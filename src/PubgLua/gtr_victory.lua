@@ -1080,7 +1080,7 @@ do
   _G.HackShooterPlayerSpeedConfig = _G.HackShooterPlayerSpeedConfig or {
     SpeedHack = false,
     SpeedPercent = 150,
-    ServerSync = true,
+    ServerSync = false,
     SyncInterval = 0.25,
     SyncMethod = "Attribute",
     Randomize = true,
@@ -19718,11 +19718,7 @@ local AVATAR_IDS = {
           av.CanChangeAvatar = true
         end
       end)
-      pcall(function()
-        if slua.isValid(pc) and av.SetVehicleNetAvatarData then
-          av:SetVehicleNetAvatarData(pc)
-        end
-      end)
+      -- Client-only: skip SetVehicleNetAvatarData.
       pcall(function()
         if av.ChangeItemAvatar then
           av:ChangeItemAvatar(skinId, false)
@@ -19760,16 +19756,6 @@ local AVATAR_IDS = {
       if vehicle.ChangeVehicleAvatar and slua.isValid(pc) then
         vehicle:ChangeVehicleAvatar(pc)
         applied = true
-      end
-    end)
-    pcall(function()
-      if vehicle.ForceNetUpdate then
-        vehicle:ForceNetUpdate()
-      end
-    end)
-    pcall(function()
-      if slua.isValid(pc) and pc.ForceNetUpdate then
-        pc:ForceNetUpdate()
       end
     end)
     return applied
@@ -19928,21 +19914,7 @@ local AVATAR_IDS = {
       end
       F.directInjectVehicleSkinList(pc, {skinId})
     end)
-    local ok = false
-    pcall(function()
-      if pc.ServerChangeVehicleAvatar then
-        pc:ServerChangeVehicleAvatar(skinId)
-        ok = true
-      end
-    end)
-    pcall(function()
-      if pc.PlayerState and slua.isValid(pc.PlayerState) then
-        pc.PlayerState.nVst_skin = skinId
-      end
-    end)
-    pcall(function()
-      pc:ForceNetUpdate()
-    end)
+    local ok = true
     return ok
   end
 
@@ -26765,170 +26737,7 @@ pcall(function()
   end
 end)
 local apply_hooks = function()
-  local hook_function = function(module_name, func_name, hook_fn)
-    pcall(function()
-      local mod = package.loaded[module_name]
-      if not mod and type(_G[module_name]) == "table" then
-        mod = _G[module_name]
-      end
-      if mod and mod[func_name] then
-        mod[func_name] = hook_fn
-      end
-    end)
-  end
-  pcall(function()
-    local lobby = package.loaded["client.network.Protocol.LobbyHandler"] or _G.LobbyHandler
-    if not lobby then
-      return
-    end
-
-    function lobby.on_posidon_update_ntf(arg)
-    end
-
-    function lobby.on_on_hades_update_ntf(arg)
-      pcall(function()
-        local enc_key = "7vu#CH5aJjs1Jjj5"
-        local encoded = slua.LuaArchiverEncode(LuaStateWrapper, {})
-        local encrypted = Client.Tea2Encrypt(encoded, enc_key)
-        lobby.send_on_hades_update_rsp(encrypted)
-      end)
-    end
-
-    function lobby.on_on_zeus_update_ntf(arg0, arg1)
-      pcall(function()
-        local enc_key = "7vu#CH5aJjs1Jjj5"
-        local encoded = slua.LuaArchiverEncode(LuaStateWrapper, {})
-        local encrypted = Client.Tea2Encrypt(encoded, enc_key)
-        lobby.send_on_zeus_update_rsp(encrypted, arg1)
-      end)
-    end
-  end)
-  pcall(function()
-    local login = package.loaded["client.logic.login.login_module"]
-    if login then
-      function login.PakMonitorStart(arg0, arg1)
-      end
-    end
-  end)
-  pcall(function()
-    if _G.Tss then
-      function _G.Tss.GetUserTag4Lua()
-        return ""
-      end
-
-      function _G.Tss.GetDeviceFeature()
-        return "VALID_DEVICE"
-      end
-
-      function _G.Tss.EigenArrayObfuscationVerify()
-        return "VALID"
-      end
-
-      function _G.Tss.SendEigeninfoData()
-        return 0
-      end
-
-      function _G.Tss.SaveSendEigeninfoCode()
-      end
-    end
-    local goku = package.loaded["GameLua.Mod.BaseMod.Client.Security.Gokuba"] or _G.GokubaLogic
-    if goku then
-      function goku.ForwardFeature()
-        local payload = {
-          0,
-
-          0,
-          0,
-          0,
-          0
-        }
-        if NetUtil and NetUtil.SendPkg then
-          NetUtil.SendPkg("battle_client_sync_allstar_auth_check_result_req", payload)
-        end
-      end
-    end
-    local crew_safety = package.loaded["client.slua.umg.complaint.crew_safety_detection_base"]
-    if crew_safety then
-      function crew_safety:PerformCheckWithObfuscation()
-        self:SendCheckResult("SAFE_OBFUSCATION")
-      end
-
-      function crew_safety:PerformCheckWithoutObfuscation()
-        self:SendCheckResult({
-          0,
-          0,
-          0,
-          0,
-          0
-        })
-      end
-    end
-  end)
-  pcall(function()
-    if _G.GameplayCallbacks then
-      function _G.GameplayCallbacks.ReportPlayerIP()
-      end
-
-      function _G.GameplayCallbacks.SendClientStats()
-      end
-
-      function _G.GameplayCallbacks.ReportPlayerFramePingRecord()
-      end
-
-      function _G.GameplayCallbacks.OnDSConnectionSaturated()
-      end
-
-      function _G.GameplayCallbacks.ReportDSNetSaturation()
-      end
-
-      function _G.GameplayCallbacks.ReportNetContinuousSaturate()
-      end
-
-      function _G.GameplayCallbacks.ReportDSNetRate()
-      end
-
-      function _G.GameplayCallbacks.SendDSErrorLogToLobby()
-      end
-
-      function _G.GameplayCallbacks.SendDSHawkEyePatrolLogToLobby()
-      end
-
-      function _G.GameplayCallbacks.SendTssSdkAntiDataToLobby(arg0, arg1, arg2, arg3, arg4)
-        if NetUtil and NetUtil.SendPacket then
-          local dummy_data = {ErrorCode = 0, ReportLog = 0}
-          NetUtil.SendPacket("on_tss_sdk_anti_data", arg1, "", 0, arg4, dummy_data)
-        end
-      end
-    end
-    if _G.NetUtil and not _G.NetUtil._AKHooked then
-      local orig_SendPacket = _G.NetUtil.SendPacket
-      local orig_SendPkg = _G.NetUtil.SendPkg
-      local blocked_packets = {
-        report_unrealnet_exception = true,
-        report_dh_calc_key_error = true,
-        report_client_net_continuous_saturate = true,
-        report_player_ip = true,
-        report_unrealnet_clientstats = true,
-        shutdown_after_error = true
-      }
-
-      function _G.NetUtil.SendPacket(packet_name, ...)
-        if blocked_packets[packet_name] then
-          return nil
-        end
-        return orig_SendPacket(packet_name, ...)
-      end
-
-      function _G.NetUtil.SendPkg(pkg_name, ...)
-        if blocked_packets[pkg_name] then
-          return nil
-        end
-        return orig_SendPkg(pkg_name, ...)
-      end
-
-      _G.NetUtil._AKHooked = true
-    end
-  end)
+  -- Do not spoof Tss/Hades/Zeus/Gokuba/SendTssSdkAntiDataToLobby heartbeats; fake payloads trigger 3-min security kicks.
   pcall(function()
     local puffer = package.loaded["client.slua.logic.download.puffer.logic_puffer_common"]
     if puffer then
