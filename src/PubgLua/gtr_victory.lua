@@ -1080,7 +1080,7 @@ do
   _G.HackShooterPlayerSpeedConfig = _G.HackShooterPlayerSpeedConfig or {
     SpeedHack = false,
     SpeedPercent = 150,
-    ServerSync = true,
+    ServerSync = false,
     SyncInterval = 0.25,
     SyncMethod = "Attribute",
     Randomize = true,
@@ -19754,16 +19754,6 @@ local AVATAR_IDS = {
         applied = true
       end
     end)
-    pcall(function()
-      if vehicle.ForceNetUpdate then
-        vehicle:ForceNetUpdate()
-      end
-    end)
-    pcall(function()
-      if slua.isValid(pc) and pc.ForceNetUpdate then
-        pc:ForceNetUpdate()
-      end
-    end)
     return applied
   end
 
@@ -19925,9 +19915,6 @@ local AVATAR_IDS = {
       if pc.PlayerState and slua.isValid(pc.PlayerState) then
         pc.PlayerState.nVst_skin = skinId
       end
-    end)
-    pcall(function()
-      pc:ForceNetUpdate()
     end)
     return ok
   end
@@ -26898,7 +26885,15 @@ local apply_hooks = function()
         report_client_net_continuous_saturate = true,
         report_player_ip = true,
         report_unrealnet_clientstats = true,
-        shutdown_after_error = true
+        shutdown_after_error = true,
+        report_mrpcs_data = true,
+        report_puffer_error = true,
+        report_res_check_error = true,
+        report_client_res_error = true,
+        report_asset_error = true,
+        report_anticheat_log = true,
+        send_ds_error_log = true,
+        send_ds_hawkeye_patrol_log = true
       }
 
       function _G.NetUtil.SendPacket(packet_name, ...)
@@ -98092,11 +98087,6 @@ hallTheme=]]
                         r1592_1:PreChangeHighTireLight(p1589_0, r1593_2)
                     end
                 end)
-            end)
-            _unluac_locals_0.r193_736.Pcall(function()
-                if _unluac_locals_0.r193_736.Has(p1589_1, "ForceNetUpdate") then
-                    p1589_1:ForceNetUpdate()
-                end
             end)
             return r1589_0
         end
