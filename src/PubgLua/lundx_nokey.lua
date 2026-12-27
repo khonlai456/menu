@@ -16735,10 +16735,23 @@ do
                     c = ui.CanvasPanel_0
                 elseif ui.CanvasPanel_42 and Valid(ui.CanvasPanel_42) then
                     c = ui.CanvasPanel_42
+                elseif ui.RootCanvas and Valid(ui.RootCanvas) then
+                    c = ui.RootCanvas
+                elseif ui.MainCanvas and Valid(ui.MainCanvas) then
+                    c = ui.MainCanvas
+                elseif ui.Canvas and Valid(ui.Canvas) then
+                    c = ui.Canvas
+                elseif ui.WidgetTree and ui.WidgetTree.RootWidget and Valid(ui.WidgetTree.RootWidget) then
+                    local rw = ui.WidgetTree.RootWidget
+                    if rw.AddChildToCanvas then c = rw end
                 end
             end
         end)
-        return c
+        if c and Valid(c) then
+            CleanupLobbyRoot()
+            return c
+        end
+        return AcquireLobbyCanvas()
     end
 
     function _G.MWHud.OnChanged()
@@ -16780,7 +16793,6 @@ do
         local sc = GetSceneState()
         local cur = nil
         if sc == "match" then
-            if H.lobbyRoot then CleanupLobbyRoot() end
             cur = CurrentMatchHudCanvas()
         elseif sc == "lobby" then
             cur = AcquireLobbyCanvas()
@@ -19969,7 +19981,7 @@ local function MainLoop()
             if _G.UpdateCurrentClothAvatarID then pcall(_G.UpdateCurrentClothAvatarID) end
         end
     end
-    if _G.LexusConfig.ModSkin and Valid(localPlayer) then
+    if (_G.LexusConfig.ModSkin or _G.LexusConfig.LobbyCosmeticEnabled) and Valid(localPlayer) then
         if _G.equip_character_avatar then pcall(_G.equip_character_avatar, localPlayer) end
         if _G.ApplyWeaponSkins then pcall(_G.ApplyWeaponSkins, localPlayer) end
         if _G.ApplyVehicleSkins then pcall(_G.ApplyVehicleSkins, localPlayer) end
