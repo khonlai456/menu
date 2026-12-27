@@ -1406,9 +1406,9 @@ do
       Text = "Mục Tiêu Ngắm",
       ExpandHandle = "LunarAim",
       SwitcherText = {
-        "Head",
-        "Body",
-        "Leg"
+        "Đầu",
+        "Thân",
+        "Chân"
       },
       SwitcherValue = {
         1,
@@ -8448,6 +8448,47 @@ do
       local selected = _G.LunarFeatures.Settings.AimTarget
       boneIdx = selected == 2 and 2 or selected == 3 and 5 or 1
       local selBoneName = selected == 2 and "spine_03" or selected == 3 and "calf_l" or "head"
+      local v1Candidates = (selected == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "neck_01", "Neck" })
+        or (selected == 3 and { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "pelvis" })
+        or { "Head", "head", "head_01", "neck_01" }
+      local v1Zero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or import("Vector")(0, 0, 0)
+      local function resolveV1Bone(actor)
+        if not slua.isValid(actor) then return nil end
+        local pos = nil
+        for _, bn in ipairs(v1Candidates) do
+          pcall(function()
+            if type(actor.GetBonePos) == "function" then
+              local p = actor:GetBonePos(bn, v1Zero)
+              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+            end
+          end)
+          if pos then return pos end
+        end
+        local mesh = actor.Mesh
+        if slua.isValid(mesh) then
+          for _, bn in ipairs(v1Candidates) do
+            pcall(function()
+              local ex = (type(mesh.DoesSocketExist) == "function" and mesh:DoesSocketExist(bn))
+                or (type(mesh.GetBoneIndex) == "function" and (tonumber(mesh:GetBoneIndex(bn)) or -1) >= 0)
+              if ex ~= false and type(mesh.GetSocketLocation) == "function" then
+                local p = mesh:GetSocketLocation(bn)
+                if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+              end
+            end)
+            if pos then return pos end
+          end
+        end
+        pcall(function()
+          if type(actor.K2_GetActorLocation) == "function" then
+            local p = actor:K2_GetActorLocation()
+            if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then
+              local zOff = (selected == 2 and 20) or (selected == 3 and -45) or 45
+              pos = { X = p.X, Y = p.Y, Z = p.Z + zOff }
+            end
+          end
+        end)
+        return pos
+      end
       for i, target in ipairs(enemies) do
         if slua.isValid(target) then
           pcall(function()
@@ -8486,31 +8527,11 @@ do
                 goto lbl_902
               end
             end
-            local tPos = target.GetBonePos and target:GetBonePos(selBoneName, {
-              X = 0,
-              Y = 0,
-              Z = 0
-            })
-            if (not tPos or tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0) and type(target.GetSocketLocation) == "function" then
-              tPos = target:GetSocketLocation(selBoneName)
-            end
-            if (not tPos or tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0) and type(target.K2_GetActorLocation) == "function" then
-              tPos = target:K2_GetActorLocation()
-              if tPos then
-                if boneIdx == 1 then
-                  tPos.Z = tPos.Z + 70
-                elseif boneIdx == 2 then
-                  tPos.Z = tPos.Z + 40
-                elseif boneIdx == 3 then
-                  tPos.Z = tPos.Z + 20
-                elseif boneIdx == 5 then
-                  tPos.Z = tPos.Z - 60
-                end
-              end
-            end
+            local tPos = resolveV1Bone(target)
             if tPos and (tPos.X ~= 0 or tPos.Y ~= 0 or tPos.Z ~= 0) then
               local screen = FVector2D()
-              local success, outScreen = pc:ProjectWorldLocationToScreen(tPos, screen, false)
+              local wPt = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(tPos.X, tPos.Y, tPos.Z) or import("Vector")(tPos.X, tPos.Y, tPos.Z)
+              local success, outScreen = pc:ProjectWorldLocationToScreen(wPt, screen, false)
               if outScreen then
                 screen = outScreen
               end
@@ -8556,28 +8577,7 @@ do
       if not slua.isValid(bestTarget) then
         return
       end
-      local finalBonePos = bestTarget.GetBonePos and bestTarget:GetBonePos(selBoneName, {
-        X = 0,
-        Y = 0,
-        Z = 0
-      })
-      if (not finalBonePos or finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0) and type(bestTarget.GetSocketLocation) == "function" then
-        finalBonePos = bestTarget:GetSocketLocation(selBoneName)
-      end
-      if (not finalBonePos or finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0) and type(bestTarget.K2_GetActorLocation) == "function" then
-        finalBonePos = bestTarget:K2_GetActorLocation()
-        if finalBonePos then
-          if boneIdx == 1 then
-            finalBonePos.Z = finalBonePos.Z + 70
-          elseif boneIdx == 2 then
-            finalBonePos.Z = finalBonePos.Z + 40
-          elseif boneIdx == 3 then
-            finalBonePos.Z = finalBonePos.Z + 20
-          elseif boneIdx == 5 then
-            finalBonePos.Z = finalBonePos.Z - 60
-          end
-        end
-      end
+      local finalBonePos = resolveV1Bone(bestTarget)
       if not finalBonePos or finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0 then
         return
       end
@@ -8599,9 +8599,10 @@ do
       end
       if isADS and isFiring then
         local dist = player:GetDistanceTo(bestTarget) / 100.0
-        finalBonePos.Z = finalBonePos.Z - dist * 1.1
+        finalBonePos.Z = finalBonePos.Z - math.min(60.0, dist * 0.85)
       end
-      local rot = KismetMathLibrary.FindLookAtRotation(camLoc, finalBonePos)
+      local v1TargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or import("Vector")(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
+      local rot = KismetMathLibrary.FindLookAtRotation(camLoc, v1TargetVec)
       if not rot then
         return
       end
@@ -8811,9 +8812,10 @@ do
   end
   local project = function(pc, p)
     local screen = FVector2D(0, 0)
-    local ok, yes = pcall(function()
+    local ok, yes, outS = pcall(function()
       return pc:ProjectWorldLocationToScreen(nativeVector(p), screen, false)
     end)
+    if outS then screen = outS end
     if ok and (yes == true or yes == 1) and finite(screen.X) and finite(screen.Y) then
       return screen.X, screen.Y
     end
@@ -11025,7 +11027,7 @@ do
       AimTouchScopeFOV = 20,
       AimTouchScopeDist = 300,
       AimTouchScopePred = 0,
-      AimTouchScopeRecoil = 25,
+      AimTouchScopeRecoil = 20,
       AimTouchSniperPrio = 1,
       AimTouchSniperBone = 1,
       AimTouchSniperCond = 2,
@@ -11107,8 +11109,8 @@ do
       if not slua.isValid(pc) then
         return
       end
-      local isFiring = player.bIsWeaponFiring
-      local isADS = player.bIsGunADS
+      local isFiring = (player.bIsWeaponFiring == true) or (player.bIsPressingFireBtn == true) or (pc.bIsWeaponFiring == true)
+      local isADS = (player.bIsGunADS == true) or (player.bIsWeaponAiming == true)
       local weapon = player.WeaponManagerComponent and player.WeaponManagerComponent.CurrentWeaponReplicated
       if not weapon and type(player.GetCurrentShootWeapon) == "function" then
         weapon = player:GetCurrentShootWeapon()
@@ -11268,14 +11270,61 @@ do
       local bestTarget
       local bestScore = 99999999
       local selBoneName = "head"
+      local boneCandidates = { "Head", "head", "head_01", "neck_01" }
       if boneIdx == 1 then
         selBoneName = "head"
+        boneCandidates = { "Head", "head", "head_01", "neck_01" }
       elseif boneIdx == 2 then
         selBoneName = "spine_03"
+        boneCandidates = { "spine_03", "Spine_03", "spine_02", "Spine_02", "neck_01", "Neck" }
       elseif boneIdx == 3 then
         selBoneName = "spine_01"
+        boneCandidates = { "spine_01", "Spine_01", "pelvis", "Pelvis" }
       elseif boneIdx == 4 then
         selBoneName = "pelvis"
+        boneCandidates = { "pelvis", "Pelvis" }
+      end
+      local zeroVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or FVector(0, 0, 0)
+      local function resolveEnemyBonePos(actor)
+        if not slua.isValid(actor) then return nil end
+        local pos = nil
+        for _, bname in ipairs(boneCandidates) do
+          pcall(function()
+            if type(actor.GetBonePos) == "function" then
+              local p = actor:GetBonePos(bname, zeroVec)
+              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+            end
+          end)
+          if pos then return pos end
+        end
+        local mesh = actor.Mesh
+        if slua.isValid(mesh) then
+          for _, bname in ipairs(boneCandidates) do
+            pcall(function()
+              local exists = nil
+              if type(mesh.DoesSocketExist) == "function" then
+                exists = mesh:DoesSocketExist(bname)
+              elseif type(mesh.GetBoneIndex) == "function" then
+                exists = (tonumber(mesh:GetBoneIndex(bname)) or -1) >= 0
+              end
+              if exists ~= false and type(mesh.GetSocketLocation) == "function" then
+                local p = mesh:GetSocketLocation(bname)
+                if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+              end
+            end)
+            if pos then return pos end
+          end
+        end
+        pcall(function()
+          if type(actor.K2_GetActorLocation) == "function" then
+            local p = actor:K2_GetActorLocation()
+            if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then
+              local zOff = (boneIdx == 1 and 45) or (boneIdx == 2 and 20) or (boneIdx == 3 and 6) or 0
+              pos = { X = p.X, Y = p.Y, Z = p.Z + zOff }
+            end
+          end
+        end)
+        return pos
       end
       for i, target in ipairs(enemies) do
         if slua.isValid(target) then
@@ -11315,40 +11364,12 @@ do
                 goto lbl_779
               end
             end
-            local tPos = nil
-            pcall(function()
-              if type(target.GetBonePos) == "function" then
-                tPos = target:GetBonePos(selBoneName, { X = 0, Y = 0, Z = 0 })
-              end
-            end)
-            if (not tPos or (tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0)) then
-              pcall(function()
-                if slua.isValid(target.Mesh) and type(target.Mesh.GetSocketLocation) == "function" then
-                  local altName = selBoneName:gsub("^%l", string.upper)
-                  tPos = target.Mesh:GetSocketLocation(selBoneName)
-                  if not tPos or (tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0) then
-                    tPos = target.Mesh:GetSocketLocation(altName)
-                  end
-                elseif type(target.GetSocketLocation) == "function" then
-                  tPos = target:GetSocketLocation(selBoneName)
-                end
-              end)
-            end
-            if (not tPos or tPos.X == 0 and tPos.Y == 0 and tPos.Z == 0) and type(target.K2_GetActorLocation) == "function" then
-              tPos = target:K2_GetActorLocation()
-              if tPos then
-                if boneIdx == 1 then
-                  tPos.Z = tPos.Z + 48
-                elseif boneIdx == 2 then
-                  tPos.Z = tPos.Z + 22
-                elseif boneIdx == 3 then
-                  tPos.Z = tPos.Z + 8
-                end
-              end
-            end
+            local tPos = resolveEnemyBonePos(target)
             if tPos and (tPos.X ~= 0 or tPos.Y ~= 0 or tPos.Z ~= 0) then
               local screen = FVector2D()
-              local success = pc:ProjectWorldLocationToScreen(tPos, screen, false)
+              local worldPt = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(tPos.X, tPos.Y, tPos.Z) or FVector(tPos.X, tPos.Y, tPos.Z)
+              local success, outScreen = pc:ProjectWorldLocationToScreen(worldPt, screen, false)
+              if outScreen then screen = outScreen end
               if success and not (screen.X <= 0) and not (screen.Y <= 0) then
                 local dx = screen.X - centerX
                 local dy = screen.Y - centerY
@@ -11381,37 +11402,7 @@ do
       if not slua.isValid(bestTarget) then
         return
       end
-      local finalBonePos = nil
-      pcall(function()
-        if type(bestTarget.GetBonePos) == "function" then
-          finalBonePos = bestTarget:GetBonePos(selBoneName, { X = 0, Y = 0, Z = 0 })
-        end
-      end)
-      if (not finalBonePos or (finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0)) then
-        pcall(function()
-          if slua.isValid(bestTarget.Mesh) and type(bestTarget.Mesh.GetSocketLocation) == "function" then
-            local altName = selBoneName:gsub("^%l", string.upper)
-            finalBonePos = bestTarget.Mesh:GetSocketLocation(selBoneName)
-            if not finalBonePos or (finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0) then
-              finalBonePos = bestTarget.Mesh:GetSocketLocation(altName)
-            end
-          elseif type(bestTarget.GetSocketLocation) == "function" then
-            finalBonePos = bestTarget:GetSocketLocation(selBoneName)
-          end
-        end)
-      end
-      if (not finalBonePos or finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0) and type(bestTarget.K2_GetActorLocation) == "function" then
-        finalBonePos = bestTarget:K2_GetActorLocation()
-        if finalBonePos then
-          if boneIdx == 1 then
-            finalBonePos.Z = finalBonePos.Z + 48
-          elseif boneIdx == 2 then
-            finalBonePos.Z = finalBonePos.Z + 22
-          elseif boneIdx == 3 then
-            finalBonePos.Z = finalBonePos.Z + 8
-          end
-        end
-      end
+      local finalBonePos = resolveEnemyBonePos(bestTarget)
       if not finalBonePos or finalBonePos.X == 0 and finalBonePos.Y == 0 and finalBonePos.Z == 0 then
         return
       end
@@ -11442,7 +11433,14 @@ do
           end
         end)
       end
-      local rot = KismetMathLibrary.FindLookAtRotation(camLoc, finalBonePos)
+      if isADS and isFiring and not isMortar then
+        pcall(function()
+          local distM = player:GetDistanceTo(bestTarget) / 100.0
+          finalBonePos.Z = finalBonePos.Z - math.min(60.0, distM * 0.85)
+        end)
+      end
+      local aimTargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or FVector(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
+      local rot = KismetMathLibrary.FindLookAtRotation(camLoc, aimTargetVec)
       if not rot then
         return
       end
@@ -11559,15 +11557,26 @@ do
         finalPitch = currentRot.Pitch + deltaPitchMortar * smoothFactor
         finalYaw = currentRot.Yaw + deltaYawMortar * smoothFactor
       end
-      local FRotator = import("Rotator")
-      local finalRot = FRotator and FRotator(finalPitch, finalYaw, 0) or {
+      while finalPitch > 180 do finalPitch = finalPitch - 360 end
+      while finalPitch < -180 do finalPitch = finalPitch + 360 end
+      if finalPitch < -75 then finalPitch = -75 elseif finalPitch > 75 then finalPitch = 75 end
+      while finalYaw > 180 do finalYaw = finalYaw - 360 end
+      while finalYaw < -180 do finalYaw = finalYaw + 360 end
+      local finalRot = {
         Pitch = finalPitch,
         Yaw = finalYaw,
         Roll = 0
       }
-      local okRot = pcall(pc.SetControlRotation, pc, finalRot)
-      if not okRot then
-        pcall(pc.SetControlRotation, pc, finalRot, "AimTouch")
+      local okRot, accepted = pcall(pc.SetControlRotation, pc, finalRot, "AimTouch")
+      if not okRot or accepted == false then
+        local FRotator = import("Rotator")
+        if FRotator then
+          local r = FRotator(finalPitch, finalYaw, 0)
+          local ok2, acc2 = pcall(pc.SetControlRotation, pc, r, "AimTouch")
+          if not ok2 or acc2 == false then
+            pcall(pc.SetControlRotation, pc, r)
+          end
+        end
       end
       if isShotgun and G.Config.AimTouchSGAutoFire then
         pcall(function()
@@ -11877,9 +11886,11 @@ do
       G.ReleaseAutoFire()
     end
     G.Config.AimTouchEnable = on
-    if on and not G.Config.AimTouchHipfire and not G.Config.AimTouchScopeAll then
+    if on and not G.Config.AimTouchHipfire and not G.Config.AimTouchScopeAll and not G.Config.AimTouchSG and not G.Config.AimTouchScopeSniper then
       G.Config.AimTouchHipfire = true
       G.Config.AimTouchScopeAll = true
+      G.Config.AimTouchSG = true
+      G.Config.AimTouchScopeSniper = true
     end
     if F.Wake then
       F.Wake()
@@ -70834,10 +70845,10 @@ _G.xerr0rUI_Start = function()
                 if hint:upper():find("RISK", 1, true) then risk = true end
                 local a, b, unit = hint:match("^(%d+%.?%d*)%s*%-%s*(%d+%.?%d*)%s*(%a*)$")
                 if a then
-                    sub = "Range " .. a .. " to " .. b .. (unit ~= "" and (" " .. unit) or "")
-                elseif hint:find("%d+:%w") then
+                    sub = "Phạm vi " .. a .. " - " .. b .. (unit ~= "" and (" " .. unit) or "")
+                elseif hint:find("%d+:") then
                     local items = {}
-                    for n, w in hint:gmatch("(%d+):([%w%-]+)") do items[#items + 1] = n .. " = " .. w:gsub("[,]", "") end
+                    for n, w in hint:gmatch("(%d+):([^,%s%(%)]+)") do items[#items + 1] = n .. " = " .. w:gsub("[,]", "") end
                     sub = table.concat(items, "   ")
                 elseif not hint:upper():find("RISK", 1, true) then
                     sub = hint
@@ -71229,8 +71240,8 @@ _G.xerr0rUI_Start = function()
     local TILE_H, TILE_GAP = 52, 10
 
     local PLACE = {
-        LunarAim = { "Aim", "General" }, LunarAutoHeadshot = { "Aim", "General" },
-        LunarBulletTrack = { "Aim", "General" }, LunarAimTarget = { "Aim", "General" },
+        LunarAim = { "Aim", "General" }, LunarAimSpeed = { "Aim", "General" }, LunarAutoHeadshot = { "Aim", "General" },
+        LunarBulletTrack = { "Aim", "General" }, LunarBulletTrackLock = { "Aim", "General" }, LunarBulletTrackDistance = { "Aim", "General" }, LunarBulletTrackVisibility = { "Aim", "General" }, LunarAimTarget = { "Aim", "General" },
         HackShooterMagicBullet = { "Misc", "Magic" }, HackShooter = { "Misc", "Magic" },
         HackShooterPlayerFastSpeed = { "Movement", "General" }, HackShooterPlayerFastSpeedPercent = { "Movement", "General" },
         HackShooterGodFastShoot = { "Movement", "General" },
@@ -71543,7 +71554,8 @@ _G.xerr0rUI_Start = function()
         end
         for i, name in ipairs(tabs) do
             local sx = tabX + (i - 1) * segW
-            text(host, name, sx, tabY + tabH / 2, segW, fitPt(name, 10, segW - 8, true), P.text, 7, 1, true)
+            local _tabVi = ({ General = "Chung", Sniper = "Bắn Tỉa", Shotgun = "Shotgun", Hipfire = "Bắn Thẳng", Scope = "Mở Ngắm", Mortar = "Súng Cối", Wall = "Xuyên Tường", Magic = "Ma Thuật", Skins = "Trang Phục", Menu = "Menu", UC = "UC" })[name] or name
+            text(host, _tabVi, sx, tabY + tabH / 2, segW, fitPt(_tabVi, 10, segW - 8, true), P.text, 7, 1, true)
             transparentButton(host, sx, tabY, segW, tabH, 20, function() UI.SelectTab(name) end)
         end
     end
