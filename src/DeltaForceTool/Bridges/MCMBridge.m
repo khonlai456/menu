@@ -113,7 +113,7 @@ BOOL MCMSafeIdentifier(NSString *identifier) {
 
 @end
 
-nullable NSString *MCMContainerPathForIdentifier(NSString *identifier, NSError * _Nullable * _Nullable error) {
+NSString * _Nullable MCMContainerPathForIdentifier(NSString *identifier, NSError * _Nullable * _Nullable error) {
     MCMRetainedLease *lease = [MCMRetainedLease leaseForClass:2 identifier:identifier group:nil error:error];
     [lease activate:error];
     return lease.rootPath;

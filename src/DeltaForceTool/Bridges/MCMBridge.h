@@ -15,7 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 BOOL MCMBridgeAvailable(void);
 BOOL MCMSafeIdentifier(NSString *identifier);
-nullable NSString *MCMContainerPathForIdentifier(NSString *identifier, NSError * _Nullable * _Nullable error);
+NSString * _Nullable MCMContainerPathForIdentifier(NSString *identifier, NSError * _Nullable * _Nullable error);
 BOOL MCMActivateContainerPath(NSString *path, NSError * _Nullable * _Nullable error);
 
 NS_ASSUME_NONNULL_END
