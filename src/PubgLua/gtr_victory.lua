@@ -1668,6 +1668,32 @@ do
         end
       },
       {
+        Key = "ModMenu_AimDist_Main",
+        UI = AliasMap.Slider,
+        Text = "Khoảng Cách Aim (m)",
+        Min = 20,
+        Max = 500,
+        GetFunc = function()
+          return featureState().GodV2.Data.AimTouchHipDist or 250
+        end,
+        SetFunc = function(c, v)
+          local val = tonumber(value(c, v)) or 250
+          local d = featureState().GodV2.Data
+          d.AimTouchHipDist = val
+          d.AimTouchScopeDist = val
+          d.AimTouchSniperDist = val
+          d.AimTouchSGDist = math.min(val, 150)
+          local x = _G.XthrlenState and _G.XthrlenState.CustomTextData
+          if type(x) == "table" then
+            x.AimTouchHipDist = val
+            x.AimTouchScopeDist = val
+            x.AimTouchSniperDist = val
+            x.AimTouchSGDist = math.min(val, 150)
+          end
+          return true
+        end
+      },
+      {
         Key = "ModMenu_AT_Hip_Ex",
         UI = AliasMap.TitleSwitcher or AliasMap.Switcher,
         Text = "▶ Aimbot Bắn Thẳng (Hipfire)",
