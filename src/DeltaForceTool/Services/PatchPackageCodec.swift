@@ -26,6 +26,41 @@ struct PatchProject: Codable, Hashable, Identifiable {
     var bundleIdentifiers: [String]
     var directories: [PatchDirectory] = []
     var rules: [PatchRule]
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        author: String? = nil,
+        isPrivate: Bool = false,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date(),
+        bundleIdentifiers: [String],
+        directories: [PatchDirectory] = [],
+        rules: [PatchRule]
+    ) {
+        self.id = id
+        self.name = name
+        self.author = author
+        self.isPrivate = isPrivate
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.bundleIdentifiers = bundleIdentifiers
+        self.directories = directories
+        self.rules = rules
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        author = try c.decodeIfPresent(String.self, forKey: .author)
+        isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+        bundleIdentifiers = try c.decode([String].self, forKey: .bundleIdentifiers)
+        directories = try c.decodeIfPresent([PatchDirectory].self, forKey: .directories) ?? []
+        rules = try c.decode([PatchRule].self, forKey: .rules)
+    }
 }
 
 struct PatchPackageSummary: Hashable {
@@ -140,7 +175,7 @@ enum PatchPackageCodec {
         var kdfIterations: Int?
         var wrappedContentKey: Data?
         var publicContentKey: Data?
-        var keyFingerprint: String
+        var keyFingerprint: Data
         var encryptedPayload: Data
     }
 
@@ -200,7 +235,7 @@ enum PatchPackageCodec {
         }
 
         let keyRaw = contentKey.withUnsafeBytes { Data($0) }
-        let fingerprint = SHA256.hash(data: keyRaw).map { String(format: "%02x", $0) }.joined()
+        let fingerprint = Data(SHA256.hash(data: keyRaw))
 
         let envelope: Envelope
         if let password, !password.isEmpty {
@@ -311,7 +346,7 @@ enum PatchPackageCodec {
             packageID: envelope.packageID,
             schemaVersion: envelope.schemaVersion,
             isPasswordProtected: envelope.isPasswordProtected,
-            keyFingerprint: envelope.keyFingerprint,
+            keyFingerprint: envelope.keyFingerprint.map { String(format: "%02x", $0) }.joined(),
             repositoryName: nil,
             repositoryURL: repoURL,
             packageIdentifier: nil
