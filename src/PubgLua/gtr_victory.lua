@@ -25926,7 +25926,18 @@ local AVATAR_IDS = {
   end
 
   function F.start()
-    -- Disabled to avoid conflicting with CustomStateBase (RENJI_SKIN) wardrobe & skin hooks
+    -- Keep outfit/weapon skin loops disabled to avoid flickering, but restore client-side vehicle skin hooks.
+    pcall(F.buildSkinMappings)
+    if not _G.AddOutfitPersistLoaded then
+      _G.AddOutfitPersistLoaded = true
+      pcall(F.persistLoadFromDisk)
+    end
+    _G.apply_vehicle_skin = F.matchApplyVehicleSkin
+    _G.skinIdMappings = _G.AddOutfitSkinIdMappings
+    pcall(F.hookVehicles)
+    pcall(F.hookVehicleInfoInit)
+    pcall(F.hookVehicleSkinDataInit)
+    pcall(F.startVehicleSkinTicker)
     if true then return end
     F.restorePufferHooks()
     F.buildSkinMappings()
@@ -72248,6 +72259,7 @@ _G.xerr0rUI_Start = function()
                 end
             end
             busyAnim = (UI.AnimTick(t) or UI.ToastTick(t)) and true or false
+            if _G.RENJI_SKIN_DragStep then pcall(_G.RENJI_SKIN_DragStep) end
             if t - lastPill > 0.25 then lastPill = t; UI.RefreshPill() end
             if UI.needRebuild and State.MenuOpen and not UI.scrolling and not UI.menuAnimating then
                 UI.needRebuild = false
@@ -75523,8 +75535,8 @@ local function r0_113()
     end
      _unluac_locals_0.r193_20 = { RENJI_SKIN_VERSION = "2.6.0" }
      _unluac_locals_0.r193_21 = {
-        x = 34,
-        y = 1.0,
+        x = 18,
+        y = 2.5,
         hr = 0.042,
         hmin = 40,
         hmax = 52,
@@ -76074,11 +76086,13 @@ local function r0_113()
                             end
                         end
                     end
+                    _G.RENJI_SKIN_DragStep = dragStep
                     local ticker = _unluac_locals_0.r193_32("common.time_ticker")
                     if ticker and ticker.AddTimerOnce then
                         _unluac_locals_0.r193_26(ticker.AddTimerOnce, 0.016, dragStep)
                     end
                 end
+                _G.RENJI_SKIN_DragStep = dragStep
                 if r252_6.OnPressed and r252_6.OnPressed.Add then
                     r252_6.OnPressed:Add(function()
                         drag.active = true
