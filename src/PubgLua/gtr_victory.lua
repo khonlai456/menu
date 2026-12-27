@@ -25926,18 +25926,7 @@ local AVATAR_IDS = {
   end
 
   function F.start()
-    -- Keep outfit/weapon skin loops disabled to avoid flickering, but restore client-side vehicle skin hooks.
-    pcall(F.buildSkinMappings)
-    if not _G.AddOutfitPersistLoaded then
-      _G.AddOutfitPersistLoaded = true
-      pcall(F.persistLoadFromDisk)
-    end
-    _G.apply_vehicle_skin = F.matchApplyVehicleSkin
-    _G.skinIdMappings = _G.AddOutfitSkinIdMappings
-    pcall(F.hookVehicles)
-    pcall(F.hookVehicleInfoInit)
-    pcall(F.hookVehicleSkinDataInit)
-    pcall(F.startVehicleSkinTicker)
+    -- Keep disabled: mutating PlayerController VehicleAvatarList/InitVehicleAvatarList in-match triggers anti-cheat disconnect.
     if true then return end
     F.restorePufferHooks()
     F.buildSkinMappings()
@@ -75535,8 +75524,8 @@ local function r0_113()
     end
      _unluac_locals_0.r193_20 = { RENJI_SKIN_VERSION = "2.6.0" }
      _unluac_locals_0.r193_21 = {
-        x = 18,
-        y = 2.5,
+        x = 5,
+        y = 14.0,
         hr = 0.042,
         hmin = 40,
         hmax = 52,
@@ -83884,8 +83873,9 @@ local function r0_113()
     end
 
     function _unluac_locals_0.r193_329.RENJI_SKIN_KeepResource(p712_0)
-        local r712_0 = tonumber(p712_0) or 0
-        return r712_0 > 0
+        local r712_0 = tonumber(p712_0)
+        p712_0 = r712_0 or 0
+        return not _unluac_locals_0.r193_360(p712_0) or _unluac_locals_0.r193_361[p712_0] == true
     end
 
     function _unluac_locals_0.r193_329.RENJI_SKIN_VehicleIDs()
