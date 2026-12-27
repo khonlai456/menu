@@ -71685,6 +71685,29 @@ _G.xerr0rUI_Start = function()
         if n == 0 then return end
         local rail = RAIL_BY_ID[State.Rail]
         UI.accent = rail.color
+        if UI.T and UI.T.cyber then
+            local pillW, tabH, gap, rad = 61.5, 21, 6.5, 10.5
+            local tabX, tabY = PX0, 104
+            local sel = 1
+            for i, name in ipairs(tabs) do if name == State.Tab then sel = i end end
+            for i = 1, n do
+                local sx = tabX + (i - 1) * (pillW + gap)
+                rrect(host, sx, tabY, pillW, tabH, rad, srgb(0, 88, 138, 0.85), 4)
+                rrect(host, sx + 1.2, tabY + 1.2, pillW - 2.4, tabH - 2.4, rad - 1.2, srgb(20, 36, 54, 0.96), 4)
+            end
+            local selX = tabX + (sel - 1) * (pillW + gap)
+            UI.tabPill = rrect(host, selX, tabY, pillW, tabH, rad, srgb(0, 229, 255, 0.96), 5)
+            if UI.tabPill then
+                UI.tabPill.px, UI.tabPill.py = selX, tabY
+            end
+            for i, name in ipairs(tabs) do
+                local sx = tabX + (i - 1) * (pillW + gap)
+                local _tabVi = ({ General = "General", Sniper = "Sniper", Shotgun = "Shotgun", Hipfire = "Hip-Fire", Scope = "Scope", Mortar = "Mortar", Wall = "Wall", Magic = "Magic", Skins = "Skins", Menu = "Menu", UC = "UC" })[name] or name
+                text(host, _tabVi, sx, tabY + tabH / 2, pillW, fitPt(_tabVi, 9.5, pillW - 8, true), P.text, 7, 1, true)
+                transparentButton(host, sx, tabY, pillW, tabH, 20, function() UI.SelectTab(name) end)
+            end
+            return
+        end
         local tabH = 30
         local tabX, tabY, tabW = VIEW_X, 102, VIEW_W
         local segW = tabW / n
@@ -71709,9 +71732,14 @@ _G.xerr0rUI_Start = function()
         local tabs = railTabs(State.Rail)
         local idx = 1
         for i, t in ipairs(tabs) do if t == name then idx = i end end
-        local segW = VIEW_W / math.max(1, #tabs)
-        local tx = VIEW_X + (idx - 1) * segW + 2
-        glide(UI.tabPill, tx, 104, "tab")
+        if UI.T and UI.T.cyber then
+            local tx = PX0 + (idx - 1) * (61.5 + 6.5)
+            glide(UI.tabPill, tx, 104, "tab")
+        else
+            local segW = VIEW_W / math.max(1, #tabs)
+            local tx = VIEW_X + (idx - 1) * segW + 2
+            glide(UI.tabPill, tx, 104, "tab")
+        end
         UI.scroll = 0
         UI.BuildPage(false)
     end
