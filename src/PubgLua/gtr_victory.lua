@@ -4676,7 +4676,7 @@ local g_HackShooterVIP_ESPActorOnScreen = function(head, feet, minX, minY, maxX,
   local fx, fy = feet.X, feet.Y
   if math.abs(hx - fx) > (maxX - minX) * 0.75 then return false end
   local cx, cy = (hx + fx) * 0.5, (hy + fy) * 0.5
-  return cx > (minX + 24.0) and cx < (maxX - 24.0) and cy > (minY + 12.0) and cy < (maxY - 12.0)
+  return cx > (minX + 52.0) and cx < (maxX - 52.0) and cy > (minY + 30.0) and cy < (maxY - 20.0)
 end
 
 function ESPShared.ViewSize(pc)
@@ -4703,9 +4703,87 @@ function ESPShared.ActorProbeLocations(actor, entry)
   return entry.WorldHead, entry.WorldFeet
 end
 
+function ESPShared.GetCameraBasis(pc)
+  local frame = ESPShared.Frame
+  local now = frame.Active and frame.Now or g_HackShooterVIP_ESPNow()
+  if frame.Active and frame.CamPC == pc and frame.CamAt == now and frame.CamBasis then
+    return frame.CamBasis
+  end
+  local basis = nil
+  pcall(function()
+    local cm = pc.PlayerCameraManager
+    if not cm then return end
+    local camLoc, camRot, fov
+    pcall(function()
+      local pov = cm.CameraCachePrivate and cm.CameraCachePrivate.POV
+      if pov and pov.Location and pov.Rotation then
+        camLoc = pov.Location
+        camRot = pov.Rotation
+        fov = tonumber(pov.FOV)
+      end
+    end)
+    if not camLoc and cm.GetCameraLocation then camLoc = cm:GetCameraLocation() end
+    if not camRot and cm.GetCameraRotation then camRot = cm:GetCameraRotation() end
+    if not camRot and pc.GetControlRotation then camRot = pc:GetControlRotation() end
+    if not fov or fov <= 1.0 or fov > 180.0 then
+      pcall(function() fov = tonumber(cm:GetFOVAngle()) end)
+    end
+    if not fov or fov <= 1.0 or fov > 180.0 then
+      pcall(function() fov = tonumber(cm.DefaultFOV) end)
+    end
+    if not fov or fov <= 1.0 or fov > 180.0 then
+      fov = (_G.LexusState and _G.LexusState.CustomTextData and tonumber(_G.LexusState.CustomTextData.IpadViewFOV)) or 90.0
+    end
+    if not camLoc or not camRot then return end
+    local radPitch = (tonumber(camRot.Pitch) or 0) * (math.pi / 180.0)
+    local radYaw = (tonumber(camRot.Yaw) or 0) * (math.pi / 180.0)
+    local radRoll = (tonumber(camRot.Roll) or 0) * (math.pi / 180.0)
+    local SP, CP = math.sin(radPitch), math.cos(radPitch)
+    local SY, CY = math.sin(radYaw), math.cos(radYaw)
+    local SR, CR = math.sin(radRoll), math.cos(radRoll)
+    local vw, vh = ESPShared.ViewSize(pc)
+    local cx, cy = vw * 0.5, vh * 0.5
+    local projScale = cx / math.tan(fov * (math.pi / 360.0))
+    basis = {
+      lx = tonumber(camLoc.X) or 0, ly = tonumber(camLoc.Y) or 0, lz = tonumber(camLoc.Z) or 0,
+      ax0 = CP * CY, ax1 = CP * SY, ax2 = SP,
+      ay0 = SR * SP * CY - CR * SY, ay1 = SR * SP * SY + CR * CY, ay2 = -SR * CP,
+      az0 = -(CR * SP * CY + SR * SY), az1 = CY * SR - CR * SP * SY, az2 = CR * CP,
+      cx = cx, cy = cy, projScale = projScale, vw = vw, vh = vh
+    }
+  end)
+  if frame.Active then
+    frame.CamPC = pc
+    frame.CamAt = now
+    frame.CamBasis = basis
+  end
+  return basis
+end
+
 function ESPShared.ProjectRaw(pc, location, pix)
   if not ESPShared.VectorValues(location) or not ESPShared.ProjectionControllerValid(pc) then
     return nil
+  end
+  local b = ESPShared.GetCameraBasis(pc)
+  if b then
+    local dx = (tonumber(location.X) or 0) - b.lx
+    local dy = (tonumber(location.Y) or 0) - b.ly
+    local dz = (tonumber(location.Z) or 0) - b.lz
+    local tx = dx * b.ay0 + dy * b.ay1 + dz * b.ay2
+    local ty = dx * b.az0 + dy * b.az1 + dz * b.az2
+    local tz = dx * b.ax0 + dy * b.ax1 + dz * b.ax2
+    if tz < 1.0 then
+      return nil
+    end
+    local sx = b.cx + tx * b.projScale / tz
+    local sy = b.cy - ty * b.projScale / tz
+    if not (ESPShared.Finite(sx) and ESPShared.Finite(sy)) or math.abs(sx) >= 1.0E7 or math.abs(sy) >= 1.0E7 then
+      return nil
+    end
+    pix = pix or g_HackShooterVIP_ESPV2(0, 0)
+    pix.X = sx
+    pix.Y = sy
+    return pix
   end
   pix = pix or g_HackShooterVIP_ESPV2(0, 0)
   pix.X = 0
@@ -4737,33 +4815,6 @@ function ESPShared.ProbeActor(pc, actor)
   if not entry.Alive or not entry.Location then
     return entry
   end
-  local inFront = true
-  pcall(function()
-    local cm = pc.PlayerCameraManager
-    local camLoc = cm and cm.GetCameraLocation and cm:GetCameraLocation()
-    local camRot = (cm and cm.GetCameraRotation and cm:GetCameraRotation()) or (pc.GetControlRotation and pc:GetControlRotation())
-    if camLoc and camRot and entry.Location then
-      local yawRad = math.rad(camRot.Yaw or 0)
-      local pitchRad = math.rad(camRot.Pitch or 0)
-      local cp, sp = math.cos(pitchRad), math.sin(pitchRad)
-      local cy, sy = math.cos(yawRad), math.sin(yawRad)
-      local fx, fy, fz = cp * cy, cp * sy, sp
-      local rx, ry = -sy, cy
-      local dx, dy, dz = entry.Location.X - camLoc.X, entry.Location.Y - camLoc.Y, entry.Location.Z - camLoc.Z
-      local dotF = dx * fx + dy * fy + dz * fz
-      local dotR = dx * rx + dy * ry
-      local fov = 95.0
-      pcall(function()
-        local f = tonumber(cm.DefaultFOV)
-        if f and f >= 50.0 and f <= 130.0 then fov = f end
-      end)
-      local tanHalf = math.tan(math.rad(fov * 0.5))
-      if dotF <= 10.0 or math.abs(dotR) > dotF * tanHalf then inFront = false end
-    end
-  end)
-  if not inFront then
-    return entry
-  end
   local ok, head, feet = pcall(ESPShared.ActorProbeLocations, actor, entry)
   if not ok then
     return entry
@@ -4781,7 +4832,7 @@ function ESPShared.ProbeActor(pc, actor)
   entry.HasHead = hp ~= nil
   entry.HasFeet = fp ~= nil
   local width, height = ESPShared.ViewSize(pc)
-  entry.OnScreen = g_HackShooterVIP_ESPActorOnScreen(hp, fp, 0, 0, width, height)
+  entry.OnScreen = hp ~= nil and fp ~= nil and g_HackShooterVIP_ESPActorOnScreen(hp, fp, 0, 0, width, height)
   return entry
 end
 
