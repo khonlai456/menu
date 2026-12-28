@@ -4676,7 +4676,7 @@ local g_HackShooterVIP_ESPActorOnScreen = function(head, feet, minX, minY, maxX,
   local fx, fy = feet.X, feet.Y
   if math.abs(hx - fx) > (maxX - minX) * 0.75 then return false end
   local cx, cy = (hx + fx) * 0.5, (hy + fy) * 0.5
-  return cx > (minX + 6.0) and cx < (maxX - 6.0) and cy > (minY + 6.0) and cy < (maxY - 6.0)
+  return cx > (minX + 24.0) and cx < (maxX - 24.0) and cy > (minY + 12.0) and cy < (maxY - 12.0)
 end
 
 function ESPShared.ViewSize(pc)
@@ -4752,9 +4752,12 @@ function ESPShared.ProbeActor(pc, actor)
       local dx, dy, dz = entry.Location.X - camLoc.X, entry.Location.Y - camLoc.Y, entry.Location.Z - camLoc.Z
       local dotF = dx * fx + dy * fy + dz * fz
       local dotR = dx * rx + dy * ry
-      local fov = (cm and cm.GetFOVAngle and tonumber(cm:GetFOVAngle())) or 100.0
-      if fov < 50.0 or fov > 130.0 then fov = 100.0 end
-      local tanHalf = math.tan(math.rad(fov * 0.5 + 2.0))
+      local fov = 95.0
+      pcall(function()
+        local f = tonumber(cm.DefaultFOV)
+        if f and f >= 50.0 and f <= 130.0 then fov = f end
+      end)
+      local tanHalf = math.tan(math.rad(fov * 0.5))
       if dotF <= 10.0 or math.abs(dotR) > dotF * tanHalf then inFront = false end
     end
   end)
@@ -7409,7 +7412,8 @@ local g_HackShooterVIP_ESPUpdate = function()
         renderedCount = renderedCount + 1
         active[key] = true
         if g_HackShooterVIP_ShotESP.Marks and g_HackShooterVIP_ShotESP.Marks[key] then
-          g_HackShooterVIP_ESPHideMark(g_HackShooterVIP_ShotESP.Marks[key])
+          g_HackShooterVIP_ESPDestroyMark(g_HackShooterVIP_ShotESP.Marks[key])
+          g_HackShooterVIP_ShotESP.Marks[key] = nil
         end
         if g_HackShooterVIP_ShotESP.Skeletons and g_HackShooterVIP_ShotESP.Skeletons[key] then
           g_HackShooterVIP_ESPDestroyGroup(g_HackShooterVIP_ShotESP.Skeletons[key])
