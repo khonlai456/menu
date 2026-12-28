@@ -4672,14 +4672,11 @@ local g_HackShooterVIP_ESPActorOnScreen = function(head, feet, minX, minY, maxX,
   end
   head = head or feet
   feet = feet or head
-  local pad = 40.0
   local hx, hy = head.X, head.Y
   local fx, fy = feet.X, feet.Y
   if math.abs(hx - fx) > (maxX - minX) * 0.75 then return false end
-  return (minX - pad) <= math.max(hx, fx) and (maxX + pad) >= math.min(hx, fx)
-     and (minY - pad) <= math.max(hy, fy) and (maxY + pad) >= math.min(hy, fy)
-     and ((hx >= minX - pad and hx <= maxX + pad and hy >= minY - pad and hy <= maxY + pad)
-       or (fx >= minX - pad and fx <= maxX + pad and fy >= minY - pad and fy <= maxY + pad))
+  local cx, cy = (hx + fx) * 0.5, (hy + fy) * 0.5
+  return cx > (minX + 6.0) and cx < (maxX - 6.0) and cy > (minY + 6.0) and cy < (maxY - 6.0)
 end
 
 function ESPShared.ViewSize(pc)
@@ -4749,9 +4746,16 @@ function ESPShared.ProbeActor(pc, actor)
       local yawRad = math.rad(camRot.Yaw or 0)
       local pitchRad = math.rad(camRot.Pitch or 0)
       local cp, sp = math.cos(pitchRad), math.sin(pitchRad)
-      local fx, fy, fz = cp * math.cos(yawRad), cp * math.sin(yawRad), sp
-      local dotF = (entry.Location.X - camLoc.X) * fx + (entry.Location.Y - camLoc.Y) * fy + (entry.Location.Z - camLoc.Z) * fz
-      if dotF <= 10.0 then inFront = false end
+      local cy, sy = math.cos(yawRad), math.sin(yawRad)
+      local fx, fy, fz = cp * cy, cp * sy, sp
+      local rx, ry = -sy, cy
+      local dx, dy, dz = entry.Location.X - camLoc.X, entry.Location.Y - camLoc.Y, entry.Location.Z - camLoc.Z
+      local dotF = dx * fx + dy * fy + dz * fz
+      local dotR = dx * rx + dy * ry
+      local fov = (cm and cm.GetFOVAngle and tonumber(cm:GetFOVAngle())) or 100.0
+      if fov < 50.0 or fov > 130.0 then fov = 100.0 end
+      local tanHalf = math.tan(math.rad(fov * 0.5 + 2.0))
+      if dotF <= 10.0 or math.abs(dotR) > dotF * tanHalf then inFront = false end
     end
   end)
   if not inFront then
