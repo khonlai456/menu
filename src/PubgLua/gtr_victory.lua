@@ -6766,7 +6766,7 @@ local function g_HackShooterVIP_ESPUpdateTracer(key, colorKey, color, headScreen
       local targetX, targetY = tracerTarget.X, tracerTarget.Y
 
       if headScreen then
-        local barY = headScreen.Y - 4.0 - 15.0
+        local barY = headScreen.Y - 4.0 - 13.0
         targetX = headScreen.X
         targetY = (opt.Weapon == true) and (barY - 16.0 - 3.0 - 2.0) or (barY - 2.0)
       end
@@ -6890,7 +6890,7 @@ local g_HackShooterVIP_ESPNewTextData = function(canvas)
     slot:SetAutoSize(true)
   end)
   pcall(function()
-    slot:SetZOrder(1001)
+    slot:SetZOrder(1002)
   end)
   pcall(function()
     txt:SetJustification(1)
@@ -7093,8 +7093,8 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
     g_HackShooterVIP_ESPPaintSet(mark.Box, boxCol)
     mark.ColorKey = boxCol
   end
-  local uiFont = 9
-  local distFont = 10
+  local uiFont = 7
+  local distFont = 8
 
   g_HackShooterVIP_ESPDrawEdges(mark.Box, boxCol, l, top, r, bot, 1.4, opt.Box == true)
   g_HackShooterVIP_ESPDrawDot(mark.Dot, visCol, headScreen.X, headScreen.Y, opt.Skeleton == true)
@@ -7112,9 +7112,9 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
   local borderCol = isKnocked and ESPShared.TYP.BorderKnock or (isBot and ESPShared.TYP.BorderBot or ESPShared.TYP.BorderPlayer)
   local wpnTint = isKnocked and ESPShared.TYP.WpnKnock or (isBot and ESPShared.TYP.WpnBot or ESPShared.TYP.WpnPlayer)
 
-  local totalW = 112.0
-  local barH = 15.0
-  local badgeW = 20.0
+  local totalW = 96.0
+  local barH = 13.0
+  local badgeW = 18.0
   local barX = cx - totalW * 0.5
   local barY = top - 4.0 - barH
   local midY = barY + barH * 0.5
@@ -7161,7 +7161,7 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
     if nameOn then
       local name = g_HackShooterVIP_ESPResolvePlayerName(character)
       if type(name) ~= "string" or name == "" then name = isBot and "BOT" or "PLAYER" end
-      if #name > 12 then name = name:sub(1, 12) end
+      if #name > 10 then name = name:sub(1, 10) end
       mark.Name = mark.Name or g_HackShooterVIP_ESPNewTextData(canvas)
       if mark.Name then
         g_HackShooterVIP_ESPPlaceText(mark.Name, name, barX + badgeW + (totalW - badgeW) * 0.5, midY, 0.5, uiFont, 0.5)
