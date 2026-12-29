@@ -31204,16 +31204,31 @@ _G.xerr0rUI_Start = function()
         local k = UI.kp or 1
         local sz = VBTN_SZ * k
         if d.finger == nil then
-            if UI.vPressAt then
-                if now() - UI.vPressAt > 0.5 then UI.vPressAt = nil
+            if UI.vPress or UI.vPressAt then
+                if UI.vPressAt and now() - UI.vPressAt > 0.6 and not UI.vPress then
+                    UI.vPressAt = nil
                 else
-                    local i = UI.PickFinger(UI.vPressAt)
+                    local i = UI.vPressAt and UI.PickFinger(UI.vPressAt) or nil
+                    if not i then
+                        local ax = clamp((UI.W - sz) * (State.VBtnX or 0.03), 6, math.max(6, UI.W - sz - 6))
+                        local ay = clamp((UI.H - sz) * (State.VBtnY or 0.45), 6, math.max(6, UI.H - sz - 6))
+                        local bestDist = 1e9
+                        for fi, fp in pairs(t) do
+                            if fp.down then
+                                local dist = math.abs(fp.rx - (ax + sz / 2)) + math.abs(fp.ry - (ay + sz / 2))
+                                if dist < sz * 2.2 and dist < bestDist then
+                                    bestDist = dist
+                                    i = fi
+                                end
+                            end
+                        end
+                    end
                     local p = i and t[i]
-                    if p then
+                    if p and p.down then
                         d.finger = i
                         d.srx, d.sry = p.rx, p.ry
-                        d.ox = (UI.W - sz) * (State.VBtnX or 0.03)
-                        d.oy = (UI.H - sz) * (State.VBtnY or 0.45)
+                        d.ox = clamp((UI.W - sz) * (State.VBtnX or 0.03), 6, math.max(6, UI.W - sz - 6))
+                        d.oy = clamp((UI.H - sz) * (State.VBtnY or 0.45), 6, math.max(6, UI.H - sz - 6))
                         d.moved = false
                         UI.vPressAt = nil
                     end
@@ -31223,7 +31238,7 @@ _G.xerr0rUI_Start = function()
             local p = t[d.finger]
             if p and p.down then
                 local dx, dy = p.rx - d.srx, p.ry - d.sry
-                if not d.moved and (math.abs(dx) > 8 or math.abs(dy) > 8) then d.moved = true end
+                if not d.moved and (math.abs(dx) > 6 or math.abs(dy) > 6) then d.moved = true end
                 if d.moved then
                     local nx = clamp(d.ox + dx, 6, math.max(6, UI.W - sz - 6))
                     local ny = clamp(d.oy + dy, 6, math.max(6, UI.H - sz - 6))
@@ -31232,10 +31247,15 @@ _G.xerr0rUI_Start = function()
                     UI.PlaceVBtn()
                 end
             else
+                local wasMoved = d.moved
                 d.finger = nil
                 UI.vPress = false
                 UI.PlaceVBtn()
-                later(0.05, function() if UI.vDrag then UI.vDrag.moved = false end end)
+                if wasMoved then
+                    pcall(saveAutoCfg, "__VBtnX", State.VBtnX)
+                    pcall(saveAutoCfg, "__VBtnY", State.VBtnY)
+                end
+                later(0.08, function() if UI.vDrag then UI.vDrag.moved = false end end)
             end
         end
     end
@@ -31473,7 +31493,7 @@ _G.xerr0rUI_Start = function()
                         if State.MenuOpen and not UI.menuAnimating then UI.PlaceMenu(1, 1) end
                     end
                 end
-                if State.MenuOpen or UI.scrollPressAt or UI.menuPressAt or UI.vPressAt or (UI.vDrag and UI.vDrag.finger ~= nil) then
+                if State.MenuOpen or UI.scrollPressAt or UI.menuPressAt or UI.vPress or UI.vPressAt or (UI.vDrag and UI.vDrag.finger ~= nil) then
                     UI.PollTouches(pc)
                     UI.MenuDragTick()
                     UI.ScrollTick()
