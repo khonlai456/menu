@@ -796,9 +796,9 @@ local g_HackShooterVIP_ESPOptionDefaults = {
   Skeleton = false,
   Weapon = false,
   Nation = false,
-  ItemESP = false,
-  ItemDist = 30,
-  GrenadeAlert = false,
+  ItemESP = true,
+  ItemDist = 60,
+  GrenadeAlert = true,
   VehicleESP = false,
   BoxESP = false,
   Counter = false,
@@ -8147,6 +8147,7 @@ do
         { "/Script/ShadowTrackerExtra.PickUpWrapperActor", "PickUpWrapperActor" },
         { "/Script/ShadowTrackerExtra.MultiPickUpWrapperActor", "MultiPickUpWrapperActor" },
         { "/Script/ShadowTrackerExtra.PickUpListWrapperActor", "PickUpListWrapperActor" },
+        { "/Script/ShadowTrackerExtra.PickUpBaseActor", "PickUpBaseActor" },
       }
       local seenActors = {}
       local function handleLootActor(a)
@@ -8174,7 +8175,8 @@ do
             if okL and actors then iterList(actors, handleLootActor) end
           end
           local ue = rawget(_G, "UE4") or UE4
-          local gps = ue and ue.GameplayStatics
+          local gps = (ue and ue.GameplayStatics) or rawget(_G, "GameplayStatics")
+          if not gps then pcall(function() gps = import("GameplayStatics") end) end
           if gps and type(gps.GetAllActorsOfClass) == "function" then
             local ctx = pc or game
             local okA, r1, r2 = pcall(gps.GetAllActorsOfClass, ctx, cls)
@@ -8446,7 +8448,8 @@ do
       end
       if isFrag then
         local tc = w.ThrowComponent or me.ThrowComponent
-        local cooking = (me.bIsFiring == true) or (me.bIsWeaponFiring == true) or (w.bIsCooking == true) or (w.IsCooking == true)
+        local cooking = (me.bIsFiring == true) or (me.bIsWeaponFiring == true) or (me.bIsPressingFireBtn == true)
+          or (pc and pc.bIsPressingFireBtn == true) or (w.bIsCooking == true) or (w.IsCooking == true) or (w.bIsPressingFire == true)
           or (tc and (tc.bIsCooking == true or tc.bCooking == true))
         if not cooking and type(w.GetCurWeaponState) == "function" then
           local st = string.lower(tostring(w:GetCurWeaponState() or ""))
@@ -10109,7 +10112,7 @@ do
   _G.XthrlenState.CustomTextData.AimTouchHipDist = 120
   _G.XthrlenState.CustomTextData.AimTouchHipFOV = 30
   _G.XthrlenState.CustomTextData.AimTouchScopePrio = 1
-  _G.XthrlenState.CustomTextData.AimTouchScopeBone = 1
+  _G.XthrlenState.CustomTextData.AimTouchScopeBone = (_G.LunarFeatures and _G.LunarFeatures.GodV2 and _G.LunarFeatures.GodV2.Data and _G.LunarFeatures.GodV2.Data.AimTouchScopeBone) or 2
   _G.XthrlenState.CustomTextData.AimTouchScopeCond = 1
   _G.XthrlenState.CustomTextData.AimTouchScopeSpeed = _G.LunarFeatures.Settings.AimSpeed
   _G.XthrlenState.CustomTextData.AimTouchScopeDist = 120
@@ -12170,11 +12173,15 @@ do
         or (tgt == 4 and { "pelvis", "Pelvis" })
         or (tgt == 5 and { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "pelvis" })
         or { "Head", "head", "head_01", "neck_01" }
-      local btZero = g_HackShooterVIP_ESPV3(0, 0, 0)
       local mesh = get(enemy, "Mesh")
+      if valid(mesh) then
+        pcall(function()
+          mesh.MeshComponentUpdateFlag = 0
+          if type(mesh.RefreshBoneTransforms) == "function" then mesh:RefreshBoneTransforms() end
+        end)
+      end
       for _, bn in ipairs(btBones) do
-        local v = usable(call(enemy, "GetBonePos", bn, btZero))
-          or usable(call(mesh, "GetSocketLocation", bn))
+        local v = usable(call(mesh, "GetSocketLocation", bn))
           or usable(call(mesh, "GetBoneLocation", bn))
           or usable(call(enemy, "GetSocketLocation", bn))
         if v then
@@ -13299,15 +13306,7 @@ do
             if pos then return pos end
           end
         end
-        for _, bname in ipairs(boneCandidates) do
-          pcall(function()
-            if type(actor.GetBonePos) == "function" then
-              local p = actor:GetBonePos(bname, zeroVec)
-              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
-            end
-          end)
-          if pos then return pos end
-        end
+        -- Bone lookup uses Mesh:GetSocketLocation / GetBoneLocation & head-pelvis interpolation above
         pcall(function()
           if type(actor.K2_GetActorLocation) == "function" then
             local p = actor:K2_GetActorLocation()
@@ -28882,10 +28881,15 @@ do
       local okF, fbd = pcall(require, "client.slua.logic.wardrobe.fashionbag.fashionbag_data")
       local bag = okF and fbd and fbd.GetCurrentFashionBag and fbd:GetCurrentFashionBag()
       local tlist = {}
+      local function isValidThrowSkin(slotKey, skinId)
+        if not slotKey or not skinId or skinId < 612000000 or skinId > 615999999 then return false end
+        if skinId == 612004000 or skinId == 613004000 or skinId == 614004000 or skinId == 615004000 then return false end
+        return math.floor(skinId / 1000000) == slotKey
+      end
       if type(bag) == "table" and type(bag.throw_object_list) == "table" then
         for k, v in pairs(bag.throw_object_list) do
           local kn, vn = tonumber(k), tonumber(v) or 0
-          if kn and vn > 0 and vn ~= 612004000 and vn ~= 613004000 and vn ~= 614004000 and vn ~= 615004000 then
+          if isValidThrowSkin(kn, vn) then
             tlist[kn] = vn
           end
         end
@@ -28893,7 +28897,7 @@ do
       if type(_G.AddOutfitThrowSkins) == "table" then
         for k, v in pairs(_G.AddOutfitThrowSkins) do
           local kn, vn = tonumber(k), tonumber(v) or 0
-          if kn and vn > 0 then tlist[kn] = vn end
+          if isValidThrowSkin(kn, vn) then tlist[kn] = vn end
         end
       end
       if next(tlist) == nil then return end
