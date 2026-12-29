@@ -361,21 +361,6 @@ enum PatchHackService {
             return (data, "custom-\(fp)")
         }
 
-        if selectedLienQuanMenu == .yong38Menu2 {
-            let totalSize = lienQuanMenu2Specs.reduce(Int64(0)) { acc, spec in
-                guard let url = Bundle.main.url(forResource: spec.resourceName, withExtension: "bytes"),
-                      let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-                      let size = attrs[.size] as? Int64 else {
-                    return acc
-                }
-                return acc + size
-            }
-            if totalSize > 0 {
-                return PakRemoteInfo(fingerprint: "yong38-menu2-\(totalSize)", contentLength: totalSize)
-            }
-            return nil
-        }
-
         if let embeddedURL = Bundle.main.url(forResource: "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244", withExtension: "bin"),
            let data = try? Data(contentsOf: embeddedURL), !data.isEmpty {
             onProgress?(1.0)
