@@ -1328,12 +1328,12 @@ do
         UI = AliasMap.Slider,
         Text = "Khoảng Cách Item (m)",
         Min = 10,
-        Max = 60,
+        Max = 100,
         GetFunc = function()
-          return tonumber(_G.g_HackShooterVIP_ESPOptions and _G.g_HackShooterVIP_ESPOptions.ItemDist) or 30
+          return tonumber(_G.g_HackShooterVIP_ESPOptions and _G.g_HackShooterVIP_ESPOptions.ItemDist) or 80
         end,
         SetFunc = function(c, v)
-          local val = math.floor((tonumber(value(c, v)) or 30) + 0.5)
+          local val = math.max(10, math.min(100, math.floor((tonumber(value(c, v)) or 80) + 0.5)))
           if _G.g_HackShooterVIP_ESPOptions then
             _G.g_HackShooterVIP_ESPOptions.ItemDist = val
           end
@@ -7930,7 +7930,7 @@ do
       for _, iw in pairs(lootCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       return
     end
-    local maxM = math.max(10, math.min(60, tonumber(opt.ItemDist) or 30))
+    local maxM = math.max(10, math.min(100, tonumber(opt.ItemDist) or 80))
     local maxCm = maxM * 100.0
     local tools = getMarkTools()
     local canNative = tools and type(tools.ClientAddMapMark) == "function"
@@ -8015,9 +8015,9 @@ do
             lootCache.iconPool[used] = iw
             if iw then
               local isWide = (it.def and it.def.slot ~= nil and it.def.slot ~= 18 and it.def.slot ~= 19 and it.def.slot ~= 20)
-              local dw = isWide and 34.0 or 22.0
-              local dh = isWide and 14.0 or 22.0
-              ESPShared.PlaceImage(iw, tex, px - dw * 0.5, py - dh - 2.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
+              local dw = isWide and 32.0 or 22.0
+              local dh = isWide and 15.0 or 22.0
+              ESPShared.PlaceImage(iw, tex, px - dw * 0.5, py - dh - 3.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
             end
           elseif iw then
             g_HackShooterVIP_ESPSetWidgetShown(iw, false)
@@ -8324,11 +8324,12 @@ do
     if not (opt and opt.VehicleESP == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
       for _, w in pairs(vehCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
       for _, iw in pairs(vehCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
+      g_HackShooterVIP_ESPSetWidgetShown(vehCache.nearestBanner, false)
       return
     end
-    local maxM = 400.0
-    local maxCm = 40000.0
-    if now - vehCache.scanAt >= 0.5 or now < vehCache.scanAt then
+    local maxM = 600.0
+    local maxCm = 60000.0
+    if now - vehCache.scanAt >= 0.45 or now < vehCache.scanAt then
       vehCache.scanAt = now
       local list = {}
       local game = rawget(_G, "Game") or Game or CGame
@@ -8354,6 +8355,13 @@ do
               local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
               local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
               if distM <= maxM and distM >= 2.0 then
+                local moving = false
+                pcall(function()
+                  if type(a.GetVelocity) == "function" then
+                    local vel = a:GetVelocity()
+                    if vel and (vel.X * vel.X + vel.Y * vel.Y) > 2500 then moving = true end
+                  end
+                end)
                 local vLbl = resolveVehicleName(a)
                 local vLow = string.lower(vLbl)
                 local vIconKey = "veh_car"
@@ -8368,21 +8376,32 @@ do
                 elseif string.find(vLow, "heli", 1, true) or string.find(vLow, "glider", 1, true) or string.find(vLow, "air", 1, true) or string.find(vLow, "jet", 1, true) then
                   vIconKey = "veh_heli"
                 end
-                list[#list + 1] = { loc = loc, label = vLbl, iconKey = vIconKey, dist = distM }
+                list[#list + 1] = { loc = loc, label = vLbl, iconKey = vIconKey, dist = distM, moving = moving }
               end
             end)
           end
         end
       end
       table.sort(list, function(a, b) return a.dist < b.dist end)
-      while #list > 16 do list[#list] = nil end
+      while #list > 24 do list[#list] = nil end
       vehCache.items = list
     end
 
     local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
     local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
     local used = 0
-    for _, it in ipairs(vehCache.items) do
+    local nearest = vehCache.items[1]
+    if nearest then
+      vehCache.nearestBanner = vehCache.nearestBanner or g_HackShooterVIP_ESPNewTextData(canvas)
+      if vehCache.nearestBanner then
+        local nTag = nearest.moving and " [DANG CHAY]" or ""
+        g_HackShooterVIP_ESPPlaceText(vehCache.nearestBanner, string.format("XE GAN NHAT: %s %dM%s", nearest.label, math.floor(nearest.dist + 0.5), nTag), (minX + maxX) * 0.5, minY + (maxY - minY) * 0.085, 0.5, 10, 0.5)
+        pcall(function() if vehCache.nearestBanner.Widget then vehCache.nearestBanner.Widget:SetColorAndOpacity(nearest.moving and BOM_RED or VEH_COL) end end)
+      end
+    else
+      g_HackShooterVIP_ESPSetWidgetShown(vehCache.nearestBanner, false)
+    end
+    for idx, it in ipairs(vehCache.items) do
       local raw = ESPShared.ProjectRaw(pc, it.loc)
       if raw then
         local px, py = raw.X * sx + ox, raw.Y * sy + oy
@@ -8390,12 +8409,14 @@ do
           used = used + 1
           local U = rawget(_G, "xerr0rUI")
           local vtex = (type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset(it.iconKey or "veh_car") or nil
+          local col = it.moving and BOM_RED or (idx == 1 and TIER_COLS[1] or VEH_COL)
+          local cKey = it.moving and "VEH_MOV" or (idx == 1 and "VEH_NEAR" or "VEH_CYAN")
           local iw = vehCache.iconPool[used]
           if vtex and g_HackShooterVIP_ESPValid(vtex) then
             iw = iw or ESPShared.NewImageData(canvas)
             vehCache.iconPool[used] = iw
             if iw then
-              ESPShared.PlaceImage(iw, vtex, px - 15.0, py - 16.0, 30.0, 15.0, VEH_COL, "VEH_CYAN")
+              ESPShared.PlaceImage(iw, vtex, px - 14.0, py - 15.0, 28.0, 14.0, col, cKey)
             end
           elseif iw then
             g_HackShooterVIP_ESPSetWidgetShown(iw, false)
@@ -8403,10 +8424,11 @@ do
           local w = vehCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
           vehCache.pool[used] = w
           if w then
-            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py + 2.0, 0.0, 8, 0.5)
-            if w.VehColSet ~= true then
-              w.VehColSet = true
-              pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(VEH_COL) end end)
+            local mTag = it.moving and " [CHAY]" or ""
+            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM%s", it.label, math.floor(it.dist + 0.5), mTag), px, py + 3.0, 0.0, 9, 0.5)
+            if w.LastVehKey ~= cKey then
+              w.LastVehKey = cKey
+              pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
             end
           end
         end
