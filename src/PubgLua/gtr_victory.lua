@@ -1292,7 +1292,19 @@ do
           return _G.g_HackShooterVIP_ESPOptions[key] == true
         end,
         SetFunc = function(c, v)
-          return featureState().SetESP(2, key, value(c, v))
+          local val = value(c, v)
+          local on = val == true or val == 1
+          if _G.g_HackShooterVIP_ESPOptions then
+            _G.g_HackShooterVIP_ESPOptions[key] = on
+          end
+          local fs = featureState()
+          if fs and fs.SetESP then
+            pcall(fs.SetESP, 2, key, val)
+          end
+          if _G.g_HackShooterVIP_HackShooterVIPShotESPForceRefresh then
+            pcall(_G.g_HackShooterVIP_HackShooterVIPShotESPForceRefresh)
+          end
+          return true
         end
       }
     end
@@ -8536,7 +8548,11 @@ do
               "Distance",
               "Skeleton",
               "Counter",
-              "Weapon"
+              "Weapon",
+              "Nation",
+              "ItemESP",
+              "GrenadeAlert",
+              "VehicleESP"
             }) do
               local val = payload:match("%f[%w_]V2_" .. key .. "%s*=%s*(%a+)")
               if val == "true" or val == "false" then
@@ -19534,6 +19550,21 @@ local AVATAR_IDS = {
       F.putOnRoleWear(insID)
       return true
     end
+    local throwSlot = (st == 612 or st == 613 or st == 614 or st == 615) and st or math.floor(resID / 1000000)
+    if throwSlot == 612 or throwSlot == 613 or throwSlot == 614 or throwSlot == 615 then
+      mapLocal()
+      _G.AddOutfitThrowSkins = _G.AddOutfitThrowSkins or {}
+      _G.AddOutfitThrowSkins[throwSlot] = resID
+      pcall(function()
+        local okF, fbd = pcall(require, "client.slua.logic.wardrobe.fashionbag.fashionbag_data")
+        local bag = okF and fbd and fbd.GetCurrentFashionBag and fbd:GetCurrentFashionBag()
+        if type(bag) == "table" then
+          bag.throw_object_list = bag.throw_object_list or {}
+          bag.throw_object_list[throwSlot] = resID
+        end
+      end)
+      return true
+    end
     if not F.isInjectedIns(insID) then
       return false
     end
@@ -28017,8 +28048,22 @@ do
     pcall(function()
       local okF, fbd = pcall(require, "client.slua.logic.wardrobe.fashionbag.fashionbag_data")
       local bag = okF and fbd and fbd.GetCurrentFashionBag and fbd:GetCurrentFashionBag()
-      local tlist = type(bag) == "table" and type(bag.throw_object_list) == "table" and bag.throw_object_list or nil
-      if not tlist or next(tlist) == nil then return end
+      local tlist = {}
+      if type(bag) == "table" and type(bag.throw_object_list) == "table" then
+        for k, v in pairs(bag.throw_object_list) do
+          local kn, vn = tonumber(k), tonumber(v) or 0
+          if kn and vn > 0 and vn ~= 612004000 and vn ~= 613004000 and vn ~= 614004000 and vn ~= 615004000 then
+            tlist[kn] = vn
+          end
+        end
+      end
+      if type(_G.AddOutfitThrowSkins) == "table" then
+        for k, v in pairs(_G.AddOutfitThrowSkins) do
+          local kn, vn = tonumber(k), tonumber(v) or 0
+          if kn and vn > 0 then tlist[kn] = vn end
+        end
+      end
+      if next(tlist) == nil then return end
 
       local pc = GameplayData and GameplayData.GetPlayerController and GameplayData.GetPlayerController()
       if pc and slua and slua.isValid and slua.isValid(pc) then
