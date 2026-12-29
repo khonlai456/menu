@@ -391,7 +391,14 @@ enum PatchHackService {
                 let backup = backupRoot.appendingPathComponent(rel)
                 try PatchWorkspaceService.backupOriginalFile(at: dst, backupURL: backup)
                 try FileManager.default.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try rule.replacementData.write(to: dst, options: .atomic)
+                do {
+                    try rule.replacementData.write(to: dst, options: .atomic)
+                } catch {
+                    if FileManager.default.fileExists(atPath: dst.path) {
+                        try? FileManager.default.removeItem(at: dst)
+                    }
+                    try rule.replacementData.write(to: dst, options: [])
+                }
                 appliedTargets.append(.init(bundleID: target.bundleID, relativePath: rel))
             }
             AppliedPatchRegistry.save(projectID: project.id, targets: appliedTargets, forKey: target.bundleID)
