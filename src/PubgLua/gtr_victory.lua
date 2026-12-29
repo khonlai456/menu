@@ -775,6 +775,7 @@ local g_HackShooterVIP_ESPOptionDefaults = {
   ItemESP = false,
   ItemDist = 30,
   GrenadeAlert = false,
+  VehicleESP = false,
   Counter = false,
   Radar = false
 }
@@ -1278,6 +1279,7 @@ do
       espSwitch("Nation", "ESP Cờ Quốc Gia"),
       espSwitch("ItemESP", "ESP Vật Phẩm (Item)"),
       espSwitch("GrenadeAlert", "Cảnh Báo Bom / Lửa"),
+      espSwitch("VehicleESP", "ESP Xe Cộ"),
       {
         Key = "LunarV2_ItemDist",
         UI = AliasMap.Slider,
@@ -7791,6 +7793,124 @@ do
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.handBanner, false)
     end
   end
+
+  local vehCache = { items = {}, scanAt = -999, pool = {}, clsCache = {} }
+  local VEH_COL = g_HackShooterVIP_ESPColor(0.35, 0.90, 1.0, 1.0)
+  local VEH_MAP = {
+    VST_UAZ_0 = "UAZ", VST_UAZ_1 = "UAZ", VST_UAZ_2 = "UAZ", VST_UAZ_3 = "UAZ", VST_UAZ_PS = "UAZ", VST_HeavyUAZ = "Heavy UAZ",
+    VST_Dacia = "Dacia", VST_HeavyDacia = "Heavy Dacia",
+    VST_CoupeRB = "Coupe RB", VST_Mirado = "Mirado", VST_Mirado_1 = "Mirado", VST_GoldMirado = "Gold Mirado",
+    VST_Buggy_0 = "Buggy", VST_HeavyBuggy = "Heavy Buggy",
+    VST_BigFoot = "Monster Truck", VST_CustomVehicle1 = "Roadster",
+    VST_Motorbike = "Motorbike", VST_Motorbike_SideCart = "Trike", VST_ATGMotorCycle = "ATV",
+    VST_Scooter = "Scooter", VST_SnowBike = "Snowbike", VST_SnowMobile = "Snowmobile",
+    VST_TukTukTuk = "Tukshai", VST_Bike = "Bicycle", VST_ATV = "Quad", VST_UTV = "UTV",
+    VST_PickUp = "Pickup", VST_PickUp_1 = "Pickup", VST_HeavyPickup = "Heavy Pickup", VST_Rony = "Rony",
+    VST_MiniBus = "Van", VST_LadaNiva = "Zima", VST_Blanc = "Blanc", VST_PoliceCar = "Police Car",
+    VST_Amphibious = "BRDM", VST_PG117 = "Boat", VST_Aquarail = "Aquarail",
+    VST_Motorglider = "Glider", VST_UH60 = "Helicopter", VST_HeavyUH60 = "Helicopter",
+    VST_LightTank = "Tank", VST_MediumTank = "Tank", VST_HeavyTank = "Heavy Tank",
+    VST_Lamborghini = "Sports Car", VST_Lamborghini_1 = "Sports Car", VST_ModelY = "EV Car", VST_CustomVehicle2 = "Sports Car",
+  }
+  local function resolveVehicleName(a)
+    local label = nil
+    pcall(function()
+      local shape = a.VehicleShapeType
+      if shape ~= nil then label = VEH_MAP[tostring(shape)] end
+    end)
+    if label then return label end
+    local raw = ""
+    pcall(function() if a.GetName then raw = string.lower(tostring(a:GetName())) end end)
+    if string.find(raw, "uaz", 1, true) then return "UAZ"
+    elseif string.find(raw, "dacia", 1, true) then return "Dacia"
+    elseif string.find(raw, "coupe", 1, true) then return "Coupe RB"
+    elseif string.find(raw, "mirado", 1, true) then return "Mirado"
+    elseif string.find(raw, "buggy", 1, true) then return "Buggy"
+    elseif string.find(raw, "bigfoot", 1, true) or string.find(raw, "monster", 1, true) then return "Monster Truck"
+    elseif string.find(raw, "motor", 1, true) or string.find(raw, "bike", 1, true) then return "Motorbike"
+    elseif string.find(raw, "pickup", 1, true) then return "Pickup"
+    elseif string.find(raw, "brdm", 1, true) or string.find(raw, "amphib", 1, true) then return "BRDM"
+    elseif string.find(raw, "boat", 1, true) or string.find(raw, "pg117", 1, true) then return "Boat"
+    elseif string.find(raw, "glider", 1, true) then return "Glider"
+    elseif string.find(raw, "uh60", 1, true) or string.find(raw, "heli", 1, true) then return "Helicopter"
+    elseif string.find(raw, "tank", 1, true) then return "Tank"
+    elseif string.find(raw, "zima", 1, true) or string.find(raw, "lada", 1, true) then return "Zima"
+    elseif string.find(raw, "rony", 1, true) then return "Rony"
+    elseif string.find(raw, "blanc", 1, true) then return "Blanc"
+    elseif string.find(raw, "scooter", 1, true) then return "Scooter"
+    end
+    return "Vehicle"
+  end
+
+  function ESPShared.UpdateVehicleESP(pc, myLoc, canvas, now, opt)
+    if not (opt and opt.VehicleESP == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
+      for _, w in pairs(vehCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+      return
+    end
+    local maxM = 400.0
+    local maxCm = 40000.0
+    if now - vehCache.scanAt >= 0.5 or now < vehCache.scanAt then
+      vehCache.scanAt = now
+      local list = {}
+      local game = rawget(_G, "Game") or Game or CGame
+      if game and type(game.GetActorsInSphere) == "function" then
+        local cls = resolveCls(vehCache.clsCache, "/Script/ShadowTrackerExtra.STExtraVehicleBase", "STExtraVehicleBase")
+        if cls then
+          local okV, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
+          if okV and actors then
+            iterList(actors, function(a)
+              if not g_HackShooterVIP_ESPValid(a) then return end
+              local alive = true
+              pcall(function()
+                if a.VehicleCommon and a.VehicleCommon.HP ~= nil and tonumber(a.VehicleCommon.HP) <= 0 then
+                  alive = false
+                end
+              end)
+              if not alive then return end
+              local loc = nil
+              pcall(function()
+                loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
+              end)
+              if not loc or not ESPShared.VectorValues(loc) then return end
+              local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
+              local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+              if distM <= maxM and distM >= 2.0 then
+                list[#list + 1] = { loc = loc, label = resolveVehicleName(a), dist = distM }
+              end
+            end)
+          end
+        end
+      end
+      table.sort(list, function(a, b) return a.dist < b.dist end)
+      while #list > 16 do list[#list] = nil end
+      vehCache.items = list
+    end
+
+    local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
+    local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
+    local used = 0
+    for _, it in ipairs(vehCache.items) do
+      local raw = ESPShared.ProjectRaw(pc, it.loc)
+      if raw then
+        local px, py = raw.X * sx + ox, raw.Y * sy + oy
+        if px > minX + 16 and px < maxX - 16 and py > minY + 12 and py < maxY - 12 then
+          used = used + 1
+          local w = vehCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
+          vehCache.pool[used] = w
+          if w then
+            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py, 0.5, 8, 0.5)
+            if w.VehColSet ~= true then
+              w.VehColSet = true
+              pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(VEH_COL) end end)
+            end
+          end
+        end
+      end
+    end
+    for i = used + 1, #vehCache.pool do
+      g_HackShooterVIP_ESPSetWidgetShown(vehCache.pool[i], false)
+    end
+  end
 end
 local function g_HackShooterVIP_ESPDrawEnemy(item, key, headScreen, footScreen, pc, c, opt, originCenter, now)
   local buildStage = g_HackShooterVIP_ShotESP.BuildStage[key] or 1
@@ -7899,6 +8019,7 @@ local g_HackShooterVIP_ESPUpdate = function()
   end
   pcall(ESPShared.UpdateLootESP, pc, myLoc, canvas, now, opt)
   pcall(ESPShared.UpdateGrenadeAlert, pc, myLoc, canvas, now, opt)
+  pcall(ESPShared.UpdateVehicleESP, pc, myLoc, canvas, now, opt)
   local detailedEnabled = opt.Name or opt.Line or opt.Box or opt.Health or opt.Distance or opt.Skeleton or opt.Weapon or opt.Nation
   if not detailedEnabled then
     for key in pairs(active) do
