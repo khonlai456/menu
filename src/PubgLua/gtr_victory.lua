@@ -874,10 +874,15 @@ local g_HackShooterVIP_ESPLoadSettings = function()
   if not content then
     return false
   end
-  for k in pairs(g_HackShooterVIP_ESPOptionDefaults) do
-    local v = content:match(k .. "%s*=%s*(true)") or content:match(k .. "%s*=%s*(false)")
-    if v then
-      _G.g_HackShooterVIP_ESPOptions[k] = v == "true"
+  for k, defVal in pairs(g_HackShooterVIP_ESPOptionDefaults) do
+    if type(defVal) == "number" then
+      local num = tonumber(content:match(k .. "%s*=%s*(%-?%d+%.?%d*)"))
+      if num then _G.g_HackShooterVIP_ESPOptions[k] = num end
+    else
+      local v = content:match(k .. "%s*=%s*(true)") or content:match(k .. "%s*=%s*(false)")
+      if v then
+        _G.g_HackShooterVIP_ESPOptions[k] = v == "true"
+      end
     end
   end
   return true
@@ -29082,6 +29087,91 @@ _G.xerr0rUI_Start = function()
         end
         return false
     end
+    local autoCfg = {}
+    local autoCfgApplied = false
+    local autoCfgPaths = function()
+        local paths = {
+            "Documents/ShadowTrackerExtra/Saved/SaveGames/VICTORY_full_config.lua",
+            "ShadowTrackerExtra/Saved/SaveGames/VICTORY_full_config.lua",
+            "VICTORY_full_config.lua",
+        }
+        pcall(function()
+            local home = os and os.getenv and os.getenv("HOME")
+            if type(home) == "string" and home ~= "" then
+                table.insert(paths, 1, home .. "/Documents/ShadowTrackerExtra/Saved/SaveGames/VICTORY_full_config.lua")
+            end
+        end)
+        return paths
+    end
+    local function writeAutoCfg()
+        if not (io and type(io.open) == "function") then return end
+        local lines = { "return {" }
+        for k, v in pairs(autoCfg) do
+            if type(k) == "string" then
+                if type(v) == "boolean" then
+                    lines[#lines + 1] = string.format("  [%q] = %s,", k, v and "true" or "false")
+                elseif type(v) == "number" and v == v then
+                    lines[#lines + 1] = string.format("  [%q] = %s,", k, tostring(v))
+                elseif type(v) == "string" then
+                    lines[#lines + 1] = string.format("  [%q] = %q,", k, v)
+                end
+            end
+        end
+        lines[#lines + 1] = "}"
+        local payload = table.concat(lines, "\n")
+        for _, p in ipairs(autoCfgPaths()) do
+            local ok, f = pcall(io.open, p, "w")
+            if ok and f then
+                local wOk = pcall(f.write, f, payload)
+                pcall(f.close, f)
+                if wOk then break end
+            end
+        end
+    end
+    local function saveAutoCfg(key, val)
+        if type(key) ~= "string" or key == "" then return end
+        if val == nil then return end
+        autoCfg[key] = val
+        writeAutoCfg()
+    end
+    local function applyAutoCfg()
+        if autoCfgApplied then return end
+        local pg = catalogPage()
+        if not pg then return end
+        autoCfgApplied = true
+        if not (io and type(io.open) == "function") then return end
+        local content = nil
+        for _, p in ipairs(autoCfgPaths()) do
+            local ok, f = pcall(io.open, p, "r")
+            if ok and f then
+                local rOk, txt = pcall(f.read, f, "*a")
+                pcall(f.close, f)
+                if rOk and type(txt) == "string" and txt ~= "" then
+                    content = txt
+                    break
+                end
+            end
+        end
+        if not content then return end
+        local loader = load or loadstring
+        if type(loader) ~= "function" then return end
+        local fn = loader(content)
+        if type(fn) ~= "function" then return end
+        local okT, tbl = pcall(fn)
+        if not okT or type(tbl) ~= "table" then return end
+        for k, v in pairs(tbl) do autoCfg[k] = v end
+        local SKIP_KEYS = { xerr0rUI_Reset = true, HackShooterUCAdd = true, HackShooterUCImport = true, HackShooterUCCrate = true, HackShooterSkinGuide = true }
+        for _, cat in ipairs(pg.Category) do
+            local stack = type(cat.Stack) == "table" and cat.Stack or {}
+            for _, e in ipairs(stack) do
+                if type(e) == "table" and e.Key and not SKIP_KEYS[e.Key] and autoCfg[e.Key] ~= nil and type(e.SetFunc) == "function" then
+                    pcall(e.SetFunc, e.Key, autoCfg[e.Key])
+                end
+            end
+        end
+        if type(g_HackShooterVIP_ESPSaveSettings) == "function" then pcall(g_HackShooterVIP_ESPSaveSettings) end
+    end
+
     local function callGet(e)
         local ok, v = pcall(e.GetFunc)
         if ok then return v end
@@ -29119,7 +29209,9 @@ _G.xerr0rUI_Start = function()
         local onV, offV = onOffPair(e)
         local val = on
         if onV ~= nil then val = on and onV or offV end
-        return pcall(e.SetFunc, e.Key, val)
+        local ok, res = pcall(e.SetFunc, e.Key, val)
+        if ok then saveAutoCfg(e.Key, val) end
+        return ok, res
     end
     local function notifyEntry(e)
         pcall(function()
@@ -29360,7 +29452,9 @@ _G.xerr0rUI_Start = function()
             UI.busy = true
             pcall(function()
                 local nxt = index() % #st + 1
-                pcall(e.SetFunc, e.Key, sv and sv[nxt] or nxt)
+                local cval = sv and sv[nxt] or nxt
+                pcall(e.SetFunc, e.Key, cval)
+                saveAutoCfg(e.Key, cval)
                 notifyEntry(e)
                 paint()
                 UI.Notify(title .. "  •  " .. tostring(st[index()] or ""))
@@ -29440,6 +29534,7 @@ _G.xerr0rUI_Start = function()
             if nv ~= s.applied then
                 s.applied = nv
                 pcall(e.SetFunc, e.Key, nv)
+                saveAutoCfg(e.Key, nv)
             end
             paintValue(nv)
         end
@@ -30609,6 +30704,10 @@ _G.xerr0rUI_Start = function()
                 end
             end
             busyAnim = (UI.AnimTick(t) or UI.ToastTick(t)) and true or false
+            if not autoCfgApplied and catalogPage() then
+                applyAutoCfg()
+                if State.MenuOpen then UI.needRebuild = true end
+            end
             if t - lastPill > 0.25 then lastPill = t; UI.RefreshPill() end
             if UI.needRebuild and State.MenuOpen and not UI.scrolling and not UI.menuAnimating then
                 UI.needRebuild = false
