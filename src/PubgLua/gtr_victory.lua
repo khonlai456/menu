@@ -7733,7 +7733,7 @@ do
           UIPathName = "/Game/BluePrints/ControlInput/IngameUI/ShouleiGrenadePosition_UIBP.ShouleiGrenadePosition_UIBP_C",
           MaxWidgetNum = 99,
           MaxShowDistance = 6000,
-          bBindOutScreen = true,
+          bBindOutScreen = false,
           bBindBlocked = true,
           bIsBindingActor = true,
           bNeedPreLoad = true,
@@ -7743,7 +7743,7 @@ do
           UIPathName = LOOT_MARK_UI,
           MaxWidgetNum = 99,
           MaxShowDistance = 6000,
-          bBindOutScreen = true,
+          bBindOutScreen = false,
           bBindBlocked = true,
           bIsBindingActor = true,
           bScaleByDistance = false,
@@ -8151,9 +8151,25 @@ do
     local used = 0
     local nearestDanger = nil
     for _, it in ipairs(grenCache.items) do
-      if not nearestDanger or it.dist < nearestDanger.dist then nearestDanger = it end
-      local raw = ESPShared.ProjectRaw(pc, it.loc)
-      if raw then
+      local alive = g_HackShooterVIP_ESPValid(it.actor)
+      if alive then
+        pcall(function()
+          if type(it.actor.IsPendingKill) == "function" and it.actor:IsPendingKill() == true then alive = false end
+          if alive and type(it.actor.IsActorBeingDestroyed) == "function" and it.actor:IsActorBeingDestroyed() == true then alive = false end
+          if alive then
+            local nl = (it.actor.K2_GetActorLocation and it.actor:K2_GetActorLocation()) or (it.actor.RootComponent and it.actor.RootComponent:K2_GetComponentLocation())
+            if nl and ESPShared.VectorValues(nl) then
+              it.loc = nl
+              local dx, dy, dz = nl.X - myLoc.X, nl.Y - myLoc.Y, nl.Z - myLoc.Z
+              it.dist = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+            end
+          end
+        end)
+      end
+      if alive then
+        if not nearestDanger or it.dist < nearestDanger.dist then nearestDanger = it end
+        local raw = ESPShared.ProjectRaw(pc, it.loc)
+        if raw then
         local px, py = raw.X * sx + ox, raw.Y * sy + oy
         if px > minX + 12 and px < maxX - 12 and py > minY + 12 and py < maxY - 12 then
           used = used + 1
@@ -8181,6 +8197,7 @@ do
               pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
             end
           end
+        end
         end
       end
     end
