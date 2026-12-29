@@ -35,6 +35,7 @@ struct PatchHackView: View {
     @State private var overlayAttached = PubgmOverlayIsAttached()
     @State private var overlayPid: Int32 = PubgmOverlayTargetPid()
     @State private var overlayBackend: Int32 = PubgmOverlayBackendCode()
+    @State private var overlayStatusNote: String?
 
     var body: some View {
         ZStack {
@@ -378,6 +379,12 @@ struct PatchHackView: View {
                     }
                     .buttonStyle(AppButtonStyle(kind: .secondary))
                 }
+
+                if let note = overlayStatusNote {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(is_kernel_rw_active() ? AppTheme.accent : .orange)
+                }
             }
         }
         .onAppear {
@@ -406,14 +413,25 @@ struct PatchHackView: View {
     private func togglePubgmOverlay() async {
         if PubgmOverlayIsRunning() {
             PubgmOverlayStop()
+            overlayStatusNote = "Đã tắt PUBGM Overlay."
             refreshOverlayState()
             return
         }
+        overlayStatusNote = "Đang khởi chạy Kernel R/W..."
         if !is_kernel_rw_active() {
             await appState.runExploitIfNeeded()
         }
-        _ = PubgmOverlayStart()
+        let started = PubgmOverlayStart()
         refreshOverlayState()
+        if !started {
+            overlayStatusNote = "Không khởi tạo được OverlayWindow."
+        } else if !is_kernel_rw_active() {
+            overlayStatusNote = "Overlay đã bật (menu nổi), nhưng Kernel R/W chưa active (\(appState.exploitStatus == .success ? "sandbox only" : "exploit failed"))."
+        } else if overlayAttached {
+            overlayStatusNote = "Đã gắn PUBGM (PID \(overlayPid)) qua \(overlayBackendName)."
+        } else {
+            overlayStatusNote = "Overlay đã bật (Kernel R/W OK) — hãy mở PUBG Mobile để tự gắn."
+        }
     }
 
     private var infoCard: some View {

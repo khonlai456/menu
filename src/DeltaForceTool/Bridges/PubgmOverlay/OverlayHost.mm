@@ -128,9 +128,21 @@ static void SetupOverlayEventFetcher(UIApplication *app) {
 // -----------------------------------------------------------------------------
 @interface OverlayWindow : UIWindow
 @property (nonatomic, assign) BOOL passThroughTouches;
+@property (nonatomic, weak) UIView *interactiveButton;
 @end
 
 @implementation OverlayWindow
+
+- (instancetype)initWithWindowScene:(UIWindowScene *)windowScene {
+    self = [super initWithWindowScene:windowScene];
+    if (self) {
+        self.backgroundColor = [UIColor clearColor];
+        self.opaque = NO;
+        self.windowLevel = UIWindowLevelAlert + 100.0;
+        self.passThroughTouches = YES;
+    }
+    return self;
+}
 
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
@@ -143,13 +155,18 @@ static void SetupOverlayEventFetcher(UIApplication *app) {
     return self;
 }
 
-// Observed at 0x100054b34: mov w0, #0; ret
-+ (BOOL)_isWindowServerHostingManaged {
-    return NO;
-}
-
-- (BOOL)_ignoresHitTest {
-    return self.passThroughTouches && !g_config.menu_visible;
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (g_config.menu_visible) {
+        return hit;
+    }
+    if (self.interactiveButton) {
+        CGPoint btnPt = [self convertPoint:point toView:self.interactiveButton];
+        if ([self.interactiveButton pointInside:btnPt withEvent:event]) {
+            return hit ?: self.interactiveButton;
+        }
+    }
+    return nil;
 }
 
 @end
@@ -659,18 +676,43 @@ static FloatingControlViewController *g_overlay_root_vc = nil;
 
 extern "C" bool PubgmOverlayStart(void) {
     if (g_overlay_window != nil) {
+        g_config.menu_visible = true;
+        g_overlay_window.hidden = NO;
         return true;
     }
 
-    UIApplication *app = [UIApplication sharedApplication];
-    SetupOverlayEventFetcher(app);
     g_memory.init_symbols();
+    g_config.menu_visible = true;
 
-    CGRect bounds = [UIScreen mainScreen].bounds;
-    OverlayWindow *win = [[OverlayWindow alloc] initWithFrame:bounds];
+    UIWindowScene *activeScene = nil;
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]]) {
+            UIWindowScene *ws = (UIWindowScene *)scene;
+            if (ws.activationState == UISceneActivationStateForegroundActive) {
+                activeScene = ws;
+                break;
+            }
+            if (!activeScene) {
+                activeScene = ws;
+            }
+        }
+    }
+
+    OverlayWindow *win = nil;
+    if (activeScene) {
+        win = [[OverlayWindow alloc] initWithWindowScene:activeScene];
+        win.frame = activeScene.coordinateSpace.bounds;
+    } else {
+        win = [[OverlayWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    }
+
     FloatingControlViewController *rootVC = [[FloatingControlViewController alloc] init];
     win.rootViewController = rootVC;
     [win makeKeyAndVisible];
+    win.interactiveButton = rootVC.floatingButton;
+    rootVC.metalVC.view.userInteractionEnabled = g_config.menu_visible;
+
+    g_memory.attach_pubgm();
 
     Class sbsHostCls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
     SEL regSel = NSSelectorFromString(@"registerWindowWithContextID:atLevel:");
