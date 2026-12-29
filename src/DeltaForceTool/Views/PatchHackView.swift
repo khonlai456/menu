@@ -36,6 +36,7 @@ struct PatchHackView: View {
     @State private var overlayPid: Int32 = PubgmOverlayTargetPid()
     @State private var overlayBackend: Int32 = PubgmOverlayBackendCode()
     @State private var overlayStatusNote: String?
+    @State private var showsLogs = false
 
     var body: some View {
         ZStack {
@@ -60,7 +61,14 @@ struct PatchHackView: View {
             .navigationTitle(language.string("ph.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        showsLogs = true
+                    } label: {
+                        Image(systemName: "terminal")
+                            .foregroundStyle(.white)
+                    }
+
                     Menu {
                         ForEach(AppLanguage.allCases) { lang in
                             Button {
@@ -101,6 +109,9 @@ struct PatchHackView: View {
         }
         .sheet(isPresented: $showsResult) {
             resultSheet
+        }
+        .sheet(isPresented: $showsLogs) {
+            LogView()
         }
         .sheet(isPresented: $showsCustomMenuPicker) {
             FileDocumentPicker(
@@ -418,6 +429,7 @@ struct PatchHackView: View {
             return
         }
         overlayStatusNote = "Đang khởi chạy Kernel R/W..."
+        AppLog.shared.log("[*] Starting PUBGM Kernel Overlay...", level: .info)
         if !is_kernel_rw_active() {
             await appState.runExploitIfNeeded()
         }
@@ -425,12 +437,16 @@ struct PatchHackView: View {
         refreshOverlayState()
         if !started {
             overlayStatusNote = "Không khởi tạo được OverlayWindow."
+            AppLog.shared.log("[-] PubgmOverlayStart() returned false", level: .error)
         } else if !is_kernel_rw_active() {
             overlayStatusNote = "Overlay đã bật (menu nổi), nhưng Kernel R/W chưa active (\(appState.exploitStatus == .success ? "sandbox only" : "exploit failed"))."
+            AppLog.shared.log("[!] Overlay started without active KernelKrw", level: .warning)
         } else if overlayAttached {
             overlayStatusNote = "Đã gắn PUBGM (PID \(overlayPid)) qua \(overlayBackendName)."
+            AppLog.shared.log("[+] Attached PUBGM PID \(overlayPid) via \(overlayBackendName)", level: .success)
         } else {
             overlayStatusNote = "Overlay đã bật (Kernel R/W OK) — hãy mở PUBG Mobile để tự gắn."
+            AppLog.shared.log("[+] Overlay started (KernelKrw ready, waiting for ShadowTrackerExtra)", level: .success)
         }
     }
 

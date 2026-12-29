@@ -7,6 +7,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        Task { @MainActor in
+            AppLog.shared.setupLogCapture()
+        }
         PatchUpdateBackgroundTask.register()
         UNUserNotificationCenter.current().delegate = self
         return true

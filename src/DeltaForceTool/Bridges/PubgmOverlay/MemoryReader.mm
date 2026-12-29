@@ -202,12 +202,15 @@ bool MemoryReader::calibrate_kernel_pmap() {
                         ptov_offset_ = ptov;
                         krw_use_l0_ = (l0 != 0);
                         krw_calibrated_ = true;
+                        printf("[+] KernelKrw calibrated: vm_map+0x%x pmap+0x%x ptov=0x%llx l0=%d\n",
+                               off_vm_map_pmap_, off_pmap_tte_, ptov_offset_, krw_use_l0_ ? 1 : 0);
                         return true;
                     }
                 }
             }
         }
     }
+    printf("[-] KernelKrw calibrate_kernel_pmap failed\n");
     return false;
 }
 
@@ -263,6 +266,8 @@ bool MemoryReader::attach_kernel_proc(pid_t pid, uint64_t proc_kaddr) {
     target_tte_va_ = tte_va;
     backend_ = MemBackend::KernelKrw;
     module_base_ = resolve_kernel_module_base(vm_map);
+    printf("[+] KernelKrw attached pid=%d ttep=0x%llx module_base=0x%llx\n",
+           pid, target_ttep_, static_cast<uint64_t>(module_base_));
     return true;
 }
 
