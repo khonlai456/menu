@@ -7662,8 +7662,10 @@ do
         if uiMod and not uiMod._victory_loot_mark_hooked then
           uiMod._victory_loot_mark_hooked = true
           local oldSetup = uiMod.SetUpInfoInternal
+          local oldSwitch = uiMod.SwitchIfOutOfScreen
           local ESlate = rawget(_G, "UEnums") and _G.UEnums.ESlateVisibility
           local visVal = (ESlate and ESlate.SelfHitTestInvisible) or 4
+          local colVal = (ESlate and ESlate.Collapsed) or 1
           uiMod.SetUpInfoInternal = function(self, markId)
             if type(oldSetup) == "function" then pcall(oldSetup, self, markId) end
             local id = tonumber(markId) or markId
@@ -7671,6 +7673,27 @@ do
             pcall(function()
               if self.Image_Icon and self.Image_Icon.SetWidgetVisibility then self.Image_Icon:SetWidgetVisibility(visVal) end
               if self.Image_BG and self.Image_BG.SetWidgetVisibility then self.Image_BG:SetWidgetVisibility(visVal) end
+              local mc = self.SCMarkConfig
+              if self.Text_Distance and self.Text_Distance.SetWidgetVisibility and mc and mc.CommonMarkConfig and mc.CommonMarkConfig.bDistance then
+                self.Text_Distance:SetWidgetVisibility(visVal)
+              end
+            end)
+          end
+          uiMod.SwitchIfOutOfScreen = function(self, isOutOfScreen)
+            local id = tonumber(self and self.ID) or (self and self.ID)
+            if not LOOT_MARK_IDS[id] then
+              if type(oldSwitch) == "function" then return oldSwitch(self, isOutOfScreen) end
+              return
+            end
+            if type(oldSwitch) == "function" then pcall(oldSwitch, self, isOutOfScreen) end
+            pcall(function()
+              if self.Image_Icon and self.Image_Icon.SetWidgetVisibility then self.Image_Icon:SetWidgetVisibility(visVal) end
+              if self.Image_BG and self.Image_BG.SetWidgetVisibility then self.Image_BG:SetWidgetVisibility(visVal) end
+              if self.Image_Arrow and self.Image_Arrow.SetWidgetVisibility then self.Image_Arrow:SetWidgetVisibility(colVal) end
+              local mc = self.SCMarkConfig
+              if self.Text_Distance and self.Text_Distance.SetWidgetVisibility and mc and mc.CommonMarkConfig and mc.CommonMarkConfig.bDistance then
+                self.Text_Distance:SetWidgetVisibility(visVal)
+              end
             end)
           end
         end
@@ -7730,7 +7753,24 @@ do
       end
       pcall(function()
         local gpt = rawget(_G, "GamePlayTools")
-        if gpt and type(gpt.GetCurrentConfig) == "function" then applySmc(gpt.GetCurrentConfig("ScreenMarkConfig")) end
+        if not gpt then
+          local okG, loadedG = pcall(require, "GameLua.Mod.BaseMod.Common.GamePlayTools")
+          if okG and loadedG then gpt = loadedG; _G.GamePlayTools = loadedG end
+        end
+        if gpt and type(gpt.GetCurrentConfig) == "function" then
+          if not gpt._victory_smc_hooked then
+            gpt._victory_smc_hooked = true
+            local origGetCfg = gpt.GetCurrentConfig
+            gpt.GetCurrentConfig = function(Key)
+              local res = origGetCfg(Key)
+              if Key == "ScreenMarkConfig" and type(res) == "table" then
+                pcall(applySmc, res)
+              end
+              return res
+            end
+          end
+          applySmc(gpt.GetCurrentConfig("ScreenMarkConfig"))
+        end
         local cgm = rawget(_G, "CGM") or rawget(_G, "ConfigDataManager")
         if cgm and cgm.CurrentConfig and cgm.CurrentConfig.ScreenMarkConfig then applySmc(cgm.CurrentConfig.ScreenMarkConfig) end
         local okP, planCfg = pcall(require, "GameLua.Mod.PlanCH.Client.Config.ScreenMarkConfig")
