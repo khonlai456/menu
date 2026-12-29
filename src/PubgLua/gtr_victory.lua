@@ -7221,22 +7221,32 @@ function ESPShared.NewImageData(canvas)
 end
 
 local function resetImageWidgetForReuse(data)
-  if not data or not g_HackShooterVIP_ESPValid(data.Canvas) then return end
-  local fresh = ESPShared.NewImageData(data.Canvas)
-  if not fresh then return end
+  if not data then return end
   pcall(function()
     if data.Widget and g_HackShooterVIP_ESPValid(data.Widget) then
+      data.Widget:SetWidgetVisibility(UEnums.ESlateVisibility.Collapsed)
       data.Widget:RemoveFromParent()
     end
   end)
-  data.Widget = fresh.Widget
-  data.Slot = fresh.Slot
   data.Visible = false
   data.LastTex = nil
   data.LastPath = nil
   data.LastTintKey = nil
   data.X, data.Y, data.W, data.H = nil, nil, nil, nil
   data.HadAsyncPath = false
+  if not g_HackShooterVIP_ESPValid(data.Canvas) then
+    data.Widget = nil
+    data.Slot = nil
+    return
+  end
+  local fresh = ESPShared.NewImageData(data.Canvas)
+  if fresh then
+    data.Widget = fresh.Widget
+    data.Slot = fresh.Slot
+  else
+    data.Widget = nil
+    data.Slot = nil
+  end
 end
 
 function ESPShared.PlaceImage(data, tex, x, y, w, h, tint, tintKey)
@@ -8105,6 +8115,20 @@ do
     return nil
   end
 
+  local function clearPoolOnCanvasChange(cache, canvas)
+    if cache.canvas and cache.canvas ~= canvas then
+      for k, w in pairs(cache.pool or {}) do
+        pcall(function() if w and w.Widget and g_HackShooterVIP_ESPValid(w.Widget) then w.Widget:RemoveFromParent() end end)
+        cache.pool[k] = nil
+      end
+      for k, iw in pairs(cache.iconPool or {}) do
+        pcall(function() if iw and iw.Widget and g_HackShooterVIP_ESPValid(iw.Widget) then iw.Widget:RemoveFromParent() end end)
+        cache.iconPool[k] = nil
+      end
+    end
+    cache.canvas = canvas
+  end
+
   function ESPShared.UpdateLootESP(pc, myLoc, canvas, now, opt)
     if not (opt and opt.ItemESP == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
       clearAllNativeLootMarks()
@@ -8112,16 +8136,12 @@ do
       for _, iw in pairs(lootCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       return
     end
+    clearPoolOnCanvasChange(lootCache, canvas)
     local maxM = math.max(10, math.min(100, tonumber(opt.ItemDist) or 80))
     local maxCm = maxM * 100.0
-    local tools = getMarkTools()
-    local canNative = tools and type(tools.ClientAddMapMark) == "function"
-    if canNative then ensureNativeLootMarkSetup(maxCm) end
-    if now - lootCache.scanAt >= 0.4 or now < lootCache.scanAt then
+    if now - lootCache.scanAt >= 0.25 or now < lootCache.scanAt then
       lootCache.scanAt = now
       local list = {}
-      local seenNative = {}
-      local zeroVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or { X = 0, Y = 0, Z = 0 }
       local game = rawget(_G, "Game") or Game or CGame
       local classes = {
         { "/Script/ShadowTrackerExtra.PickUpWrapperActor", "PickUpWrapperActor" },
@@ -8143,7 +8163,7 @@ do
         if distM > maxM then return end
         local def = resolveLootDef(a)
         if def then
-          list[#list + 1] = { loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
+          list[#list + 1] = { actor = a, loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
         end
       end
       for _, ci in ipairs(classes) do
@@ -8163,14 +8183,7 @@ do
           end
         end
       end
-      if canNative then
-        for k, mId in pairs(lootCache.nativeMarks) do
-          if not seenNative[k] then
-            hideNativeLootMark(mId)
-            lootCache.nativeMarks[k] = nil
-          end
-        end
-      end
+      clearAllNativeLootMarks()
       table.sort(list, function(a, b) return a.dist < b.dist end)
       while #list > 24 do list[#list] = nil end
       lootCache.items = list
@@ -8180,44 +8193,53 @@ do
     local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
     local used = 0
     for idx, it in ipairs(lootCache.items) do
-      local raw = ESPShared.ProjectRaw(pc, it.loc)
-      if raw then
-        local px, py = raw.X * sx + ox, raw.Y * sy + oy
-        if px > minX + 16 and px < maxX - 16 and py > minY + 12 and py < maxY - 12 then
-          used = used + 1
-          local tex = loadLootTex(it.def)
-          local iconPath = it.def and it.def.icon or nil
-          local iw = lootCache.iconPool[used]
-          if tex or iconPath then
-            iw = iw or ESPShared.NewImageData(canvas)
-            lootCache.iconPool[used] = iw
-            if iw then
-              local isWide = (it.def and it.def.slot ~= nil and it.def.slot ~= 18 and it.def.slot ~= 19 and it.def.slot ~= 20)
-              local dw = isWide and 52.0 or 38.0
-              local dh = isWide and 26.0 or 38.0
-              ESPShared.PlaceImagePath(iw, tex, iconPath, px - dw * 0.5, py - dh - 3.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
-            end
-          elseif iw then
-            g_HackShooterVIP_ESPSetWidgetShown(iw, false)
-          end
-          local w = lootCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
-          lootCache.pool[used] = w
-          if w then
-            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py + 4.0, 0.0, 10, 0.5)
-            local col = TIER_COLS[it.tier] or TIER_COLS[3]
-            if w.LastTier ~= it.tier then
-              w.LastTier = it.tier
-              pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
+      if isLootActorAlive(it.actor) then
+        local dx, dy, dz = it.loc.X - myLoc.X, it.loc.Y - myLoc.Y, it.loc.Z - myLoc.Z
+        local curDist = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+        if curDist <= maxM then
+          it.dist = curDist
+          local raw = ESPShared.ProjectRaw(pc, it.loc)
+          if raw then
+            local px, py = raw.X * sx + ox, raw.Y * sy + oy
+            if px > minX + 4 and px < maxX - 4 and py > minY + 4 and py < maxY - 4 then
+              used = used + 1
+              local tex = loadLootTex(it.def)
+              local iconPath = it.def and it.def.icon or nil
+              local iw = lootCache.iconPool[used]
+              if tex or iconPath then
+                if not iw or not g_HackShooterVIP_ESPValid(iw.Widget) then
+                  iw = ESPShared.NewImageData(canvas)
+                  lootCache.iconPool[used] = iw
+                end
+                if iw then
+                  local isWide = (it.def and it.def.slot ~= nil and it.def.slot ~= 18 and it.def.slot ~= 19 and it.def.slot ~= 20)
+                  local dw = isWide and 52.0 or 38.0
+                  local dh = isWide and 26.0 or 38.0
+                  ESPShared.PlaceImagePath(iw, tex, iconPath, px - dw * 0.5, py - dh - 3.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
+                end
+              elseif iw then
+                g_HackShooterVIP_ESPSetWidgetShown(iw, false)
+              end
+              local w = lootCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
+              lootCache.pool[used] = w
+              if w then
+                g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py + 4.0, 0.0, 10, 0.5)
+                local col = TIER_COLS[it.tier] or TIER_COLS[3]
+                if w.LastTier ~= it.tier then
+                  w.LastTier = it.tier
+                  pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
+                end
+              end
             end
           end
         end
       end
     end
-    for i = used + 1, #lootCache.pool do
-      g_HackShooterVIP_ESPSetWidgetShown(lootCache.pool[i], false)
+    for k, w in pairs(lootCache.pool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(w, false) end
     end
-    for i = used + 1, #lootCache.iconPool do
-      g_HackShooterVIP_ESPSetWidgetShown(lootCache.iconPool[i], false)
+    for k, iw in pairs(lootCache.iconPool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
     end
   end
 
@@ -8382,11 +8404,11 @@ do
         end
       end
     end
-    for i = used + 1, #grenCache.pool do
-      g_HackShooterVIP_ESPSetWidgetShown(grenCache.pool[i], false)
+    for k, w in pairs(grenCache.pool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(w, false) end
     end
-    for i = used + 1, #grenCache.iconPool do
-      g_HackShooterVIP_ESPSetWidgetShown(grenCache.iconPool[i], false)
+    for k, iw in pairs(grenCache.iconPool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
     end
     if nearestDanger and nearestDanger.dist <= 28.0 then
       grenCache.banner = grenCache.banner or g_HackShooterVIP_ESPNewTextData(canvas)
@@ -8675,11 +8697,11 @@ do
         end
       end
     end
-    for i = used + 1, #vehCache.pool do
-      g_HackShooterVIP_ESPSetWidgetShown(vehCache.pool[i], false)
+    for k, w in pairs(vehCache.pool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(w, false) end
     end
-    for i = used + 1, #vehCache.iconPool do
-      g_HackShooterVIP_ESPSetWidgetShown(vehCache.iconPool[i], false)
+    for k, iw in pairs(vehCache.iconPool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
     end
   end
 
