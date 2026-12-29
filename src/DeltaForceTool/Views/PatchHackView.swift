@@ -270,7 +270,7 @@ struct PatchHackView: View {
                                 .foregroundStyle(AppTheme.accent)
                             Text(customMenuFileName.isEmpty ? "Chưa chọn file menu (.bin / .bytes)" : "File: \(customMenuFileName)")
                                 .font(.caption)
-                                .foregroundStyle(customMenuFileName.isEmpty ? .secondary : .white)
+                                .foregroundStyle(customMenuFileName.isEmpty ? Color.secondary : Color.white)
                                 .lineLimit(1)
                             Spacer()
                             if !customMenuFileName.isEmpty {
