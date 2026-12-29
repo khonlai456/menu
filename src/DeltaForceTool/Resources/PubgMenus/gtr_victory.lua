@@ -10658,18 +10658,45 @@ do
     end
   end
   local pelvis = function(actor)
-    local p = pos(call(actor, "GetBonePos", "pelvis", {
-      X = 0,
-      Y = 0,
-      Z = 0
-    }))
-    if not p or p.X == 0 and p.Y == 0 and p.Z == 0 then
-      p = pos(call(actor, "GetSocketLocation", "pelvis"))
+    local boneIdx = (F.GodV2 and F.GodV2.Data and tonumber(F.GodV2.Data.AimTouchScopeBone))
+      or tonumber(F.Settings and F.Settings.AimTarget) or 2
+    local cands = (boneIdx == 1 and { "Head", "head", "head_01", "neck_01" })
+      or (boneIdx == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" })
+      or (boneIdx == 3 and { "spine_01", "Spine_01", "pelvis", "Pelvis" })
+      or (boneIdx == 4 and { "pelvis", "Pelvis" })
+      or { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "pelvis" }
+    local zero = { X = 0, Y = 0, Z = 0 }
+    local mesh = get(actor, "Mesh")
+    local function usable(v)
+      local q = pos(v)
+      if q and (q.X ~= 0 or q.Y ~= 0 or q.Z ~= 0) then return q end
+      return nil
     end
-    if not p or p.X == 0 and p.Y == 0 and p.Z == 0 then
-      p = pos(call(actor, "K2_GetActorLocation"))
+    if valid(mesh) then
+      pcall(function() mesh.MeshComponentUpdateFlag = 0 end)
+      for _, bn in ipairs(cands) do
+        local p = usable(call(mesh, "GetSocketLocation", bn)) or usable(call(mesh, "GetBoneLocation", bn))
+        if p then return p end
+      end
+      if boneIdx ~= 1 then
+        local hp = usable(call(mesh, "GetSocketLocation", "head")) or usable(call(mesh, "GetBoneLocation", "head"))
+        local pp = usable(call(mesh, "GetSocketLocation", "pelvis")) or usable(call(mesh, "GetBoneLocation", "pelvis"))
+        if hp and pp then
+          local f = (boneIdx == 2 and 0.50) or (boneIdx == 3 and 0.25) or (boneIdx == 4 and 0.0) or -0.55
+          return { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
+        end
+      end
     end
-    return p
+    for _, bn in ipairs(cands) do
+      local p = usable(call(actor, "GetBonePos", bn, zero)) or usable(call(actor, "GetSocketLocation", bn))
+      if p then return p end
+    end
+    local base = usable(call(actor, "K2_GetActorLocation"))
+    if base then
+      local zOff = (boneIdx == 1 and 55) or (boneIdx == 2 and 16) or (boneIdx == 3 and 0) or (boneIdx == 4 and -12) or -52
+      return { X = base.X, Y = base.Y, Z = base.Z + zOff }
+    end
+    return base
   end
   local allPlayers = function()
     local list
