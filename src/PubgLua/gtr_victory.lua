@@ -675,6 +675,12 @@ end
 if _G.LexusConfig.ModGrenade == nil then
   _G.LexusConfig.ModGrenade = true
 end
+if _G.LexusConfig.ModInspect == nil then
+  _G.LexusConfig.ModInspect = true
+end
+if _G.LexusConfig.ModWingman == nil then
+  _G.LexusConfig.ModWingman = true
+end
 if _G.LexusConfig.SkinOptionOpen == nil then
   _G.LexusConfig.SkinOptionOpen = false
 end
@@ -1615,6 +1621,36 @@ do
           _G.LexusConfig.ModGrenade = v == true or v == 1
           if _G.LexusConfig.ModGrenade and _G.AddOutfit and _G.AddOutfit.applyGrenadeSkins then
             pcall(_G.AddOutfit.applyGrenadeSkins)
+          end
+          return true
+        end
+      },
+      {
+        Key = "HackShooterModInspect",
+        UI = AliasMap.Switcher,
+        Text = "Mod Soi Súng Trong Trận",
+        GetFunc = function()
+          return _G.LexusConfig.ModInspect ~= false
+        end,
+        SetFunc = function(c, v)
+          _G.LexusConfig.ModInspect = v == true or v == 1
+          if _G.LexusConfig.ModInspect and _G.AddOutfit and _G.AddOutfit.applyWeaponInspectHook then
+            pcall(_G.AddOutfit.applyWeaponInspectHook)
+          end
+          return true
+        end
+      },
+      {
+        Key = "HackShooterModWingman",
+        UI = AliasMap.Switcher,
+        Text = "Mod Bạn Đồng Hành (Pet)",
+        GetFunc = function()
+          return _G.LexusConfig.ModWingman ~= false
+        end,
+        SetFunc = function(c, v)
+          _G.LexusConfig.ModWingman = v == true or v == 1
+          if _G.LexusConfig.ModWingman and _G.AddOutfit and _G.AddOutfit.applyWingmanHook then
+            pcall(_G.AddOutfit.applyWingmanHook)
           end
           return true
         end
@@ -27789,6 +27825,8 @@ do
         if F.applyLobbyHomeSync then F.applyLobbyHomeSync() end
         if F.applyEquipHide then F.applyEquipHide(false) end
         if F.applyGrenadeSkins then F.applyGrenadeSkins() end
+        if F.applyWeaponInspectHook then F.applyWeaponInspectHook() end
+        if F.applyWingmanHook then F.applyWingmanHook() end
       end)
     end, -1, 2.5)
   end
@@ -28090,6 +28128,106 @@ do
           end
         elseif type(wlist) == "table" then
           for _, w in pairs(wlist) do applyHeldGrenade(w) end
+        end
+      end
+    end)
+  end
+
+  local _inspectState = { hooked = false, character = nil, weapon = nil, saved = nil, logic = nil, started = false, reqAt = 0 }
+  local function restoreInspectShow()
+    if _inspectState.saved and _inspectState.logic then
+      local lg = _inspectState.logic
+      local sv = _inspectState.saved
+      pcall(function()
+        if lg.bCustomWeaponShow == false and sv > 0 then
+          lg.ChangeWeaponShow(true, sv)
+        end
+      end)
+    end
+    _inspectState.character, _inspectState.weapon, _inspectState.saved, _inspectState.logic, _inspectState.started, _inspectState.reqAt = nil, nil, nil, nil, false, 0
+  end
+
+  function F.applyWeaponInspectHook()
+    local cfg = _G.LexusConfig
+    if not cfg or cfg.ModInspect == false then return end
+    if _inspectState.hooked then
+      if _inspectState.character then
+        local player = GameplayData and GameplayData.GetPlayerCharacter and GameplayData.GetPlayerCharacter()
+        local casting = false
+        pcall(function()
+          casting = player and player.GetSkillManager and player:GetSkillManager():IsCastingSkillID(1014405) == true
+        end)
+        if not (player and slua and slua.isValid and slua.isValid(player)) or player ~= _inspectState.character then
+          restoreInspectShow()
+        elseif casting then
+          _inspectState.started = true
+        elseif _inspectState.started or (os.clock() - (_inspectState.reqAt or 0)) >= 1.5 then
+          restoreInspectShow()
+        end
+      end
+      return
+    end
+    pcall(function()
+      local okQ, qe = pcall(require, "GameLua.Mod.BaseMod.Client.Emote.QuickExpression")
+      if okQ and type(qe) == "table" and type(qe.TryDoCheckGun) == "function" and not qe._VictoryInspectHooked then
+        qe._VictoryInspectHooked = true
+        local origTry = qe.TryDoCheckGun
+        qe.TryDoCheckGun = function(...)
+          if _G.LexusConfig and _G.LexusConfig.ModInspect ~= false then
+            pcall(function()
+              local player = GameplayData and GameplayData.GetPlayerCharacter and GameplayData.GetPlayerCharacter()
+              local wm = player and (player.WeaponManagerComponent or player.WeaponManager or (type(player.GetWeaponManager) == "function" and player:GetWeaponManager()))
+              local w = wm and type(wm.GetCurrentUsingWeapon) == "function" and wm:GetCurrentUsingWeapon() or nil
+              if player and w then
+                restoreInspectShow()
+                _inspectState.character, _inspectState.weapon, _inspectState.started, _inspectState.reqAt = player, w, false, os.clock()
+                local okE, le = pcall(require, "GameLua.Mod.Library.GamePlay.Avatar.Emote.logic_emote")
+                if okE and type(le) == "table" and le.bCustomWeaponShow == true then
+                  local sv = tonumber(le.CustomWeaponShowEmoteID) or 0
+                  if sv > 0 and pcall(function() le.ChangeWeaponShow(false, -1) end) then
+                    _inspectState.saved, _inspectState.logic = sv, le
+                  end
+                end
+              end
+            end)
+          end
+          return origTry(...)
+        end
+        _inspectState.hooked = true
+      end
+    end)
+  end
+
+  local _wingmanHooked = false
+  function F.applyWingmanHook()
+    local cfg = _G.LexusConfig
+    if not cfg or cfg.ModWingman == false then return end
+    pcall(function()
+      if not _wingmanHooked then
+        local okA, wla = pcall(require, "client.slua.logic.wardrobe.logic_wardrobe_avatar")
+        if okA and type(wla) == "table" and type(wla.ProcPutOnWingman) == "function" and not wla._VictoryWingmanHooked then
+          wla._VictoryWingmanHooked = true
+          local origW = wla.ProcPutOnWingman
+          wla.ProcPutOnWingman = function(putOnItem, ...)
+            local res = type(putOnItem) == "table" and tonumber(putOnItem.res_id or putOnItem.resID or putOnItem[1]) or 0
+            if res > 0 then
+              _G.AddOutfitLastLobbyWingmanRes = res
+            end
+            return origW(putOnItem, ...)
+          end
+          _wingmanHooked = true
+        end
+      end
+      local okF, fbd = pcall(require, "client.slua.logic.wardrobe.fashionbag.fashionbag_data")
+      local bag = okF and fbd and fbd.GetCurrentFashionBag and fbd:GetCurrentFashionBag()
+      local wRes = tonumber(_G.AddOutfitLastLobbyWingmanRes) or (type(bag) == "table" and tonumber(bag.wingman_skin)) or 0
+      if wRes > 0 then
+        local dm = rawget(_G, "DataMgr")
+        if dm and type(dm.avatarData) == "table" and tonumber(dm.avatarData.wingman_skin) ~= wRes then
+          dm.avatarData.wingman_skin = wRes
+        end
+        if type(bag) == "table" and tonumber(bag.wingman_skin) ~= wRes then
+          bag.wingman_skin = wRes
         end
       end
     end)
