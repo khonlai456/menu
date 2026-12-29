@@ -7245,6 +7245,64 @@ function ESPShared.PlaceImage(data, tex, x, y, w, h, tint, tintKey)
   g_HackShooterVIP_ESPSetWidgetShown(data, true)
 end
 
+function ESPShared.PlaceImagePath(data, tex, path, x, y, w, h, tint, tintKey)
+  if not data or not g_HackShooterVIP_ESPValid(data.Widget) then
+    return false
+  end
+  if tex and g_HackShooterVIP_ESPValid(tex) then
+    ESPShared.PlaceImage(data, tex, x, y, w, h, tint, tintKey)
+    data.LastPath = nil
+    return true
+  end
+  if type(path) ~= "string" or path == "" then
+    g_HackShooterVIP_ESPSetWidgetShown(data, false)
+    return false
+  end
+  if data.LastPath ~= path then
+    local applied = false
+    pcall(function()
+      local img = data.Widget
+      if type(img.SetBrushFromPathAsync) == "function" then
+        img:SetBrushFromPathAsync(path, false)
+        applied = true
+      end
+      if not applied then
+        local okU, util = pcall(require, "client.slua_ui_framework.util")
+        if okU and type(util) == "table" and type(util.SetTexture) == "function" then
+          util.SetTexture(img, path, { sync = false, bMatchSize = false })
+          applied = true
+        end
+      end
+    end)
+    if not applied then
+      g_HackShooterVIP_ESPSetWidgetShown(data, false)
+      return false
+    end
+    data.LastPath = path
+    data.LastTex = nil
+  end
+  if data.LastTintKey ~= tintKey then
+    pcall(function()
+      data.Widget:SetColorAndOpacity(tint)
+    end)
+    data.LastTintKey = tintKey
+  end
+  if not data.X or math.abs(data.X - x) >= 0.5 or math.abs(data.Y - y) >= 0.5 then
+    pcall(function()
+      data.Slot:SetPosition(g_HackShooterVIP_ESPV2(x, y))
+    end)
+    data.X, data.Y = x, y
+  end
+  if not data.W or math.abs(data.W - w) >= 0.5 or math.abs(data.H - h) >= 0.5 then
+    pcall(function()
+      data.Slot:SetSize(g_HackShooterVIP_ESPV2(w, h))
+    end)
+    data.W, data.H = w, h
+  end
+  g_HackShooterVIP_ESPSetWidgetShown(data, true)
+  return true
+end
+
 local g_HackShooterVIP_ESPHideMark = function(mark)
   if not mark then
     return
@@ -7671,6 +7729,8 @@ do
         local o = nil
         pcall(function()
           if slua and type(slua.loadObject) == "function" then o = slua.loadObject(def.icon) end
+          if not o and type(LoadObject) == "function" then o = LoadObject(def.icon) end
+          if not o and UE4 and UE4.UObject and type(UE4.UObject.Load) == "function" then o = UE4.UObject.Load(def.icon) end
         end)
         if o and g_HackShooterVIP_ESPValid(o) then
           gameTexCache[def.icon] = o
@@ -8064,8 +8124,9 @@ do
           local gps = ue and ue.GameplayStatics
           if gps and type(gps.GetAllActorsOfClass) == "function" then
             local ctx = pc or game
-            local okA, arr = pcall(gps.GetAllActorsOfClass, ctx, cls)
-            if okA and arr then iterList(arr, handleLootActor) end
+            local okA, r1, r2 = pcall(gps.GetAllActorsOfClass, ctx, cls)
+            local arr = okA and (r2 or r1) or nil
+            if arr then iterList(arr, handleLootActor) end
           end
         end
       end
@@ -8092,15 +8153,16 @@ do
         if px > minX + 16 and px < maxX - 16 and py > minY + 12 and py < maxY - 12 then
           used = used + 1
           local tex = loadLootTex(it.def)
+          local iconPath = it.def and it.def.icon or nil
           local iw = lootCache.iconPool[used]
-          if tex then
+          if tex or iconPath then
             iw = iw or ESPShared.NewImageData(canvas)
             lootCache.iconPool[used] = iw
             if iw then
               local isWide = (it.def and it.def.slot ~= nil and it.def.slot ~= 18 and it.def.slot ~= 19 and it.def.slot ~= 20)
               local dw = isWide and 32.0 or 22.0
               local dh = isWide and 15.0 or 22.0
-              ESPShared.PlaceImage(iw, tex, px - dw * 0.5, py - dh - 3.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
+              ESPShared.PlaceImagePath(iw, tex, iconPath, px - dw * 0.5, py - dh - 3.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
             end
           elseif iw then
             g_HackShooterVIP_ESPSetWidgetShown(iw, false)
@@ -8261,12 +8323,13 @@ do
           local col = (it.kind == "LUA") and MOL_ORANGE or BOM_RED
           local gDef = LOOT_DEFS[it.kind == "LUA" and 602003 or 602004]
           local gtex = loadLootTex(gDef)
+          local gPath = gDef and gDef.icon or nil
           local iw = grenCache.iconPool[used]
-          if gtex then
+          if gtex or gPath then
             iw = iw or ESPShared.NewImageData(canvas)
             grenCache.iconPool[used] = iw
             if iw then
-              ESPShared.PlaceImage(iw, gtex, px - 11.0, py - 24.0, 22.0, 22.0, col, "GREN_" .. it.kind)
+              ESPShared.PlaceImagePath(iw, gtex, gPath, px - 11.0, py - 24.0, 22.0, 22.0, col, "GREN_" .. it.kind)
             end
           elseif iw then
             g_HackShooterVIP_ESPSetWidgetShown(iw, false)
@@ -8314,23 +8377,45 @@ do
       end
       if not g_HackShooterVIP_ESPValid(w) then return end
       local wid = tonumber(type(w.GetWeaponID) == "function" and w:GetWeaponID() or w.WeaponID) or 0
-      if wid == 602004 or wid == 60200400 then
+      if wid == 0 and w.DefineID and w.DefineID.TypeSpecificID then wid = tonumber(w.DefineID.TypeSpecificID) or 0 end
+      if wid == 0 and type(w.GetItemDefineID) == "function" then
+        local d = w:GetItemDefineID()
+        if d then wid = tonumber(d.TypeSpecificID or d.ID) or 0 end
+      end
+      if wid == 0 and w.WeaponEntityComp and w.WeaponEntityComp.WeaponId then wid = tonumber(w.WeaponEntityComp.WeaponId) or 0 end
+      if wid > 10000000 then wid = math.floor(wid / 100) end
+      local isFrag = (wid == 602004)
+      if not isFrag and w.GetName then
+        local wn = string.lower(tostring(w:GetName() or ""))
+        if string.find(wn, "frag", 1, true) or string.find(wn, "grenade", 1, true) then isFrag = true end
+      end
+      if isFrag then
+        local tc = w.ThrowComponent or me.ThrowComponent
         local cooking = (me.bIsFiring == true) or (me.bIsWeaponFiring == true) or (w.bIsCooking == true) or (w.IsCooking == true)
+          or (tc and (tc.bIsCooking == true or tc.bCooking == true))
         if not cooking and type(w.GetCurWeaponState) == "function" then
-          local st = tostring(w:GetCurWeaponState() or "")
-          if string.find(st, "Cook", 1, true) or string.find(st, "Fire", 1, true) then cooking = true end
+          local st = string.lower(tostring(w:GetCurWeaponState() or ""))
+          if string.find(st, "cook", 1, true) or string.find(st, "fire", 1, true) or string.find(st, "pull", 1, true) or string.find(st, "throw", 1, true) then
+            cooking = true
+          end
+        end
+        if not cooking and tc and type(tc.GetRemainingTime) == "function" then
+          local r = tonumber(tc:GetRemainingTime())
+          if r and r > 0 and r < 7.0 then cooking = true; cookRem = r end
         end
         if cooking then
           if grenCache.handCookWpn ~= w or not grenCache.handCookStart then
             grenCache.handCookWpn = w
             grenCache.handCookStart = now
           end
-          pcall(function()
-            if type(w.GetRemainingTimeBeforeExplosion) == "function" then
-              local r = tonumber(w:GetRemainingTimeBeforeExplosion())
-              if r and r >= 0 and r <= 12 then cookRem = r end
-            end
-          end)
+          if not cookRem then
+            pcall(function()
+              if type(w.GetRemainingTimeBeforeExplosion) == "function" then
+                local r = tonumber(w:GetRemainingTimeBeforeExplosion())
+                if r and r >= 0 and r <= 12 then cookRem = r end
+              end
+            end)
+          end
           if not cookRem then
             cookRem = math.max(0.0, 7.0 - (now - grenCache.handCookStart))
           end
@@ -8344,13 +8429,23 @@ do
       end
     end)
     if cookRem ~= nil then
+      local cxHand = (minX + maxX) * 0.5
+      local cyHand = minY + (maxY - minY) * 0.36
+      local gDef = LOOT_DEFS[602004]
+      local gtex = loadLootTex(gDef)
+      local gPath = gDef and gDef.icon or nil
+      grenCache.handIcon = grenCache.handIcon or ESPShared.NewImageData(canvas)
+      if grenCache.handIcon and (gtex or gPath) then
+        ESPShared.PlaceImagePath(grenCache.handIcon, gtex, gPath, cxHand - 13.0, cyHand - 28.0, 26.0, 26.0, BOM_RED, "HAND_BOM")
+      end
       grenCache.handBanner = grenCache.handBanner or g_HackShooterVIP_ESPNewTextData(canvas)
       if grenCache.handBanner then
-        g_HackShooterVIP_ESPPlaceText(grenCache.handBanner, string.format("BOM NO SAU: %.1fs", cookRem), (minX + maxX) * 0.5, minY + (maxY - minY) * 0.36, 0.5, 13, 0.5)
+        g_HackShooterVIP_ESPPlaceText(grenCache.handBanner, string.format("BOM NO SAU: %.1fs", cookRem), cxHand, cyHand, 0.5, 13, 0.5)
         local cCol = (cookRem <= 2.0) and BOM_RED or ((cookRem <= 4.0) and MOL_ORANGE or TIER_COLS[1])
         pcall(function() if grenCache.handBanner.Widget then grenCache.handBanner.Widget:SetColorAndOpacity(cCol) end end)
       end
     else
+      g_HackShooterVIP_ESPSetWidgetShown(grenCache.handIcon, false)
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.handBanner, false)
     end
   end
