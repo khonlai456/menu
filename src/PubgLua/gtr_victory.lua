@@ -7533,46 +7533,46 @@ end
 
 do
   local LOOT_DEFS = {
-    [103003] = { label = "AWM", tier = 1, slot = 22, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AWM.Icon_WEP_AWM" },
-    [103012] = { label = "AMR", tier = 1, slot = 22, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AMR.Icon_WEP_AMR" },
-    [101005] = { label = "GROZA", tier = 1, slot = 4, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_GROZA.Icon_WEP_GROZA" },
-    [105010] = { label = "MG3", tier = 1, slot = 24, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_MG3.Icon_WEP_MG3" },
-    [502003] = { label = "NON 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv3.Icon_Helmet_Lv3" },
-    [502005] = { label = "NON 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv3.Icon_Helmet_Lv3" },
-    [503003] = { label = "GIAP 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Armor_Lv3.Icon_Armor_Lv3" },
-    [501003] = { label = "BALO 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv3_A.Icon_Bag_Lv3_A" },
-    [501006] = { label = "BALO 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv3_A.Icon_Bag_Lv3_A" },
-    [203005] = { label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
-    [20300500] = { label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
-    [203006] = { label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
-    [101004] = { label = "M416", tier = 2, slot = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M416.Icon_WEP_M416" },
-    [101001] = { label = "AKM", tier = 2, slot = 23, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AK47.Icon_WEP_AK47" },
-    [101003] = { label = "SCAR-L", tier = 2, slot = 5, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SCAR.Icon_WEP_SCAR" },
-    [103002] = { label = "M24", tier = 2, slot = 6, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M24.Icon_WEP_M24" },
-    [103001] = { label = "KAR98K", tier = 2, slot = 0, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Kar98k.Icon_WEP_Kar98k" },
-    [101008] = { label = "M762", tier = 2, slot = 14, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M762.Icon_WEP_M762" },
-    [102105] = { label = "P90", tier = 2, slot = 17, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_P90.Icon_WEP_P90" },
-    [102002] = { label = "UMP45", tier = 2, slot = 17, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_UMP45.Icon_WEP_UMP45" },
-    [104004] = { label = "DBS", tier = 2, slot = 7, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_DP12.Icon_WEP_DP12" },
-    [104003] = { label = "S12K", tier = 2, slot = 7, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_S12K.Icon_WEP_S12K" },
-    [203015] = { label = "6X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_6X.Icon_MZJ_6X" },
-    [20301500] = { label = "6X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_6X.Icon_MZJ_6X" },
-    [203004] = { label = "4X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_4X.Icon_MZJ_4X" },
-    [20300400] = { label = "4X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_4X.Icon_MZJ_4X" },
-    [203014] = { label = "3X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_3X.Icon_MZJ_3X" },
-    [20301400] = { label = "3X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_3X.Icon_MZJ_3X" },
-    [602004] = { label = "BOM", tier = 3, slot = 18, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Grenade.Icon_WEP_Grenade" },
-    [60200400] = { label = "BOM", tier = 3, slot = 18, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Grenade.Icon_WEP_Grenade" },
-    [602002] = { label = "SMOKE", tier = 3, slot = 19, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SmokeBomb.Icon_WEP_SmokeBomb" },
-    [60200200] = { label = "SMOKE", tier = 3, slot = 19, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SmokeBomb.Icon_WEP_SmokeBomb" },
-    [602003] = { label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
-    [602005] = { label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
-    [60200300] = { label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
-    [601005] = { label = "MEDKIT", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_MedKit.Icon_Supply_MedKit" },
-    [601001] = { label = "FIRST AID", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_FirstAidKit.Icon_Supply_FirstAidKit" },
-    [601006] = { label = "ADRENALINE", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Adrenaline.Icon_Supply_Adrenaline" },
-    [601003] = { label = "NUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_EnergyDrink.Icon_Supply_EnergyDrink" },
-    [601002] = { label = "THUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Painkiller.Icon_Supply_Painkiller" },
+    [103003] = { markId = 72004, label = "AWM", tier = 1, slot = 22, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AWM.Icon_WEP_AWM" },
+    [103012] = { markId = 72005, label = "AMR", tier = 1, slot = 22, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AMR.Icon_WEP_AMR" },
+    [101005] = { markId = 72006, label = "GROZA", tier = 1, slot = 4, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_GROZA.Icon_WEP_GROZA" },
+    [105010] = { markId = 72008, label = "MG3", tier = 1, slot = 24, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_MG3.Icon_WEP_MG3" },
+    [502003] = { markId = 72020, label = "NON 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv3.Icon_Helmet_Lv3" },
+    [502005] = { markId = 72020, label = "NON 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv3.Icon_Helmet_Lv3" },
+    [503003] = { markId = 72021, label = "GIAP 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Armor_Lv3.Icon_Armor_Lv3" },
+    [501003] = { markId = 72022, label = "BALO 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv3_A.Icon_Bag_Lv3_A" },
+    [501006] = { markId = 72022, label = "BALO 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv3_A.Icon_Bag_Lv3_A" },
+    [203005] = { markId = 72023, label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
+    [20300500] = { markId = 72023, label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
+    [203006] = { markId = 72023, label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
+    [101004] = { markId = 72010, label = "M416", tier = 2, slot = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M416.Icon_WEP_M416" },
+    [101001] = { markId = 72011, label = "AKM", tier = 2, slot = 23, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AK47.Icon_WEP_AK47" },
+    [101003] = { markId = 72034, label = "SCAR-L", tier = 2, slot = 5, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SCAR.Icon_WEP_SCAR" },
+    [103002] = { markId = 72014, label = "M24", tier = 2, slot = 6, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M24.Icon_WEP_M24" },
+    [103001] = { markId = 72014, label = "KAR98K", tier = 2, slot = 0, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Kar98k.Icon_WEP_Kar98k" },
+    [101008] = { markId = 72011, label = "M762", tier = 2, slot = 14, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M762.Icon_WEP_M762" },
+    [102105] = { markId = 72016, label = "P90", tier = 2, slot = 17, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_P90.Icon_WEP_P90" },
+    [102002] = { markId = 72017, label = "UMP45", tier = 2, slot = 17, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_UMP45.Icon_WEP_UMP45" },
+    [104004] = { markId = 72044, label = "DBS", tier = 2, slot = 7, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_DP12.Icon_WEP_DP12" },
+    [104003] = { markId = 72045, label = "S12K", tier = 2, slot = 7, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_S12K.Icon_WEP_S12K" },
+    [203015] = { markId = 72024, label = "6X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_6X.Icon_MZJ_6X" },
+    [20301500] = { markId = 72024, label = "6X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_6X.Icon_MZJ_6X" },
+    [203004] = { markId = 72025, label = "4X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_4X.Icon_MZJ_4X" },
+    [20300400] = { markId = 72025, label = "4X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_4X.Icon_MZJ_4X" },
+    [203014] = { markId = 72032, label = "3X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_3X.Icon_MZJ_3X" },
+    [20301400] = { markId = 72032, label = "3X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_3X.Icon_MZJ_3X" },
+    [602004] = { markId = 72029, label = "BOM", tier = 3, slot = 18, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Grenade.Icon_WEP_Grenade" },
+    [60200400] = { markId = 72029, label = "BOM", tier = 3, slot = 18, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Grenade.Icon_WEP_Grenade" },
+    [602002] = { markId = 72030, label = "SMOKE", tier = 3, slot = 19, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SmokeBomb.Icon_WEP_SmokeBomb" },
+    [60200200] = { markId = 72030, label = "SMOKE", tier = 3, slot = 19, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SmokeBomb.Icon_WEP_SmokeBomb" },
+    [602003] = { markId = 72031, label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
+    [602005] = { markId = 72031, label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
+    [60200300] = { markId = 72031, label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
+    [601005] = { markId = 72026, label = "MEDKIT", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_MedKit.Icon_Supply_MedKit" },
+    [601001] = { markId = 72027, label = "FIRST AID", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_FirstAidKit.Icon_Supply_FirstAidKit" },
+    [601006] = { markId = 72028, label = "ADRENALINE", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Adrenaline.Icon_Supply_Adrenaline" },
+    [601003] = { markId = 72039, label = "NUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_EnergyDrink.Icon_Supply_EnergyDrink" },
+    [601002] = { markId = 72040, label = "THUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Painkiller.Icon_Supply_Painkiller" },
   }
   local LOOT_NAMEMAP = {
     { "wep_awm", 103003 }, { "wep_amr", 103012 }, { "wep_groza", 101005 }, { "wep_mg3", 105010 },
@@ -7620,7 +7620,105 @@ do
   local BOM_RED = g_HackShooterVIP_ESPColor(1.0, 0.20, 0.20, 1.0)
   local MOL_ORANGE = g_HackShooterVIP_ESPColor(1.0, 0.55, 0.10, 1.0)
 
-  local lootCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, clsCache = {} }
+  local lootCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, clsCache = {}, nativeMarks = {}, smcPatchedMax = 0, uiHooked = false }
+  local LOOT_MARK_UI = "/Game/Mod/EvoBase/BluePrints/UI/ScreenMark/Item/CommonActorScreenMark_UIBP.CommonActorScreenMark_UIBP_C"
+  local LOOT_MARK_IDS = {}
+  for _, d in pairs(LOOT_DEFS) do if d.markId then LOOT_MARK_IDS[d.markId] = d.icon end end
+
+  local function getMarkTools()
+    local t = rawget(_G, "InGameMarkTools") or (package and package.loaded and package.loaded["GameLua.Mod.BaseMod.Common.InGameMarkTools"])
+    if not t then
+      local ok, loaded = pcall(require, "GameLua.Mod.BaseMod.Common.InGameMarkTools")
+      if ok and loaded then t = loaded; _G.InGameMarkTools = loaded end
+    end
+    return t
+  end
+
+  local function hideNativeLootMark(mId)
+    if not mId then return end
+    local t = getMarkTools()
+    if t and type(t.HideMapMark) == "function" then pcall(t.HideMapMark, mId) end
+    if t and type(t.GetMarkDispatchManager) == "function" then
+      local okM, mgr = pcall(t.GetMarkDispatchManager)
+      if okM and g_HackShooterVIP_ESPValid(mgr) and type(mgr.ShowOrHideMapMark) == "function" then
+        pcall(mgr.ShowOrHideMapMark, mgr, mId, false)
+      end
+    end
+  end
+
+  local function clearAllNativeLootMarks()
+    for k, mId in pairs(lootCache.nativeMarks) do
+      hideNativeLootMark(mId)
+      lootCache.nativeMarks[k] = nil
+    end
+  end
+
+  local function ensureNativeLootMarkSetup(maxCm)
+    if not lootCache.uiHooked then
+      pcall(function()
+        local uiMod = (package and package.loaded and package.loaded["GameLua.Mod.BaseMod.Client.ScreenMarkUI.CommonActorScreenMarkUI"])
+          or require("GameLua.Mod.BaseMod.Client.ScreenMarkUI.CommonActorScreenMarkUI")
+        if uiMod and not uiMod._victory_loot_mark_hooked then
+          uiMod._victory_loot_mark_hooked = true
+          local oldSetup = uiMod.SetUpInfoInternal
+          local ESlate = rawget(_G, "UEnums") and _G.UEnums.ESlateVisibility
+          local visVal = (ESlate and ESlate.SelfHitTestInvisible) or 4
+          uiMod.SetUpInfoInternal = function(self, markId)
+            if type(oldSetup) == "function" then pcall(oldSetup, self, markId) end
+            local id = tonumber(markId) or markId
+            if not LOOT_MARK_IDS[id] then return end
+            pcall(function()
+              if self.Image_Icon and self.Image_Icon.SetWidgetVisibility then self.Image_Icon:SetWidgetVisibility(visVal) end
+              if self.Image_BG and self.Image_BG.SetWidgetVisibility then self.Image_BG:SetWidgetVisibility(visVal) end
+            end)
+          end
+        end
+        lootCache.uiHooked = true
+      end)
+    end
+    if lootCache.smcPatchedMax ~= maxCm then
+      local patched = false
+      local function applySmc(smc)
+        if type(smc) ~= "table" then return end
+        local off = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 35) or { X = 0, Y = 0, Z = 35 }
+        for markId, iconPath in pairs(LOOT_MARK_IDS) do
+          smc[markId] = {
+            UIPathName = LOOT_MARK_UI,
+            MaxWidgetNum = 99,
+            MaxShowDistance = maxCm,
+            bBindOutScreen = false,
+            bBindBlocked = true,
+            bIsBindingActor = true,
+            bScaleByDistance = false,
+            bUseLuaWorldOffset = true,
+            bNeedUpdateState = true,
+            WorldPositionOffset = off,
+            bNeedPreLoad = true,
+            Priority = 2,
+            CommonMarkConfig = { Icon = iconPath, bDistance = true }
+          }
+        end
+        patched = true
+      end
+      pcall(function()
+        local gpt = rawget(_G, "GamePlayTools")
+        if gpt and type(gpt.GetCurrentConfig) == "function" then applySmc(gpt.GetCurrentConfig("ScreenMarkConfig")) end
+        local cgm = rawget(_G, "CGM") or rawget(_G, "ConfigDataManager")
+        if cgm and cgm.CurrentConfig and cgm.CurrentConfig.ScreenMarkConfig then applySmc(cgm.CurrentConfig.ScreenMarkConfig) end
+        local okP, planCfg = pcall(require, "GameLua.Mod.PlanCH.Client.Config.ScreenMarkConfig")
+        if okP then applySmc(planCfg) end
+        if package and package.loaded then
+          for k, v in pairs(package.loaded) do
+            if type(k) == "string" and string.find(k, "ScreenMarkConfig", 1, true) and type(v) == "table" then
+              applySmc(v)
+            end
+          end
+        end
+      end)
+      if patched then lootCache.smcPatchedMax = maxCm end
+    end
+  end
+
   local grenCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, banner = nil, handBanner = nil, seenAt = setmetatable({}, { __mode = "k" }), handCookStart = nil, handCookWpn = nil, clsCache = {} }
 
   local function resolveCls(cache, path, shortName)
@@ -7749,15 +7847,21 @@ do
 
   function ESPShared.UpdateLootESP(pc, myLoc, canvas, now, opt)
     if not (opt and opt.ItemESP == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
+      clearAllNativeLootMarks()
       for _, w in pairs(lootCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
       for _, iw in pairs(lootCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       return
     end
     local maxM = math.max(10, math.min(60, tonumber(opt.ItemDist) or 30))
     local maxCm = maxM * 100.0
+    local tools = getMarkTools()
+    local canNative = tools and type(tools.ClientAddMapMark) == "function"
+    if canNative then ensureNativeLootMarkSetup(maxCm) end
     if now - lootCache.scanAt >= 0.4 or now < lootCache.scanAt then
       lootCache.scanAt = now
       local list = {}
+      local seenNative = {}
+      local zeroVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or { X = 0, Y = 0, Z = 0 }
       local game = rawget(_G, "Game") or Game or CGame
       if game and type(game.GetActorsInSphere) == "function" then
         local classes = {
@@ -7781,10 +7885,34 @@ do
                 if distM > maxM then return end
                 local def = resolveLootDef(a)
                 if def then
-                  list[#list + 1] = { loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
+                  if canNative and def.markId then
+                    local aKey = tostring(a)
+                    local mId = lootCache.nativeMarks[aKey]
+                    if not mId then
+                      local okM, val = pcall(tools.ClientAddMapMark, def.markId, zeroVec, 0, "", 4, a)
+                      if not okM or not val or val == 0 then
+                        okM, val = pcall(tools.ClientAddMapMark, def.markId, loc, 0, "", 4, nil)
+                      end
+                      if okM and val and val ~= 0 then
+                        mId = val
+                        lootCache.nativeMarks[aKey] = mId
+                      end
+                    end
+                    if mId then seenNative[aKey] = true end
+                  else
+                    list[#list + 1] = { loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
+                  end
                 end
               end)
             end
+          end
+        end
+      end
+      if canNative then
+        for k, mId in pairs(lootCache.nativeMarks) do
+          if not seenNative[k] then
+            hideNativeLootMark(mId)
+            lootCache.nativeMarks[k] = nil
           end
         end
       end
