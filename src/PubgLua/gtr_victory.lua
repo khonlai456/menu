@@ -7457,7 +7457,7 @@ do
   local MOL_ORANGE = g_HackShooterVIP_ESPColor(1.0, 0.55, 0.10, 1.0)
 
   local lootCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, clsCache = {} }
-  local grenCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, banner = nil, clsCache = {} }
+  local grenCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, banner = nil, handBanner = nil, seenAt = setmetatable({}, { __mode = "k" }), handCookStart = nil, handCookWpn = nil, clsCache = {} }
 
   local function resolveCls(cache, path, shortName)
     local key = path or shortName
@@ -7612,6 +7612,8 @@ do
       for _, w in pairs(grenCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
       for _, iw in pairs(grenCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
+      g_HackShooterVIP_ESPSetWidgetShown(grenCache.handBanner, false)
+      grenCache.handCookStart = nil
       return
     end
     local maxM = 50.0
@@ -7660,7 +7662,18 @@ do
                 local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
                 local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
                 if distM <= maxM then
-                  list[#list + 1] = { loc = loc, kind = kind, dist = distM }
+                  if not grenCache.seenAt[a] then grenCache.seenAt[a] = now end
+                  local rem = nil
+                  pcall(function()
+                    if type(a.GetRemainingTimeBeforeExplosion) == "function" then
+                      local r = tonumber(a:GetRemainingTimeBeforeExplosion())
+                      if r and r >= 0 and r <= 15 then rem = r end
+                    end
+                  end)
+                  if not rem and kind == "BOM" then
+                    rem = math.max(0.0, 7.0 - (now - grenCache.seenAt[a]))
+                  end
+                  list[#list + 1] = { actor = a, loc = loc, kind = kind, dist = distM, rem = rem }
                 end
               end)
             end
@@ -7699,7 +7712,8 @@ do
           local w = grenCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
           grenCache.pool[used] = w
           if w then
-            local lbl = (it.kind == "LUA") and string.format("[! LUA !] %dM", math.floor(it.dist + 0.5)) or string.format("[! BOM !] %dM", math.floor(it.dist + 0.5))
+            local remStr = (it.rem ~= nil) and string.format(" (%.1fs)", it.rem) or ""
+            local lbl = (it.kind == "LUA") and string.format("[! LUA !] %dM%s", math.floor(it.dist + 0.5), remStr) or string.format("[! BOM !] %dM%s", math.floor(it.dist + 0.5), remStr)
             g_HackShooterVIP_ESPPlaceText(w, lbl, px, py + 4.0, 0.0, 10, 0.5)
             if w.LastKind ~= it.kind then
               w.LastKind = it.kind
@@ -7724,6 +7738,57 @@ do
       end
     else
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
+    end
+
+    -- Hand-held grenade cooking countdown timer
+    local cookRem = nil
+    pcall(function()
+      local me = g_HackShooterVIP_ESPGetLocalCharacter()
+      if not g_HackShooterVIP_ESPValid(me) then return end
+      local w = me.WeaponManagerComponent and me.WeaponManagerComponent.CurrentWeaponReplicated
+      if not g_HackShooterVIP_ESPValid(w) and type(me.GetCurrentShootWeapon) == "function" then
+        w = me:GetCurrentShootWeapon()
+      end
+      if not g_HackShooterVIP_ESPValid(w) then return end
+      local wid = tonumber(type(w.GetWeaponID) == "function" and w:GetWeaponID() or w.WeaponID) or 0
+      if wid == 602004 or wid == 60200400 then
+        local cooking = (me.bIsFiring == true) or (me.bIsWeaponFiring == true) or (w.bIsCooking == true) or (w.IsCooking == true)
+        if not cooking and type(w.GetCurWeaponState) == "function" then
+          local st = tostring(w:GetCurWeaponState() or "")
+          if string.find(st, "Cook", 1, true) or string.find(st, "Fire", 1, true) then cooking = true end
+        end
+        if cooking then
+          if grenCache.handCookWpn ~= w or not grenCache.handCookStart then
+            grenCache.handCookWpn = w
+            grenCache.handCookStart = now
+          end
+          pcall(function()
+            if type(w.GetRemainingTimeBeforeExplosion) == "function" then
+              local r = tonumber(w:GetRemainingTimeBeforeExplosion())
+              if r and r >= 0 and r <= 12 then cookRem = r end
+            end
+          end)
+          if not cookRem then
+            cookRem = math.max(0.0, 7.0 - (now - grenCache.handCookStart))
+          end
+        else
+          grenCache.handCookStart = nil
+          grenCache.handCookWpn = nil
+        end
+      else
+        grenCache.handCookStart = nil
+        grenCache.handCookWpn = nil
+      end
+    end)
+    if cookRem ~= nil then
+      grenCache.handBanner = grenCache.handBanner or g_HackShooterVIP_ESPNewTextData(canvas)
+      if grenCache.handBanner then
+        g_HackShooterVIP_ESPPlaceText(grenCache.handBanner, string.format("BOM NO SAU: %.1fs", cookRem), (minX + maxX) * 0.5, minY + (maxY - minY) * 0.36, 0.5, 13, 0.5)
+        local cCol = (cookRem <= 2.0) and BOM_RED or ((cookRem <= 4.0) and MOL_ORANGE or TIER_COLS[1])
+        pcall(function() if grenCache.handBanner.Widget then grenCache.handBanner.Widget:SetColorAndOpacity(cCol) end end)
+      end
+    else
+      g_HackShooterVIP_ESPSetWidgetShown(grenCache.handBanner, false)
     end
   end
 end
