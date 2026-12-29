@@ -30442,6 +30442,7 @@ _G.xerr0rUI_Start = function()
     function UI.BuildPill()
         if not live(UI.canvas) then return end
         removeWidget(UI.pill and UI.pill.root and UI.pill.root.w)
+        removeWidget(UI.vbtn and UI.vbtn.root and UI.vbtn.root.w)
         local s = pillString()
         local w, h = pillWidth(s), PILL_H
         local root = newPanel(UI.canvas, 0, 0, w, h, 1800)
@@ -30464,6 +30465,118 @@ _G.xerr0rUI_Start = function()
         _G.__xerr0rUIDraws = _G.__xerr0rUIDraws or {}
         _G.__xerr0rUIDraws.pill = root.w
         UI.PlacePill()
+    end
+
+    function UI.EnsureModSkin()
+        pcall(function()
+            if _G.LexusConfig then
+                _G.LexusConfig.ModSkin = true
+            end
+            if _G.AddOutfit and _G.AddOutfit.start then
+                _G.AddOutfit.start()
+            end
+            if _G.HackShooterEnableAppearanceResources then
+                _G.HackShooterEnableAppearanceResources()
+            end
+            saveAutoCfg("HackShooterOriginalSkin", true)
+        end)
+    end
+
+    local VBTN_SZ = 44
+    function UI.PlaceVBtn()
+        local v = UI.vbtn
+        if not (v and live(v.root.w) and UI.m) then return end
+        local k = UI.kp * (UI.vPress and 0.94 or 1)
+        local sz = VBTN_SZ * k
+        local ax = clamp((UI.W - sz) * (State.VBtnX or 0.03), 6, math.max(6, UI.W - sz - 6))
+        local ay = clamp((UI.H - sz) * (State.VBtnY or 0.45), 6, math.max(6, UI.H - sz - 6))
+        place(v.root.w, v.root.slot, ax, ay, k, 1)
+    end
+
+    function UI.BuildVBtn()
+        if not live(UI.canvas) then return end
+        removeWidget(UI.vbtn and UI.vbtn.root and UI.vbtn.root.w)
+        local sz = VBTN_SZ
+        local root = newPanel(UI.canvas, 0, 0, sz, sz, 1810)
+        if not root then return end
+        pcall(function() root.w:SetRenderTransformPivot(FVector2D(0, 0)) end)
+        softShadow(root.w, -4, -2, sz + 8, sz + 8, 0.45, 0)
+        local ring = dot(root.w, sz / 2, sz / 2, sz, srgb(0, 229, 255), 1)
+        local fill = dot(root.w, sz / 2, sz / 2, sz - 4, srgb(16, 31, 48), 2)
+        local lbl = text(root.w, "V", 0, sz / 2, sz, 18, srgb(0, 229, 255), 4, 1, true)
+        local v = { root = root, ring = ring, fill = fill, lbl = lbl }
+        v.button = transparentButton(root.w, 0, 0, sz, sz, 20, function()
+            if UI.vDrag and UI.vDrag.moved then return end
+            UI.EnsureModSkin()
+            pcall(function()
+                if UI.vbtn and UI.vbtn.ring then paintAll(UI.vbtn.ring, srgb(0, 255, 255)) end
+                later(0.16, function()
+                    if UI.vbtn and UI.vbtn.ring then paintAll(UI.vbtn.ring, srgb(0, 229, 255)) end
+                end)
+            end)
+            if State.MenuOpen and State.Rail == "Misc" and State.Tab == "Skins" then
+                UI.SetMenu(false)
+            else
+                State.Rail = "Misc"
+                State.Tab = "Skins"
+                UI.SelectRail("Misc")
+                UI.SelectTab("Skins")
+                UI.SetMenu(true)
+            end
+        end, function()
+            UI.vPress = true
+            UI.vPressAt = now()
+            UI.PlaceVBtn()
+        end, function()
+            UI.vPress = false
+            UI.PlaceVBtn()
+        end)
+        UI.vbtn = v
+        UI.PlaceVBtn()
+    end
+
+    function UI.VBtnDragTick()
+        local v = UI.vbtn
+        if not (v and live(v.root.w) and UI.m) then return end
+        local d = UI.vDrag or {}; UI.vDrag = d
+        local t = UI.touch or {}
+        local k = UI.kp or 1
+        local sz = VBTN_SZ * k
+        if d.finger == nil then
+            if UI.vPressAt then
+                if now() - UI.vPressAt > 0.5 then UI.vPressAt = nil
+                else
+                    local i = UI.PickFinger(UI.vPressAt)
+                    local p = i and t[i]
+                    if p then
+                        d.finger = i
+                        d.srx, d.sry = p.rx, p.ry
+                        d.ox = (UI.W - sz) * (State.VBtnX or 0.03)
+                        d.oy = (UI.H - sz) * (State.VBtnY or 0.45)
+                        d.moved = false
+                        UI.vPressAt = nil
+                    end
+                end
+            end
+        else
+            local p = t[d.finger]
+            if p and p.down then
+                local dx, dy = p.rx - d.srx, p.ry - d.sry
+                if not d.moved and (math.abs(dx) > 8 or math.abs(dy) > 8) then d.moved = true end
+                if d.moved then
+                    local nx = clamp(d.ox + dx, 6, math.max(6, UI.W - sz - 6))
+                    local ny = clamp(d.oy + dy, 6, math.max(6, UI.H - sz - 6))
+                    if UI.W - sz > 1 then State.VBtnX = nx / (UI.W - sz) end
+                    if UI.H - sz > 1 then State.VBtnY = ny / (UI.H - sz) end
+                    UI.PlaceVBtn()
+                end
+            else
+                d.finger = nil
+                UI.vPress = false
+                UI.PlaceVBtn()
+                later(0.05, function() if UI.vDrag then UI.vDrag.moved = false end end)
+            end
+        end
     end
     function UI.RefreshPill()
         local p = UI.pill
@@ -30666,6 +30779,7 @@ _G.xerr0rUI_Start = function()
             UI.forceMenu = true
         end
         if not (UI.pill and live(UI.pill.root.w)) then UI.BuildPill() end
+        if not (UI.vbtn and live(UI.vbtn.root.w)) then UI.BuildVBtn() end
         if _G.__xerr0rWelcomePending and not _G.__xerr0rPremiumWelcomeShown and type(UI.ShowChristmasWelcome) == "function" then
             pcall(UI.ShowChristmasWelcome)
         end
@@ -30693,14 +30807,16 @@ _G.xerr0rUI_Start = function()
                     lastXf = t; UI.layoutDirty = false
                     if UI.Layout() then
                         UI.PlacePill()
+                        UI.PlaceVBtn()
                         if State.MenuOpen and not UI.menuAnimating then UI.PlaceMenu(1, 1) end
                     end
                 end
-                if State.MenuOpen or UI.scrollPressAt or UI.menuPressAt then
+                if State.MenuOpen or UI.scrollPressAt or UI.menuPressAt or UI.vPressAt or (UI.vDrag and UI.vDrag.finger ~= nil) then
                     UI.PollTouches(pc)
                     UI.MenuDragTick()
                     UI.ScrollTick()
                     UI.ArrowTick(t)
+                    UI.VBtnDragTick()
                 end
             end
             busyAnim = (UI.AnimTick(t) or UI.ToastTick(t)) and true or false
@@ -30730,7 +30846,7 @@ _G.xerr0rUI_Start = function()
                 UI.UpdatePager()
             end
         end)
-        local dragging = busyAnim or UI.arrowHold ~= nil or (UI.menuDrag and UI.menuDrag.finger ~= nil) or (UI.scrollDrag and UI.scrollDrag.finger ~= nil)
+        local dragging = busyAnim or UI.arrowHold ~= nil or (UI.menuDrag and UI.menuDrag.finger ~= nil) or (UI.scrollDrag and UI.scrollDrag.finger ~= nil) or (UI.vDrag and UI.vDrag.finger ~= nil)
         local interval = dragging and 0.016 or (State.MenuOpen and 0.05 or 0.1)
         local okT, ticker = pcall(require, "common.time_ticker")
         if okT and ticker and ticker.AddTimerOnce then pcall(ticker.AddTimerOnce, interval, UITick) end
