@@ -6029,14 +6029,14 @@ local g_HackShooterVIP_ESPUpdateSkeleton = function(key, character, pc, enabled,
   end
   local points = g_HackShooterVIP_ShotESP.BonePoints[key]
   local cache = g_HackShooterVIP_ShotESP.BoneNameCache[key]
-  local theme = g_HackShooterVIP_ESPTheme(isBot)
-  local skeletonColor = theme.Main
+  local skeletonColor = isBot and ESPShared.TYP.LineBot or ESPShared.TYP.LinePlayer
+  local skelKey = isBot and "SKELETON_BOT" or "SKELETON_PLAYER"
   group = g_HackShooterVIP_ESPLineGroup(g_HackShooterVIP_ShotESP.Skeletons, key, #g_HackShooterVIP_ESPBoneLinks, skeletonColor)
   if not group then
     return
   end
   g_HackShooterVIP_ESPApplyGroupTheme(group, {
-    Key = "SKELETON_" .. theme.Key,
+    Key = skelKey,
     Main = skeletonColor,
     Light = skeletonColor,
     Background = skeletonColor,
@@ -7146,7 +7146,7 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
   local w = math.max(8, h * 0.55)
   local l, r = cx - w * 0.5, cx + w * 0.5
 
-  local boxCol = (visCol == ESP_VIS_COVER) and ESPShared.TYP.BoxCover or ESP_VIS_OK
+  local boxCol = (item.IsBot == true) and ESPShared.TYP.LineBot or ESPShared.TYP.LinePlayer
   if mark.ColorKey ~= boxCol then
     g_HackShooterVIP_ESPPaintSet(mark.Box, boxCol)
     mark.ColorKey = boxCol
@@ -7155,7 +7155,7 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
   local distFont = 8
 
   g_HackShooterVIP_ESPDrawEdges(mark.Box, boxCol, l, top, r, bot, 1.4, opt.Box == true)
-  g_HackShooterVIP_ESPDrawDot(mark.Dot, visCol, headScreen.X, headScreen.Y, opt.Skeleton == true)
+  g_HackShooterVIP_ESPDrawDot(mark.Dot, boxCol, headScreen.X, headScreen.Y, opt.Skeleton == true)
 
   local hpOn = opt.Health == true
   local nameOn = opt.Name == true
@@ -7470,9 +7470,10 @@ local g_HackShooterVIP_ESPUpdate = function()
           g_HackShooterVIP_ESPDestroyGroup(g_HackShooterVIP_ShotESP.Skeletons[key])
           g_HackShooterVIP_ShotESP.Skeletons[key] = nil
         end
-        local isCovered = ESPShared.IsCovered(pc, c, key, now)
-        local col = isCovered and ESP_VIS_COVER or ESP_VIS_OK
-        local cKey = isCovered and "COVER" or "VISIBLE"
+        local hpRatio = g_HackShooterVIP_ESPHealthRatio(c)
+        local isKnocked = (type(hpRatio) == "number" and hpRatio <= 0.001)
+        local col = isKnocked and ESPShared.TYP.LineKnock or (item.IsBot and ESPShared.TYP.LineBot or ESPShared.TYP.LinePlayer)
+        local cKey = isKnocked and "KNOCK" or (item.IsBot and "BOT" or "PLAYER")
         g_HackShooterVIP_ESPStep("Tracer", g_HackShooterVIP_ESPUpdateTracer, key, cKey, col, nil, offPt, originCenter, opt)
       end
     end
@@ -27014,27 +27015,12 @@ function CheckExpiration()
 end
 
 local ShowExpiryPopup = function(expired)
-  if expired then
-    return
-  end
-  local stamp = os.date("!%d %b %Y  |  %H:%M UTC", EXPIRY_TIMESTAMP)
-  _G.__xerr0rWelcomeExpiryText = stamp
-  _G.__xerr0rWelcomePending = true
-  if type(_G.xerr0rUI_ShowChristmasWelcome) == "function" then
-    pcall(_G.xerr0rUI_ShowChristmasWelcome)
-  end
+  _G.__xerr0rWelcomePending = nil
 end
 
 function _G.TryShowWelcome()
-  if _G.WelcomeShown then
-    return
-  end
-  if not CheckExpiration() then
-    ShowExpiryPopup(true)
-    return
-  end
-  ShowExpiryPopup(false)
   _G.WelcomeShown = true
+  _G.__xerr0rWelcomePending = nil
 end
 
 function ShowLexusVIPMenu()
@@ -29341,6 +29327,9 @@ _G.xerr0rUI_Start = function()
     end
 
     function UI.ShowChristmasWelcome()
+        _G.__xerr0rPremiumWelcomeShown = true
+        _G.__xerr0rWelcomePending = nil
+        if true then return end
         if _G.__xerr0rPremiumWelcomeShown or UI.welcomeHost then return end
         if not live(UI.canvas) then
             _G.__xerr0rWelcomePending = true
