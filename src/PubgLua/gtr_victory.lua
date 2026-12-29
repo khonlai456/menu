@@ -7370,38 +7370,84 @@ end
 
 do
   local LOOT_DEFS = {
-    [103003] = { label = "AWM", tier = 1 }, [103012] = { label = "AMR", tier = 1 },
-    [101005] = { label = "GROZA", tier = 1 }, [105010] = { label = "MG3", tier = 1 },
-    [502003] = { label = "NON 3", tier = 1 }, [502005] = { label = "NON 3", tier = 1 },
-    [503003] = { label = "GIAP 3", tier = 1 },
-    [501003] = { label = "BALO 3", tier = 1 }, [501006] = { label = "BALO 3", tier = 1 },
-    [203005] = { label = "8X", tier = 1 }, [20300500] = { label = "8X", tier = 1 }, [203006] = { label = "8X", tier = 1 },
-    [101004] = { label = "M416", tier = 2 }, [101001] = { label = "AKM", tier = 2 },
-    [101003] = { label = "SCAR-L", tier = 2 }, [103002] = { label = "M24", tier = 2 },
-    [103001] = { label = "KAR98K", tier = 2 }, [101008] = { label = "M762", tier = 2 },
-    [102105] = { label = "P90", tier = 2 }, [102002] = { label = "UMP45", tier = 2 },
-    [104004] = { label = "DBS", tier = 2 }, [104003] = { label = "S12K", tier = 2 },
-    [203015] = { label = "6X", tier = 3 }, [20301500] = { label = "6X", tier = 3 },
-    [203004] = { label = "4X", tier = 3 }, [20300400] = { label = "4X", tier = 3 },
-    [203014] = { label = "3X", tier = 3 }, [20301400] = { label = "3X", tier = 3 },
-    [602004] = { label = "BOM", tier = 3 }, [60200400] = { label = "BOM", tier = 3 },
-    [602002] = { label = "SMOKE", tier = 3 }, [60200200] = { label = "SMOKE", tier = 3 },
-    [602003] = { label = "LUA", tier = 3 }, [602005] = { label = "LUA", tier = 3 }, [60200300] = { label = "LUA", tier = 3 },
-    [601005] = { label = "MEDKIT", tier = 3 }, [601001] = { label = "FIRST AID", tier = 3 },
-    [601006] = { label = "ADRENALINE", tier = 3 }, [601003] = { label = "NUOC", tier = 3 },
+    [103003] = { label = "AWM", tier = 1, slot = 22, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AWM.Icon_WEP_AWM" },
+    [103012] = { label = "AMR", tier = 1, slot = 22, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AMR.Icon_WEP_AMR" },
+    [101005] = { label = "GROZA", tier = 1, slot = 4, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_GROZA.Icon_WEP_GROZA" },
+    [105010] = { label = "MG3", tier = 1, slot = 24, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_MG3.Icon_WEP_MG3" },
+    [502003] = { label = "NON 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv3.Icon_Helmet_Lv3" },
+    [502005] = { label = "NON 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv3.Icon_Helmet_Lv3" },
+    [503003] = { label = "GIAP 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Armor_Lv3.Icon_Armor_Lv3" },
+    [501003] = { label = "BALO 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv3_A.Icon_Bag_Lv3_A" },
+    [501006] = { label = "BALO 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv3_A.Icon_Bag_Lv3_A" },
+    [203005] = { label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
+    [20300500] = { label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
+    [203006] = { label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
+    [101004] = { label = "M416", tier = 2, slot = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M416.Icon_WEP_M416" },
+    [101001] = { label = "AKM", tier = 2, slot = 23, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AK47.Icon_WEP_AK47" },
+    [101003] = { label = "SCAR-L", tier = 2, slot = 5, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SCAR.Icon_WEP_SCAR" },
+    [103002] = { label = "M24", tier = 2, slot = 6, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M24.Icon_WEP_M24" },
+    [103001] = { label = "KAR98K", tier = 2, slot = 0, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Kar98k.Icon_WEP_Kar98k" },
+    [101008] = { label = "M762", tier = 2, slot = 14, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_M762.Icon_WEP_M762" },
+    [102105] = { label = "P90", tier = 2, slot = 17, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_P90.Icon_WEP_P90" },
+    [102002] = { label = "UMP45", tier = 2, slot = 17, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_UMP45.Icon_WEP_UMP45" },
+    [104004] = { label = "DBS", tier = 2, slot = 7, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_DP12.Icon_WEP_DP12" },
+    [104003] = { label = "S12K", tier = 2, slot = 7, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_S12K.Icon_WEP_S12K" },
+    [203015] = { label = "6X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_6X.Icon_MZJ_6X" },
+    [20301500] = { label = "6X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_6X.Icon_MZJ_6X" },
+    [203004] = { label = "4X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_4X.Icon_MZJ_4X" },
+    [20300400] = { label = "4X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_4X.Icon_MZJ_4X" },
+    [203014] = { label = "3X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_3X.Icon_MZJ_3X" },
+    [20301400] = { label = "3X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_3X.Icon_MZJ_3X" },
+    [602004] = { label = "BOM", tier = 3, slot = 18, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Grenade.Icon_WEP_Grenade" },
+    [60200400] = { label = "BOM", tier = 3, slot = 18, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Grenade.Icon_WEP_Grenade" },
+    [602002] = { label = "SMOKE", tier = 3, slot = 19, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SmokeBomb.Icon_WEP_SmokeBomb" },
+    [60200200] = { label = "SMOKE", tier = 3, slot = 19, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_SmokeBomb.Icon_WEP_SmokeBomb" },
+    [602003] = { label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
+    [602005] = { label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
+    [60200300] = { label = "LUA", tier = 3, slot = 20, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb" },
+    [601005] = { label = "MEDKIT", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_MedKit.Icon_Supply_MedKit" },
+    [601001] = { label = "FIRST AID", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_FirstAidKit.Icon_Supply_FirstAidKit" },
+    [601006] = { label = "ADRENALINE", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Adrenaline.Icon_Supply_Adrenaline" },
+    [601003] = { label = "NUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_EnergyDrink.Icon_Supply_EnergyDrink" },
   }
   local LOOT_NAMEMAP = {
-    { "wep_awm", "AWM", 1 }, { "wep_amr", "AMR", 1 }, { "wep_groza", "GROZA", 1 }, { "wep_mg3", "MG3", 1 },
-    { "helmet_lv3", "NON 3", 1 }, { "armor_lv3", "GIAP 3", 1 }, { "vest_3", "GIAP 3", 1 }, { "bag_lv3", "BALO 3", 1 },
-    { "mzj_8x", "8X", 1 },
-    { "wep_m416", "M416", 2 }, { "wep_ak47", "AKM", 2 }, { "wep_scar", "SCAR-L", 2 },
-    { "wep_m24", "M24", 2 }, { "wep_p90", "P90", 2 }, { "wep_ump", "UMP45", 2 },
-    { "wep_dp12", "DBS", 2 }, { "wep_s12k", "S12K", 2 },
-    { "mzj_6x", "6X", 3 }, { "mzj_4x", "4X", 3 }, { "mzj_3x", "3X", 3 },
-    { "boost_mkit", "MEDKIT", 3 }, { "firstaid", "FIRST AID", 3 }, { "first_aid", "FIRST AID", 3 },
-    { "adrenaline", "ADRENALINE", 3 }, { "boost_drink", "NUOC", 3 }, { "boost_pills", "THUOC", 3 },
-    { "wep_grenade", "BOM", 3 }, { "smokebomb", "SMOKE", 3 }, { "firebomb", "LUA", 3 },
+    { "wep_awm", 103003 }, { "wep_amr", 103012 }, { "wep_groza", 101005 }, { "wep_mg3", 105010 },
+    { "helmet_lv3", 502003 }, { "armor_lv3", 503003 }, { "vest_3", 503003 }, { "bag_lv3", 501003 },
+    { "mzj_8x", 203005 },
+    { "wep_m416", 101004 }, { "wep_ak47", 101001 }, { "wep_scar", 101003 },
+    { "wep_m24", 103002 }, { "wep_p90", 102105 }, { "wep_ump", 102002 },
+    { "wep_dp12", 104004 }, { "wep_s12k", 104003 },
+    { "mzj_6x", 203015 }, { "mzj_4x", 203004 }, { "mzj_3x", 203014 },
+    { "boost_mkit", 601005 }, { "firstaid", 601001 }, { "first_aid", 601001 },
+    { "adrenaline", 601006 }, { "boost_drink", 601003 },
+    { "wep_grenade", 602004 }, { "smokebomb", 602002 }, { "firebomb", 602003 },
   }
+  local gameTexCache = {}
+  local function loadLootTex(def)
+    if not def then return nil end
+    if def.icon then
+      local c = gameTexCache[def.icon]
+      if c ~= nil then
+        if c ~= false and g_HackShooterVIP_ESPValid(c) then return c end
+      else
+        local o = nil
+        pcall(function()
+          if slua and type(slua.loadObject) == "function" then o = slua.loadObject(def.icon) end
+        end)
+        if o and g_HackShooterVIP_ESPValid(o) then
+          gameTexCache[def.icon] = o
+          return o
+        end
+        gameTexCache[def.icon] = false
+      end
+    end
+    if def.slot then
+      local U = rawget(_G, "xerr0rUI")
+      local t = (type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset("typ_w_" .. tostring(def.slot)) or nil
+      if t and g_HackShooterVIP_ESPValid(t) then return t end
+    end
+    return nil
+  end
   local TIER_COLS = {
     [1] = g_HackShooterVIP_ESPColor(1.0, 0.84, 0.0, 1.0),
     [2] = g_HackShooterVIP_ESPColor(0.0, 0.90, 1.0, 1.0),
@@ -7410,8 +7456,8 @@ do
   local BOM_RED = g_HackShooterVIP_ESPColor(1.0, 0.20, 0.20, 1.0)
   local MOL_ORANGE = g_HackShooterVIP_ESPColor(1.0, 0.55, 0.10, 1.0)
 
-  local lootCache = { items = {}, scanAt = -999, pool = {}, clsCache = {} }
-  local grenCache = { items = {}, scanAt = -999, pool = {}, banner = nil, clsCache = {} }
+  local lootCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, clsCache = {} }
+  local grenCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, banner = nil, clsCache = {} }
 
   local function resolveCls(cache, path, shortName)
     local key = path or shortName
@@ -7465,7 +7511,7 @@ do
     local low = string.lower(nStr)
     for _, pair in ipairs(LOOT_NAMEMAP) do
       if string.find(low, pair[1], 1, true) then
-        return { label = pair[2], tier = pair[3] }
+        return LOOT_DEFS[pair[2]]
       end
     end
     return nil
@@ -7474,6 +7520,7 @@ do
   function ESPShared.UpdateLootESP(pc, myLoc, canvas, now, opt)
     if not (opt and opt.ItemESP == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
       for _, w in pairs(lootCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+      for _, iw in pairs(lootCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       return
     end
     local maxM = math.max(10, math.min(60, tonumber(opt.ItemDist) or 30))
@@ -7504,7 +7551,7 @@ do
                 if distM > maxM then return end
                 local def = resolveLootDef(a)
                 if def then
-                  list[#list + 1] = { loc = loc, label = def.label, tier = def.tier, dist = distM }
+                  list[#list + 1] = { loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
                 end
               end)
             end
@@ -7525,10 +7572,24 @@ do
         local px, py = raw.X * sx + ox, raw.Y * sy + oy
         if px > minX + 16 and px < maxX - 16 and py > minY + 12 and py < maxY - 12 then
           used = used + 1
+          local tex = loadLootTex(it.def)
+          local iw = lootCache.iconPool[used]
+          if tex then
+            iw = iw or ESPShared.NewImageData(canvas)
+            lootCache.iconPool[used] = iw
+            if iw then
+              local isWide = (it.def and it.def.slot ~= nil and it.def.slot ~= 18 and it.def.slot ~= 19 and it.def.slot ~= 20)
+              local dw = isWide and 34.0 or 22.0
+              local dh = isWide and 14.0 or 22.0
+              ESPShared.PlaceImage(iw, tex, px - dw * 0.5, py - dh - 2.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
+            end
+          elseif iw then
+            g_HackShooterVIP_ESPSetWidgetShown(iw, false)
+          end
           local w = lootCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
           lootCache.pool[used] = w
           if w then
-            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py, 0.5, 8, 0.5)
+            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py + 4.0, 0.0, 8, 0.5)
             local col = TIER_COLS[it.tier] or TIER_COLS[3]
             if w.LastTier ~= it.tier then
               w.LastTier = it.tier
@@ -7541,11 +7602,15 @@ do
     for i = used + 1, #lootCache.pool do
       g_HackShooterVIP_ESPSetWidgetShown(lootCache.pool[i], false)
     end
+    for i = used + 1, #lootCache.iconPool do
+      g_HackShooterVIP_ESPSetWidgetShown(lootCache.iconPool[i], false)
+    end
   end
 
   function ESPShared.UpdateGrenadeAlert(pc, myLoc, canvas, now, opt)
     if not (opt and opt.GrenadeAlert == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
       for _, w in pairs(grenCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+      for _, iw in pairs(grenCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
       return
     end
@@ -7618,12 +7683,24 @@ do
         local px, py = raw.X * sx + ox, raw.Y * sy + oy
         if px > minX + 12 and px < maxX - 12 and py > minY + 12 and py < maxY - 12 then
           used = used + 1
+          local col = (it.kind == "LUA") and MOL_ORANGE or BOM_RED
+          local gDef = LOOT_DEFS[it.kind == "LUA" and 602003 or 602004]
+          local gtex = loadLootTex(gDef)
+          local iw = grenCache.iconPool[used]
+          if gtex then
+            iw = iw or ESPShared.NewImageData(canvas)
+            grenCache.iconPool[used] = iw
+            if iw then
+              ESPShared.PlaceImage(iw, gtex, px - 11.0, py - 24.0, 22.0, 22.0, col, "GREN_" .. it.kind)
+            end
+          elseif iw then
+            g_HackShooterVIP_ESPSetWidgetShown(iw, false)
+          end
           local w = grenCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
           grenCache.pool[used] = w
           if w then
             local lbl = (it.kind == "LUA") and string.format("[! LUA !] %dM", math.floor(it.dist + 0.5)) or string.format("[! BOM !] %dM", math.floor(it.dist + 0.5))
-            g_HackShooterVIP_ESPPlaceText(w, lbl, px, py, 0.5, 10, 0.5)
-            local col = (it.kind == "LUA") and MOL_ORANGE or BOM_RED
+            g_HackShooterVIP_ESPPlaceText(w, lbl, px, py + 4.0, 0.0, 10, 0.5)
             if w.LastKind ~= it.kind then
               w.LastKind = it.kind
               pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
@@ -7634,6 +7711,9 @@ do
     end
     for i = used + 1, #grenCache.pool do
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.pool[i], false)
+    end
+    for i = used + 1, #grenCache.iconPool do
+      g_HackShooterVIP_ESPSetWidgetShown(grenCache.iconPool[i], false)
     end
     if nearestDanger and nearestDanger.dist <= 28.0 then
       grenCache.banner = grenCache.banner or g_HackShooterVIP_ESPNewTextData(canvas)
