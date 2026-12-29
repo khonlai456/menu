@@ -51,6 +51,9 @@ targets:
         SWIFT_VERSION: "5.0"
         CLANG_CXX_LANGUAGE_STANDARD: "c++20"
         CLANG_ENABLE_MODULES: YES
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/DeltaForceTool/Bridges/PubgmOverlay/ImGui"
         SWIFT_OBJC_BRIDGING_HEADER: DeltaForceTool/Bridges/DeltaForceTool-Bridging-Header.h
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"

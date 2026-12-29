@@ -18,44 +18,196 @@
 
 namespace re_tempmail {
 
-/**
- * PUBGM 4.7.0 offsets inside the 31 CustomVM-virtualized functions (__RTCODE
- * 0x100f70000..0x103108000). FILL: resolve via Frida Interceptor on
- * MemoryReader::read_bytes or __RTCODE devirtualization.
- */
 namespace pubgm_offsets {
-constexpr uintptr_t kGWorld = 0x0; // FILL: ShadowTrackerEx UWorld/GWorld
-constexpr uintptr_t kGNames = 0x0; // FILL: FNamePool / GNames
-constexpr uintptr_t kPersistentLevel = 0x0; // FILL: UWorld::PersistentLevel
-constexpr uintptr_t kActorArray = 0x0; // FILL: ULevel::Actors (TArray<AActor*>)
-constexpr uintptr_t kActorCount = 0x8; // TArray::Count
-constexpr uintptr_t kRootComponent = 0x0; // FILL: AActor::RootComponent
-constexpr uintptr_t kRelativeLocation =
-    0x0; // FILL: USceneComponent::RelativeLocation
-constexpr uintptr_t kPlayerHealth = 0x0; // FILL: ASTExtraCharacter::Health
-constexpr uintptr_t kPlayerTeamId = 0x0; // FILL: ASTExtraCharacter::TeamID
-constexpr uintptr_t kPlayerIsAI = 0x0;   // FILL: ASTExtraCharacter::bIsAI
-constexpr uintptr_t kViewMatrix =
-    0x0; // FILL: PlayerCameraManager / ViewProjection
-constexpr uintptr_t kSilentAimHook =
-    0x0; // FILL: BreakpointSilentAim target instruction VA
+// Verified from TYP/Project/Engine/ImGuiDrawView.mm & ESP.mm (PUBGM 4.7.0)
+constexpr uintptr_t kGEngineGlobal = 0x0ACC4680;       // Global (ig) GEngine*
+constexpr uintptr_t kGUObjectArrayGlobal = 0x0A87AC70; // Global (ig)
+constexpr uintptr_t kGUObjectArrayKR = 0x0AA5C770;     // KR
+constexpr uintptr_t kGUObjectArrayTW = 0x0AA36670;     // TW (rekoo)
+constexpr uintptr_t kGUObjectArrayVN = 0x0AAAC2E8;     // VN (vng)
+constexpr uintptr_t kEngineGameViewport = 0x0810;      // UEngine::GameViewport
+constexpr uintptr_t kViewportWorld = 0x0078;           // UGameViewportClient::World
+
+// Verified from TYP/Project/Offset/Offset.hpp & PUBGM_SAQER_Engine_classes.hpp
+constexpr uintptr_t kPersistentLevel = 0x0030;         // UWorld::PersistentLevel
+constexpr uintptr_t kNetDriver = 0x0038;               // UWorld::NetDriver
+constexpr uintptr_t kServerConnection = 0x0078;        // UNetDriver::ServerConnection
+constexpr uintptr_t kNetPlayerController = 0x0098;     // UNetConnection::OwningActor
+constexpr uintptr_t kControllerPawn = 0x04B8;          // AController::Pawn
+constexpr uintptr_t kPlayerCameraManager = 0x0548;     // APlayerController::PlayerCameraManager
+constexpr uintptr_t kCameraCachePOV = 0x0530;          // CameraCache (0x0520) + POV (0x0010)
+
+constexpr uintptr_t kActorArray = 0x00A0;              // ULevel::Actors (TArray<AActor*>)
+constexpr uintptr_t kActorCount = 0x00A8;              // TArray::Count
+constexpr uintptr_t kLevelOwningWorld = 0x00C0;        // ULevel::OwningWorld
+
+constexpr uintptr_t kRootComponent = 0x0208;           // AActor::RootComponent
+constexpr uintptr_t kRelativeLocation = 0x01E4;        // USceneComponent::RelativeLocation
+constexpr uintptr_t kComponentVelocity = 0x02C0;       // USceneComponent::ComponentVelocity
+
+constexpr uintptr_t kPlayerHealth = 0x0E70;            // STExtraCharacter::Health
+constexpr uintptr_t kPlayerHealthMax = 0x0E74;         // STExtraCharacter::HealthMax
+constexpr uintptr_t kPlayerDead = 0x0E8C;              // STExtraCharacter::bDead
+constexpr uintptr_t kPlayerTeamId = 0x09A8;            // UAECharacter::TeamID
+constexpr uintptr_t kPlayerIsAI = 0x0A50;              // UAECharacter::bIsAI
+constexpr uintptr_t kNearDeathBreath = 0x1CB0;         // STExtraBaseCharacter::NearDeathBreath
 } // namespace pubgm_offsets
 
-inline bool world_to_screen(const Vec3 &world, const Matrix4x4 &view_proj,
-                            float screen_w, float screen_h,
-                            Vec2 &out_screen) noexcept {
-  const float *m = view_proj.m;
-  float w = m[3] * world.x + m[7] * world.y + m[11] * world.z + m[15];
-  if (w < 0.01f || !std::isfinite(w)) {
+struct CameraPOV {
+  Vec3 location{};
+  Vec3 location_local{};
+  Vec3 rotation{}; // x=Pitch, y=Yaw, z=Roll (degrees)
+  float fov = 90.0f;
+};
+
+static bool validate_uworld(const MemoryReader &reader, uintptr_t world) {
+  if (!MemoryReader::is_valid_ptr(world))
     return false;
+  uintptr_t level = reader.read_or<uintptr_t>(world + pubgm_offsets::kPersistentLevel);
+  if (!MemoryReader::is_valid_ptr(level))
+    return false;
+  uintptr_t owning = reader.read_or<uintptr_t>(level + pubgm_offsets::kLevelOwningWorld);
+  return owning == world;
+}
+
+static uintptr_t g_cached_uengine_addr = 0;
+
+static uintptr_t resolve_uworld(const MemoryReader &reader) {
+  if (!reader.is_attached() || reader.module_base() == 0)
+    return 0;
+
+  // Fast path: cached UEngine*
+  if (MemoryReader::is_valid_ptr(g_cached_uengine_addr)) {
+    uintptr_t vp = reader.read_or<uintptr_t>(g_cached_uengine_addr + pubgm_offsets::kEngineGameViewport);
+    if (MemoryReader::is_valid_ptr(vp)) {
+      uintptr_t w = reader.read_or<uintptr_t>(vp + pubgm_offsets::kViewportWorld);
+      if (validate_uworld(reader, w))
+        return w;
+    }
+    g_cached_uengine_addr = 0;
   }
 
-  float x = m[0] * world.x + m[4] * world.y + m[8] * world.z + m[12];
-  float y = m[1] * world.x + m[5] * world.y + m[9] * world.z + m[13];
+  // Direct Global GEngine pointer
+  uintptr_t g_engine = reader.read_or<uintptr_t>(reader.module_base() + pubgm_offsets::kGEngineGlobal);
+  if (MemoryReader::is_valid_ptr(g_engine)) {
+    uintptr_t vp = reader.read_or<uintptr_t>(g_engine + pubgm_offsets::kEngineGameViewport);
+    if (MemoryReader::is_valid_ptr(vp)) {
+      uintptr_t w = reader.read_or<uintptr_t>(vp + pubgm_offsets::kViewportWorld);
+      if (validate_uworld(reader, w)) {
+        g_cached_uengine_addr = g_engine;
+        return w;
+      }
+    }
+  }
 
-  float inv_w = 1.0f / w;
-  out_screen.x = (screen_w * 0.5f) + (x * inv_w) * (screen_w * 0.5f);
-  out_screen.y = (screen_h * 0.5f) - (y * inv_w) * (screen_h * 0.5f);
+  // Fallback: scan GUObjectArray across Global / VN / KR / TW for UEngine
+  const uintptr_t guobj_offsets[] = {
+      pubgm_offsets::kGUObjectArrayGlobal,
+      pubgm_offsets::kGUObjectArrayVN,
+      pubgm_offsets::kGUObjectArrayKR,
+      pubgm_offsets::kGUObjectArrayTW,
+  };
+  for (uintptr_t off : guobj_offsets) {
+    uintptr_t objs_ptr = reader.read_or<uintptr_t>(reader.module_base() + off + 0x10);
+    int32_t num_elems = reader.read_or<int32_t>(reader.module_base() + off + 0x1C);
+    if (!MemoryReader::is_valid_ptr(objs_ptr) || num_elems <= 0 || num_elems > 500000)
+      continue;
+
+    constexpr int32_t kBatch = 512;
+    struct RawFUObjectItem {
+      uintptr_t obj;
+      int32_t flags;
+      int32_t cluster;
+      int32_t serial;
+      int32_t pad;
+    };
+    std::vector<RawFUObjectItem> items(kBatch);
+    int32_t limit = std::min<int32_t>(num_elems, 65536);
+    for (int32_t base = 0; base < limit; base += kBatch) {
+      int32_t count = std::min<int32_t>(kBatch, limit - base);
+      if (!reader.read_bytes(objs_ptr + static_cast<size_t>(base) * sizeof(RawFUObjectItem),
+                             items.data(),
+                             static_cast<size_t>(count) * sizeof(RawFUObjectItem))) {
+        continue;
+      }
+      for (int32_t i = 0; i < count; ++i) {
+        uintptr_t obj = items[i].obj;
+        if (!MemoryReader::is_valid_ptr(obj))
+          continue;
+        uintptr_t vp = reader.read_or<uintptr_t>(obj + pubgm_offsets::kEngineGameViewport);
+        if (!MemoryReader::is_valid_ptr(vp))
+          continue;
+        uintptr_t w = reader.read_or<uintptr_t>(vp + pubgm_offsets::kViewportWorld);
+        if (validate_uworld(reader, w)) {
+          g_cached_uengine_addr = obj;
+          return w;
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+static bool read_camera_pov(const MemoryReader &reader, uintptr_t uworld,
+                            CameraPOV &out_pov, uintptr_t *out_local_pawn) {
+  if (!MemoryReader::is_valid_ptr(uworld))
+    return false;
+  uintptr_t net_driver = reader.read_or<uintptr_t>(uworld + pubgm_offsets::kNetDriver);
+  if (!MemoryReader::is_valid_ptr(net_driver))
+    return false;
+  uintptr_t conn = reader.read_or<uintptr_t>(net_driver + pubgm_offsets::kServerConnection);
+  if (!MemoryReader::is_valid_ptr(conn))
+    return false;
+  uintptr_t pc = reader.read_or<uintptr_t>(conn + pubgm_offsets::kNetPlayerController);
+  if (!MemoryReader::is_valid_ptr(pc))
+    return false;
+
+  if (out_local_pawn) {
+    *out_local_pawn = reader.read_or<uintptr_t>(pc + pubgm_offsets::kControllerPawn);
+  }
+
+  uintptr_t cam_mgr = reader.read_or<uintptr_t>(pc + pubgm_offsets::kPlayerCameraManager);
+  if (!MemoryReader::is_valid_ptr(cam_mgr))
+    return false;
+
+  if (!reader.read(cam_mgr + pubgm_offsets::kCameraCachePOV, out_pov))
+    return false;
+
+  return std::isfinite(out_pov.fov) && out_pov.fov > 1.0f && out_pov.fov < 179.0f;
+}
+
+inline bool world_to_screen_pov(const Vec3 &world, const CameraPOV &pov,
+                                float screen_w, float screen_h,
+                                Vec2 &out_screen) noexcept {
+  constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+  float rad_p = pov.rotation.x * kDegToRad;
+  float rad_y = pov.rotation.y * kDegToRad;
+  float rad_r = pov.rotation.z * kDegToRad;
+
+  float sp = std::sinf(rad_p), cp = std::cosf(rad_p);
+  float sy = std::sinf(rad_y), cy = std::cosf(rad_y);
+  float sr = std::sinf(rad_r), cr = std::cosf(rad_r);
+
+  Vec3 axis_x{cp * cy, cp * sy, sp};
+  Vec3 axis_y{sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp};
+  Vec3 axis_z{-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp};
+
+  Vec3 delta{world.x - pov.location.x, world.y - pov.location.y, world.z - pov.location.z};
+  float tx = delta.x * axis_y.x + delta.y * axis_y.y + delta.z * axis_y.z;
+  float ty = delta.x * axis_z.x + delta.y * axis_z.y + delta.z * axis_z.z;
+  float tz = delta.x * axis_x.x + delta.y * axis_x.y + delta.z * axis_x.z;
+
+  if (tz < 1.0f || !std::isfinite(tz))
+    return false;
+
+  float half_w = screen_w * 0.5f;
+  float half_h = screen_h * 0.5f;
+  float tan_half_fov = std::tanf(pov.fov * 0.5f * kDegToRad);
+  if (tan_half_fov <= 0.001f)
+    return false;
+
+  out_screen.x = half_w + tx * (half_w / tan_half_fov) / tz;
+  out_screen.y = half_h - ty * (half_w / tan_half_fov) / tz;
   return std::isfinite(out_screen.x) && std::isfinite(out_screen.y);
 }
 
@@ -68,15 +220,21 @@ void read_ue4_actors(const MemoryReader &reader, const Vec3 &local_pos,
                      std::vector<WorldItemEntity> &out_items) {
   out_players.clear();
   out_items.clear();
-  if (!reader.is_attached() || pubgm_offsets::kGWorld == 0 ||
-      pubgm_offsets::kActorArray == 0) {
+  if (!reader.is_attached()) {
     return;
   }
 
-  uintptr_t uworld =
-      reader.read_or<uintptr_t>(reader.module_base() + pubgm_offsets::kGWorld);
+  uintptr_t uworld = resolve_uworld(reader);
   if (!MemoryReader::is_valid_ptr(uworld))
     return;
+
+  CameraPOV pov{};
+  uintptr_t local_pawn = 0;
+  bool has_pov = read_camera_pov(reader, uworld, pov, &local_pawn);
+  Vec3 ref_pos = has_pov ? pov.location : local_pos;
+  int32_t local_team = MemoryReader::is_valid_ptr(local_pawn)
+                           ? reader.read_or<int32_t>(local_pawn + pubgm_offsets::kPlayerTeamId, -1)
+                           : -1;
 
   uintptr_t level =
       reader.read_or<uintptr_t>(uworld + pubgm_offsets::kPersistentLevel);
@@ -85,8 +243,8 @@ void read_ue4_actors(const MemoryReader &reader, const Vec3 &local_pos,
 
   uintptr_t actors_ptr =
       reader.read_or<uintptr_t>(level + pubgm_offsets::kActorArray);
-  int32_t actor_count = reader.read_or<int32_t>(
-      level + pubgm_offsets::kActorArray + pubgm_offsets::kActorCount);
+  int32_t actor_count =
+      reader.read_or<int32_t>(level + pubgm_offsets::kActorCount);
   if (!MemoryReader::is_valid_ptr(actors_ptr) || actor_count <= 0 ||
       actor_count > 4096) {
     return;
@@ -99,8 +257,22 @@ void read_ue4_actors(const MemoryReader &reader, const Vec3 &local_pos,
   }
 
   for (uintptr_t actor : actor_ptrs) {
-    if (!MemoryReader::is_valid_ptr(actor))
+    if (!MemoryReader::is_valid_ptr(actor) || actor == local_pawn)
       continue;
+
+    float health = reader.read_or<float>(actor + pubgm_offsets::kPlayerHealth, -1.0f);
+    float health_max = reader.read_or<float>(actor + pubgm_offsets::kPlayerHealthMax, -1.0f);
+    if (!std::isfinite(health) || health <= 0.0f || health_max <= 0.0f || health_max > 500.0f)
+      continue;
+
+    uint8_t is_dead = reader.read_or<uint8_t>(actor + pubgm_offsets::kPlayerDead, 0);
+    if (is_dead != 0)
+      continue;
+
+    int32_t team_id = reader.read_or<int32_t>(actor + pubgm_offsets::kPlayerTeamId, 0);
+    if (local_team >= 0 && team_id == local_team)
+      continue;
+
     uintptr_t root =
         reader.read_or<uintptr_t>(actor + pubgm_offsets::kRootComponent);
     if (!MemoryReader::is_valid_ptr(root))
@@ -110,33 +282,25 @@ void read_ue4_actors(const MemoryReader &reader, const Vec3 &local_pos,
     if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z))
       continue;
 
-    float dx = pos.x - local_pos.x;
-    float dy = pos.y - local_pos.y;
-    float dz = pos.z - local_pos.z;
+    float dx = pos.x - ref_pos.x;
+    float dy = pos.y - ref_pos.y;
+    float dz = pos.z - ref_pos.z;
     float dist_m = std::sqrt(dx * dx + dy * dy + dz * dz) * 0.01f;
+    if (dist_m < 0.5f || dist_m > 1000.0f)
+      continue;
 
-    // Actor classification via FName (kGNames) -> STExtraPlayerCharacter /
-    // Vehicle / PickUp / Grenade / AirAttackBomb
     PlayerEntity p{};
     p.address = actor;
     p.world_pos = pos;
     p.head_pos = {pos.x, pos.y, pos.z + 75.0f};
-    p.health = (pubgm_offsets::kPlayerHealth != 0)
-                   ? reader.read_or<float>(actor + pubgm_offsets::kPlayerHealth,
-                                           100.0f)
-                   : 100.0f;
-    p.team_id =
-        (pubgm_offsets::kPlayerTeamId != 0)
-            ? reader.read_or<int32_t>(actor + pubgm_offsets::kPlayerTeamId, 0)
-            : 0;
-    p.is_bot = (pubgm_offsets::kPlayerIsAI != 0)
-                   ? (reader.read_or<uint8_t>(
-                          actor + pubgm_offsets::kPlayerIsAI, 0) != 0)
-                   : false;
+    p.velocity = reader.read_or<Vec3>(root + pubgm_offsets::kComponentVelocity);
+    p.health = health;
+    p.max_health = health_max;
+    p.team_id = team_id;
+    p.is_bot = reader.read_or<uint8_t>(actor + pubgm_offsets::kPlayerIsAI, 0) != 0;
+    p.is_knocked = reader.read_or<float>(actor + pubgm_offsets::kNearDeathBreath, 100.0f) < 100.0f;
     p.distance = dist_m;
-    if (p.health > 0.0f) {
-      out_players.push_back(std::move(p));
-    }
+    out_players.push_back(std::move(p));
   }
 }
 
@@ -145,14 +309,14 @@ static uintptr_t g_locked_target_addr = 0;
 bool find_best_aim_target(const ModConfig &cfg, const MemoryReader &reader,
                           const std::vector<PlayerEntity> &players,
                           float screen_w, float screen_h, Vec2 &out_target_2d) {
-  if (!cfg.enableaimbot || !reader.is_attached() ||
-      pubgm_offsets::kViewMatrix == 0) {
+  if (!cfg.enableaimbot || !reader.is_attached()) {
     g_locked_target_addr = 0;
     return false;
   }
 
-  Matrix4x4 vp{};
-  if (!reader.read(reader.module_base() + pubgm_offsets::kViewMatrix, vp)) {
+  uintptr_t uworld = resolve_uworld(reader);
+  CameraPOV pov{};
+  if (!MemoryReader::is_valid_ptr(uworld) || !read_camera_pov(reader, uworld, pov, nullptr)) {
     return false;
   }
 
@@ -188,7 +352,7 @@ bool find_best_aim_target(const ModConfig &cfg, const MemoryReader &reader,
       if (cfg.skipinvisible && !p.is_visible)
         break;
       Vec2 aim_2d{};
-      if (world_to_screen(compute_aim_point(p), vp, screen_w, screen_h, aim_2d)) {
+      if (world_to_screen_pov(compute_aim_point(p), pov, screen_w, screen_h, aim_2d)) {
         float d = std::hypot(aim_2d.x - cx, aim_2d.y - cy);
         if (d <= cfg.aimbotfov * 1.25f) {
           out_target_2d = aim_2d;
@@ -213,7 +377,7 @@ bool find_best_aim_target(const ModConfig &cfg, const MemoryReader &reader,
       continue;
 
     Vec2 aim_2d{};
-    if (!world_to_screen(compute_aim_point(p), vp, screen_w, screen_h, aim_2d))
+    if (!world_to_screen_pov(compute_aim_point(p), pov, screen_w, screen_h, aim_2d))
       continue;
 
     float d = std::hypot(aim_2d.x - cx, aim_2d.y - cy);
@@ -256,10 +420,10 @@ void render_esp_and_menu(ModConfig &cfg, const MemoryReader &reader,
   }
 
   // 2. ESP Overlay (when not disabled)
-  if (!cfg.disableesp && reader.is_attached() &&
-      pubgm_offsets::kViewMatrix != 0) {
-    Matrix4x4 vp{};
-    if (reader.read(reader.module_base() + pubgm_offsets::kViewMatrix, vp)) {
+  if (!cfg.disableesp && reader.is_attached()) {
+    uintptr_t uworld = resolve_uworld(reader);
+    CameraPOV pov{};
+    if (MemoryReader::is_valid_ptr(uworld) && read_camera_pov(reader, uworld, pov, nullptr)) {
       int nearby_count = 0;
       for (const auto &p : players) {
         float max_dist =
@@ -269,9 +433,9 @@ void render_esp_and_menu(ModConfig &cfg, const MemoryReader &reader,
         ++nearby_count;
 
         Vec2 feet_2d{}, head_2d{};
-        if (!world_to_screen(p.world_pos, vp, screen_w, screen_h, feet_2d))
+        if (!world_to_screen_pov(p.world_pos, pov, screen_w, screen_h, feet_2d))
           continue;
-        if (!world_to_screen(p.head_pos, vp, screen_w, screen_h, head_2d))
+        if (!world_to_screen_pov(p.head_pos, pov, screen_w, screen_h, head_2d))
           continue;
 
         float box_h = std::fabs(feet_2d.y - head_2d.y);
