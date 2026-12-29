@@ -1960,8 +1960,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchHipPrio = val
           return true
@@ -1982,8 +1982,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchHipBone = val
           return true
@@ -2167,8 +2167,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchSGPrio = val
           return true
@@ -2189,8 +2189,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchSGBone = val
           return true
@@ -2358,8 +2358,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchScopePrio = val
           return true
@@ -2380,8 +2380,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchScopeBone = val
           return true
@@ -2579,8 +2579,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchSniperPrio = val
           return true
@@ -2601,8 +2601,8 @@ do
           if val < 1 then
             val = 1
           end
-          if 4 < val then
-            val = 4
+          if 5 < val then
+            val = 5
           end
           featureState().GodV2.Data.AimTouchSniperBone = val
           return true
@@ -7673,6 +7673,11 @@ do
             pcall(function()
               if self.Image_Icon and self.Image_Icon.SetWidgetVisibility then self.Image_Icon:SetWidgetVisibility(visVal) end
               if self.Image_BG and self.Image_BG.SetWidgetVisibility then self.Image_BG:SetWidgetVisibility(visVal) end
+              local iconPath = LOOT_MARK_IDS[id]
+              if iconPath and self.Image_Icon and type(self.Image_Icon.SetBrushFromTexture) == "function" then
+                local tex = loadLootTex({ icon = iconPath })
+                if tex then self.Image_Icon:SetBrushFromTexture(tex, true) end
+              end
               local mc = self.SCMarkConfig
               if self.Text_Distance and self.Text_Distance.SetWidgetVisibility and mc and mc.CommonMarkConfig and mc.CommonMarkConfig.bDistance then
                 self.Text_Distance:SetWidgetVisibility(visVal)
@@ -7824,6 +7829,9 @@ do
       if not hidden and type(actor.IsPickupVisible) == "function" and actor:IsPickupVisible() == false then hidden = true end
       if not hidden and type(actor.CanBePickedUp) == "function" and actor:CanBePickedUp() == false then hidden = true end
       if not hidden and type(actor.IsHidden) == "function" and actor:IsHidden() == true then hidden = true end
+      if not hidden and type(actor.GetOwner) == "function" and actor:GetOwner() ~= nil then hidden = true end
+      if not hidden and type(actor.GetAttachParentActor) == "function" and actor:GetAttachParentActor() ~= nil then hidden = true end
+      if not hidden and actor.bActorEnableCollision == false then hidden = true end
       if not hidden and actor.RootComponent and (actor.RootComponent.bVisible == false or actor.RootComponent.bHiddenInGame == true) then hidden = true end
       if not hidden then
         local cnt = tonumber(actor.Count or actor.ItemCount or actor.Num)
@@ -9909,11 +9917,12 @@ do
       local FOV_RADIUS = fovVal / 100.0 * (viewportSize.X / 2.0)
       local bestTarget
       local bestScore = 99999999
-      local selected = _G.LunarFeatures.Settings.AimTarget
-      boneIdx = selected == 2 and 2 or selected == 3 and 5 or 1
-      local selBoneName = selected == 2 and "spine_03" or selected == 3 and "calf_l" or "head"
-      local v1Candidates = (selected == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" })
-        or (selected == 3 and { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "thigh_r", "Thigh_R" })
+      local selected = (isADS and _G.LunarFeatures and _G.LunarFeatures.GodV2 and _G.LunarFeatures.GodV2.Data and _G.LunarFeatures.GodV2.Data.AimTouchScopeBone) or _G.LunarFeatures.Settings.AimTarget
+      boneIdx = (selected == 2 and 2) or (selected == 3 and 3) or (selected == 4 and 4) or (selected == 5 and 5) or 1
+      local v1Candidates = (boneIdx == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" })
+        or (boneIdx == 3 and { "spine_01", "Spine_01", "pelvis", "Pelvis" })
+        or (boneIdx == 4 and { "pelvis", "Pelvis" })
+        or (boneIdx == 5 and { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "thigh_r", "Thigh_R" })
         or { "Head", "head", "head_01" }
       local v1Zero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or import("Vector")(0, 0, 0)
       local function resolveV1Bone(actor)
@@ -12783,15 +12792,22 @@ do
         if slua.isValid(mesh) then
           for _, bname in ipairs(boneCandidates) do
             pcall(function()
-              local exists = nil
-              if type(mesh.DoesSocketExist) == "function" then
-                exists = mesh:DoesSocketExist(bname)
-              elseif type(mesh.GetBoneIndex) == "function" then
-                exists = (tonumber(mesh:GetBoneIndex(bname)) or -1) >= 0
-              end
-              if exists ~= false and type(mesh.GetSocketLocation) == "function" then
+              if type(mesh.GetSocketLocation) == "function" then
                 local p = mesh:GetSocketLocation(bname)
                 if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+              end
+            end)
+            if pos then return pos end
+          end
+          if boneIdx ~= 1 then
+            pcall(function()
+              if type(mesh.GetSocketLocation) == "function" then
+                local hp = mesh:GetSocketLocation("head")
+                local pp = mesh:GetSocketLocation("pelvis")
+                if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
+                  local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
+                  pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
+                end
               end
             end)
             if pos then return pos end
@@ -12801,7 +12817,8 @@ do
           if type(actor.K2_GetActorLocation) == "function" then
             local p = actor:K2_GetActorLocation()
             if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then
-              local zOff = (boneIdx == 1 and 55) or (boneIdx == 2 and 18) or (boneIdx == 3 and 0) or (boneIdx == 4 and -10) or (boneIdx == 5 and -52) or 0
+              local zOff = (boneIdx == 1 and 55) or (boneIdx == 2 and 16) or (boneIdx == 3 and 0) or (boneIdx == 4 and -12) or (boneIdx == 5 and -52) or 0
+              if actor.bIsProne == true then zOff = 0 elseif actor.bIsCrouched == true then zOff = zOff * 0.55 end
               pos = { X = p.X, Y = p.Y, Z = p.Z + zOff }
             end
           end
