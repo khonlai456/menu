@@ -31,6 +31,11 @@ struct PatchHackView: View {
     @State private var customMenuURLText: String = UserDefaults.standard.string(forKey: PatchHackService.customMenuURLKey) ?? ""
     @State private var showsCustomMenuPicker = false
     @State private var customMenuFeedback: String?
+    @State private var selectedPubgMenuChoice: PubgMenuChoice = PatchHackService.selectedPubgMenu
+    @State private var customPubgMenuFileName: String = PatchHackService.customPubgMenuFilename
+    @State private var customPubgMenuURLText: String = UserDefaults.standard.string(forKey: PatchHackService.customPubgMenuURLKey) ?? ""
+    @State private var showsCustomPubgMenuPicker = false
+    @State private var customPubgMenuFeedback: String?
     @State private var showsLogs = false
 
     var body: some View {
@@ -44,6 +49,9 @@ struct PatchHackView: View {
                     targetsCard
                     if selectedBundleIDs.contains("com.garena.game.kgvn") {
                         lienQuanMenuCard
+                    }
+                    if selectedBundleIDs.contains("vn.vng.pubgmobile") {
+                        pubgMenuCard
                     }
                     actionsSection
                     infoCard
@@ -125,6 +133,27 @@ struct PatchHackView: View {
                 },
                 onCancel: {
                     showsCustomMenuPicker = false
+                }
+            )
+        }
+        .sheet(isPresented: $showsCustomPubgMenuPicker) {
+            FileDocumentPicker(
+                allowedContentTypes: [.data, .item],
+                copiesSelectedDocument: true,
+                allowsMultipleSelection: false,
+                onSelection: { urls in
+                    showsCustomPubgMenuPicker = false
+                    guard let first = urls.first else { return }
+                    do {
+                        let name = try PatchHackService.saveCustomPubgMenuFile(from: first)
+                        customPubgMenuFileName = name
+                        customPubgMenuFeedback = "Đã chọn: \(name)"
+                    } catch {
+                        customPubgMenuFeedback = "Lỗi đọc file: \(error.localizedDescription)"
+                    }
+                },
+                onCancel: {
+                    showsCustomPubgMenuPicker = false
                 }
             )
         }
@@ -330,6 +359,115 @@ struct PatchHackView: View {
 
                         if let customMenuFeedback {
                             Text(customMenuFeedback)
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.accent)
+                        }
+                    }
+                    .padding(12)
+                    .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+        }
+    }
+
+    private var pubgMenuCard: some View {
+        AppCard {
+            VStack(alignment: .leading, spacing: 12) {
+                AppSectionHeader(
+                    "Chọn Menu PUBG Mobile",
+                    subtitle: "Chọn preset menu tích hợp hoặc nạp file .lua / .3105"
+                )
+
+                ForEach(PubgMenuChoice.allCases) { choice in
+                    let isSelected = selectedPubgMenuChoice == choice
+                    Button {
+                        selectedPubgMenuChoice = choice
+                        PatchHackService.selectedPubgMenu = choice
+                        customPubgMenuFeedback = nil
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(isSelected ? AppTheme.accent : .secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(choice.displayName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                Text(choice.subtitle)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                        .padding(12)
+                        .background(
+                            Color.white.opacity(isSelected ? 0.10 : 0.04),
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if selectedPubgMenuChoice == .custom {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.zipper")
+                                .foregroundStyle(AppTheme.accent)
+                            Text(customPubgMenuFileName.isEmpty ? "Chưa chọn file (.lua / .3105)" : "File: \(customPubgMenuFileName)")
+                                .font(.caption)
+                                .foregroundStyle(customPubgMenuFileName.isEmpty ? Color.secondary : Color.white)
+                                .lineLimit(1)
+                            Spacer()
+                            if !customPubgMenuFileName.isEmpty {
+                                Button("Xoá") {
+                                    PatchHackService.clearCustomPubgMenuFile()
+                                    customPubgMenuFileName = ""
+                                    customPubgMenuFeedback = "Đã xoá file menu PUBG riêng"
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.red)
+                            }
+                        }
+
+                        Button {
+                            showsCustomPubgMenuPicker = true
+                        } label: {
+                            Label("Chọn File Menu (.lua / .3105)", systemImage: "folder.badge.plus")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(AppButtonStyle(kind: .secondary))
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Hoặc nhập Link tải Menu (.lua / .3105):")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                TextField("https://.../1.lua", text: $customPubgMenuURLText)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .font(.caption)
+                                    .padding(10)
+                                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                    .foregroundStyle(.white)
+
+                                Button("Lưu") {
+                                    let trimmed = customPubgMenuURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    if trimmed.isEmpty {
+                                        UserDefaults.standard.removeObject(forKey: PatchHackService.customPubgMenuURLKey)
+                                        customPubgMenuFeedback = "Đã xoá link menu PUBG"
+                                    } else if PatchHackService.validatedOnlineURL(trimmed) != nil {
+                                        UserDefaults.standard.set(trimmed, forKey: PatchHackService.customPubgMenuURLKey)
+                                        customPubgMenuFeedback = "Đã lưu link menu PUBG"
+                                    } else {
+                                        customPubgMenuFeedback = "Link không hợp lệ (cần http/https)"
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
+
+                        if let fb = customPubgMenuFeedback {
+                            Text(fb)
                                 .font(.caption2)
                                 .foregroundStyle(AppTheme.accent)
                         }

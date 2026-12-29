@@ -72,10 +72,37 @@ enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
     }
 }
 
+enum PubgMenuChoice: String, CaseIterable, Identifiable {
+    case victoryVIP = "victory_vip"
+    case owenNoAuth = "owen_v5"
+    case custom = "custom"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .victoryVIP: return "Victory VIP (Mặc định)"
+        case .owenNoAuth: return "OWEN V5 • No-Auth (Mới)"
+        case .custom: return "Menu Khác (File .lua / .3105)"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .victoryVIP: return "gtr_victory.lua • ModSkin, ESP Cờ/Item/Xe, Aim Scope"
+        case .owenNoAuth: return "owen_v5_noauth.lua + file mồi .pak • Mở khoá VIP"
+        case .custom: return "Nạp file .lua / .3105 hoặc link tải riêng"
+        }
+    }
+}
+
 enum PatchHackService {
     static let menuChoiceKey = "patchHack.lienQuanMenuChoice"
     static let customMenuFilenameKey = "patchHack.lienQuanCustomFilename"
     static let customMenuURLKey = "3105.online.url.lienquan"
+    static let pubgMenuChoiceKey = "patchHack.pubgMenuChoice"
+    static let customPubgMenuFilenameKey = "patchHack.pubgCustomFilename"
+    static let customPubgMenuURLKey = "3105.online.url.pubg"
     struct PakRemoteInfo {
         let fingerprint: String
         let contentLength: Int64
@@ -173,6 +200,46 @@ enum PatchHackService {
     static func clearCustomMenuFile() {
         try? FileManager.default.removeItem(at: customMenuFileURL)
         customMenuFilename = ""
+    }
+
+    static var selectedPubgMenu: PubgMenuChoice {
+        get {
+            let raw = UserDefaults.standard.string(forKey: pubgMenuChoiceKey) ?? PubgMenuChoice.victoryVIP.rawValue
+            return PubgMenuChoice(rawValue: raw) ?? .victoryVIP
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: pubgMenuChoiceKey)
+        }
+    }
+
+    static var customPubgMenuFilename: String {
+        get { UserDefaults.standard.string(forKey: customPubgMenuFilenameKey) ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: customPubgMenuFilenameKey) }
+    }
+
+    static var customPubgMenuFileURL: URL {
+        customMenuDirectory.appendingPathComponent("custom_pubg_menu.bin")
+    }
+
+    static func saveCustomPubgMenuFile(from sourceURL: URL) throws -> String {
+        let scoped = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { sourceURL.stopAccessingSecurityScopedResource() }
+        }
+        let data = try Data(contentsOf: sourceURL)
+        guard !data.isEmpty, data.count <= 0x600_0000 else {
+            throw PatchPackageError.sizeLimitExceeded
+        }
+        try FileManager.default.createDirectory(at: customMenuDirectory, withIntermediateDirectories: true)
+        try data.write(to: customPubgMenuFileURL, options: .atomic)
+        let name = sourceURL.lastPathComponent
+        customPubgMenuFilename = name
+        return name
+    }
+
+    static func clearCustomPubgMenuFile() {
+        try? FileManager.default.removeItem(at: customPubgMenuFileURL)
+        customPubgMenuFilename = ""
     }
 
     static var downloadURL: URL {
@@ -326,27 +393,138 @@ enum PatchHackService {
         onStep: ((String) -> Void)? = nil
     ) async -> ApplyOutcome {
         onPhase?(.downloading)
-        let loaded: (project: PatchProject, rawPackageURL: URL, fingerprint: String)
-        do {
-            loaded = try await loadDecodedProject(onProgress: onProgress)
-        } catch {
-            let failed = targets.map { PatchHackTargetResult.downloadFailed(target: $0, reason: error.localizedDescription) }
-            return ApplyOutcome(results: failed, fingerprint: "")
+        let needsLienQuan = targets.contains { $0.bundleID == "com.garena.game.kgvn" }
+        let needsPubg = targets.contains { $0.bundleID == "vn.vng.pubgmobile" }
+
+        var lqLoaded: (project: PatchProject, rawPackageURL: URL, fingerprint: String)?
+        var pubgLoaded: (project: PatchProject, rawPackageURL: URL, fingerprint: String)?
+        var combinedFingerprint = ""
+
+        if needsLienQuan {
+            do {
+                let loaded = try await loadDecodedProject(onProgress: onProgress)
+                lqLoaded = loaded
+                combinedFingerprint += loaded.fingerprint
+            } catch {
+                let failed = targets.map { PatchHackTargetResult.downloadFailed(target: $0, reason: error.localizedDescription) }
+                return ApplyOutcome(results: failed, fingerprint: "")
+            }
+        }
+
+        if needsPubg {
+            do {
+                let loaded = try await loadPubgProject(onProgress: onProgress)
+                pubgLoaded = loaded
+                combinedFingerprint += (combinedFingerprint.isEmpty ? "" : "|") + loaded.fingerprint
+            } catch {
+                if !needsLienQuan {
+                    let failed = targets.map { PatchHackTargetResult.downloadFailed(target: $0, reason: error.localizedDescription) }
+                    return ApplyOutcome(results: failed, fingerprint: "")
+                }
+            }
         }
 
         onPhase?(.installing)
         var results: [PatchHackTargetResult] = []
         for target in targets {
             onStep?(target.displayName)
-            let res = await applyProject(loaded.project, to: target, rawPackageURL: loaded.rawPackageURL, onStep: onStep)
-            results.append(res)
+            if target.bundleID == "vn.vng.pubgmobile", let pubg = pubgLoaded {
+                let res = await applyProject(pubg.project, to: target, rawPackageURL: pubg.rawPackageURL, onStep: onStep)
+                results.append(res)
+            } else if let lq = lqLoaded {
+                let res = await applyProject(lq.project, to: target, rawPackageURL: lq.rawPackageURL, onStep: onStep)
+                results.append(res)
+            } else {
+                results.append(.downloadFailed(target: target, reason: "Không nạp được gói menu cho \(target.displayName)"))
+            }
         }
 
         if let firstSuccess = results.first(where: \.isSuccess) {
             onPhase?(.launching)
             openApplicationForBundleID(firstSuccess.target.bundleID)
         }
-        return ApplyOutcome(results: results, fingerprint: loaded.fingerprint)
+        return ApplyOutcome(results: results, fingerprint: combinedFingerprint)
+    }
+
+    private static func loadPubgProject(onProgress: ((Double) -> Void)?) async throws -> (project: PatchProject, rawPackageURL: URL, fingerprint: String) {
+        let baitPakURL = Bundle.main.url(forResource: "res_pufferpatch_iospakXBpw82_5.0.0.21826", withExtension: "pak")
+        let baitPakData = baitPakURL.flatMap { try? Data(contentsOf: $0) }
+
+        func buildPubgProject(name: String, luaData: Data) -> PatchProject {
+            var rules: [PatchRule] = [
+                PatchRule(
+                    bundleID: "vn.vng.pubgmobile",
+                    relativePath: "Documents/ShadowTrackerExtra/Saved/Paks/puffer_temp/1.lua",
+                    replacementFilename: "1.lua",
+                    replacementData: luaData
+                )
+            ]
+            if let pakData = baitPakData, !pakData.isEmpty {
+                rules.append(
+                    PatchRule(
+                        bundleID: "vn.vng.pubgmobile",
+                        relativePath: "Documents/ShadowTrackerExtra/Saved/Paks/res_pufferpatch_iospakXBpw82_5.0.0.21826.pak",
+                        replacementFilename: "res_pufferpatch_iospakXBpw82_5.0.0.21826.pak",
+                        replacementData: pakData
+                    )
+                )
+            }
+            return PatchProject(
+                name: name,
+                bundleIdentifiers: ["vn.vng.pubgmobile"],
+                rules: rules
+            )
+        }
+
+        let rawURL = pakCacheDirectory.appendingPathComponent("pubg_active_menu.bin")
+        switch selectedPubgMenu {
+        case .victoryVIP:
+            if let url = Bundle.main.url(forResource: "gtr_victory", withExtension: "lua"),
+               let data = try? Data(contentsOf: url), !data.isEmpty {
+                onProgress?(1.0)
+                try? data.write(to: rawURL, options: .atomic)
+                let fp = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                return (buildPubgProject(name: "Victory VIP", luaData: data), rawURL, "victory-\(fp)")
+            }
+            return try await loadDecodedProject(onProgress: onProgress)
+
+        case .owenNoAuth:
+            guard let url = Bundle.main.url(forResource: "owen_v5_noauth", withExtension: "lua"),
+                  let data = try? Data(contentsOf: url), !data.isEmpty else {
+                throw NSError(domain: "PatchHackService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Thiếu owen_v5_noauth.lua trong bundle"])
+            }
+            onProgress?(1.0)
+            try? data.write(to: rawURL, options: .atomic)
+            let fp = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return (buildPubgProject(name: "OWEN V5 No-Auth", luaData: data), rawURL, "owen-\(fp)")
+
+        case .custom:
+            let data: Data
+            if let fileData = try? Data(contentsOf: customPubgMenuFileURL), !fileData.isEmpty {
+                onProgress?(1.0)
+                data = fileData
+            } else if let raw = UserDefaults.standard.string(forKey: customPubgMenuURLKey),
+                      let customURL = validatedOnlineURL(raw) {
+                let delegate = PakDownloadDelegate(onProgress: onProgress)
+                let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+                defer { session.invalidateAndCancel() }
+                let (fetched, _) = try await session.data(from: customURL)
+                data = fetched
+            } else {
+                throw NSError(
+                    domain: "PatchHackService",
+                    code: 404,
+                    userInfo: [NSLocalizedDescriptionKey: "Chưa chọn file hoặc nhập link Menu khác cho PUBG Mobile"]
+                )
+            }
+            try? data.write(to: rawURL, options: .atomic)
+            let fp = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            if let decoded = try? PatchPackageCodec.decode(data: data, origin: .draft).project {
+                return (decoded, rawURL, "pubg-custom-\(fp)")
+            }
+            let title = customPubgMenuFilename.isEmpty ? "Custom PUBGM Menu" : customPubgMenuFilename
+            return (buildPubgProject(name: title, luaData: data), rawURL, "pubg-custom-\(fp)")
+        }
     }
 
     static func unpatch(from targets: [PatchHackTarget]) async -> [String: PatchHackTargetResult] {

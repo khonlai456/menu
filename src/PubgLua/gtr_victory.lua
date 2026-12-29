@@ -7484,45 +7484,101 @@ local g_HackShooterVIP_ESPUpdateMark = function(key, item, character, headScreen
 
   if opt.Nation == true and not isBot then
     if not mark.NationClock or now - mark.NationClock >= 2.0 or now < mark.NationClock then
-      local code = nil
+      local code = "G1"
       pcall(function()
-        local raw = character.Nation or (type(character.GetNation) == "function" and character:GetNation()) or character.Country
-        if (not raw or raw == "" or raw == "None") and character.PlayerState then
-          local ps = character.PlayerState
-          raw = ps.Nation or ps.Country or (type(ps.GetNation) == "function" and ps:GetNation())
-        end
-        if type(raw) == "string" then
-          raw = raw:gsub("%s+", ""):upper()
-          if #raw >= 2 and raw ~= "NONE" then
-            code = raw:sub(1, 2)
+        local ps = character.PlayerState or (type(character.GetPlayerStateSafety) == "function" and character:GetPlayerStateSafety())
+        local raw = (ps and (ps.Nation or ps.Country or (type(ps.GetNation) == "function" and ps:GetNation())))
+          or character.Nation or character.Country or (type(character.GetNation) == "function" and character:GetNation())
+        if raw ~= nil then
+          local s = tostring(raw):gsub("%s+", "")
+          if s ~= "" and s ~= "0" and s ~= "nil" and s:upper() ~= "NONE" then
+            code = s:upper()
           end
         end
       end)
-      mark.NationCode = code
+      if mark.NationCode ~= code then
+        mark.NationCode = code
+        mark.NationPath = nil
+        mark.NationTex = nil
+        pcall(function()
+          local cdt = rawget(_G, "CDataTable") or CDataTable
+          local row = cdt and type(cdt.GetTableData) == "function"
+            and (cdt.GetTableData("RegionConfig", code) or cdt.GetTableData("RegionConfig", "G1"))
+          mark.NationPath = (row and row.res_path and row.res_path ~= "" and row.res_path)
+            or "/Game/UMG/Texture/Atlas/NationalflagUI/Frames/T_icon_flag_iland_png.T_icon_flag_iland_png"
+        end)
+      end
       mark.NationClock = now
     end
-    local code = mark.NationCode
-    if code then
-      local fy = (opt.Weapon == true) and (barY - 16.0 - 3.0 - 20.0) or (barY - 20.0)
+    local code = mark.NationCode or "G1"
+    local fy = (opt.Weapon == true) and (barY - 16.0 - 3.0 - 22.0) or (barY - 22.0)
+    local path = mark.NationPath or "/Game/UMG/Texture/Atlas/NationalflagUI/Frames/T_icon_flag_iland_png.T_icon_flag_iland_png"
+    local ftex = mark.NationTex
+    if not (ftex and g_HackShooterVIP_ESPValid(ftex)) then
       local U = rawget(_G, "xerr0rUI")
-      local ftex = (type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset("flag_" .. code) or nil
+      ftex = (type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset("flag_" .. code:sub(1, 2)) or nil
+      if not (ftex and g_HackShooterVIP_ESPValid(ftex)) then
+        pcall(function()
+          if type(LoadObject) == "function" then ftex = LoadObject(path) end
+          if not ftex and UE4 and UE4.UObject and type(UE4.UObject.Load) == "function" then
+            ftex = UE4.UObject.Load(path)
+          end
+        end)
+      end
       if ftex and g_HackShooterVIP_ESPValid(ftex) then
-        mark.FlagIcon = mark.FlagIcon or ESPShared.NewImageData(canvas)
-        if mark.FlagIcon then
-          ESPShared.PlaceImage(mark.FlagIcon, ftex, cx - 9.0, fy, 18.0, 18.0, ESP_WHITE, "FLAG_WHITE")
-        end
+        mark.NationTex = ftex
+      end
+    end
+    mark.FlagIcon = mark.FlagIcon or ESPShared.NewImageData(canvas)
+    if mark.FlagIcon and mark.FlagIcon.Widget and g_HackShooterVIP_ESPValid(mark.FlagIcon.Widget) then
+      if ftex and g_HackShooterVIP_ESPValid(ftex) then
+        ESPShared.PlaceImage(mark.FlagIcon, ftex, cx - 15.0, fy, 30.0, 20.0, ESP_WHITE, "FLAG_WHITE")
         g_HackShooterVIP_ESPSetWidgetShown(mark.FlagText, false)
       else
-        g_HackShooterVIP_ESPSetWidgetShown(mark.FlagIcon, false)
-        mark.FlagText = mark.FlagText or g_HackShooterVIP_ESPNewTextData(canvas)
-        if mark.FlagText then
-          g_HackShooterVIP_ESPPlaceText(mark.FlagText, code, cx, fy + 9.0, 0.5, 8, 0.5)
-          pcall(function() if mark.FlagText.Widget then mark.FlagText.Widget:SetColorAndOpacity(ESP_WHITE) end end)
+        local applied = false
+        if mark.FlagLoadedPath ~= path then
+          pcall(function()
+            local w = mark.FlagIcon.Widget
+            if type(w.SetBrushFromPathAsync) == "function" then
+              w:SetBrushFromPathAsync(path, false)
+              applied = true
+            else
+              local util = require("client.slua_ui_framework.util")
+              if util and type(util.SetTexture) == "function" then
+                util.SetTexture(w, path, { sync = false, bMatchSize = false })
+                applied = true
+              end
+            end
+          end)
+          if applied then mark.FlagLoadedPath = path end
+        else
+          applied = true
+        end
+        if applied or mark.FlagLoadedPath == path then
+          g_HackShooterVIP_ESPSetWidgetShown(mark.FlagIcon, true)
+          pcall(function()
+            if mark.FlagIcon.Slot then
+              mark.FlagIcon.Slot:SetPosition(g_HackShooterVIP_ESPV2(cx - 15.0, fy))
+              mark.FlagIcon.Slot:SetSize(g_HackShooterVIP_ESPV2(30.0, 20.0))
+            end
+          end)
+          g_HackShooterVIP_ESPSetWidgetShown(mark.FlagText, false)
+        else
+          g_HackShooterVIP_ESPSetWidgetShown(mark.FlagIcon, false)
+          mark.FlagText = mark.FlagText or g_HackShooterVIP_ESPNewTextData(canvas)
+          if mark.FlagText then
+            g_HackShooterVIP_ESPPlaceText(mark.FlagText, code:sub(1, 2), cx, fy + 10.0, 0.5, 8, 0.5)
+            pcall(function() if mark.FlagText.Widget then mark.FlagText.Widget:SetColorAndOpacity(ESP_WHITE) end end)
+          end
         end
       end
     else
       g_HackShooterVIP_ESPSetWidgetShown(mark.FlagIcon, false)
-      g_HackShooterVIP_ESPSetWidgetShown(mark.FlagText, false)
+      mark.FlagText = mark.FlagText or g_HackShooterVIP_ESPNewTextData(canvas)
+      if mark.FlagText then
+        g_HackShooterVIP_ESPPlaceText(mark.FlagText, code:sub(1, 2), cx, fy + 10.0, 0.5, 8, 0.5)
+        pcall(function() if mark.FlagText.Widget then mark.FlagText.Widget:SetColorAndOpacity(ESP_WHITE) end end)
+      end
     end
   else
     g_HackShooterVIP_ESPSetWidgetShown(mark.FlagIcon, false)
@@ -7828,13 +7884,9 @@ do
       if not hidden and (actor.bHidden == true or actor.bHiddenInGame == true or actor.bHasBeenPickedUp == true) then hidden = true end
       if not hidden and (actor.bCanBePicked == false or actor.bCanBePickUp == false) then hidden = true end
       if not hidden and type(actor.GetHasBeenPickedUp) == "function" and actor:GetHasBeenPickedUp() == true then hidden = true end
-      if not hidden and type(actor.IsPickupVisible) == "function" and actor:IsPickupVisible() == false then hidden = true end
       if not hidden and type(actor.CanBePickedUp) == "function" and actor:CanBePickedUp() == false then hidden = true end
-      if not hidden and type(actor.IsHidden) == "function" and actor:IsHidden() == true then hidden = true end
       if not hidden and type(actor.GetOwner) == "function" and actor:GetOwner() ~= nil then hidden = true end
       if not hidden and type(actor.GetAttachParentActor) == "function" and actor:GetAttachParentActor() ~= nil then hidden = true end
-      if not hidden and actor.bActorEnableCollision == false then hidden = true end
-      if not hidden and actor.RootComponent and (actor.RootComponent.bVisible == false or actor.RootComponent.bHiddenInGame == true) then hidden = true end
       if not hidden then
         local cnt = tonumber(actor.Count or actor.ItemCount or actor.Num)
         if cnt and cnt <= 0 then hidden = true end
@@ -7941,32 +7993,42 @@ do
       local seenNative = {}
       local zeroVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or { X = 0, Y = 0, Z = 0 }
       local game = rawget(_G, "Game") or Game or CGame
-      if game and type(game.GetActorsInSphere) == "function" then
-        local classes = {
-          { "/Script/ShadowTrackerExtra.PickUpWrapperActor", "PickUpWrapperActor" },
-          { "/Script/ShadowTrackerExtra.PickUpListWrapperActor", "PickUpListWrapperActor" },
-        }
-        for _, ci in ipairs(classes) do
-          local cls = resolveCls(lootCache.clsCache, ci[1], ci[2])
-          if cls then
+      local classes = {
+        { "/Script/ShadowTrackerExtra.PickUpWrapperActor", "PickUpWrapperActor" },
+        { "/Script/ShadowTrackerExtra.MultiPickUpWrapperActor", "MultiPickUpWrapperActor" },
+        { "/Script/ShadowTrackerExtra.PickUpListWrapperActor", "PickUpListWrapperActor" },
+      }
+      local seenActors = {}
+      local function handleLootActor(a)
+        if not a or seenActors[a] then return end
+        seenActors[a] = true
+        if not isLootActorAlive(a) then return end
+        local loc = nil
+        pcall(function()
+          loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
+        end)
+        if not loc or not ESPShared.VectorValues(loc) then return end
+        local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
+        local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+        if distM > maxM then return end
+        local def = resolveLootDef(a)
+        if def then
+          list[#list + 1] = { loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
+        end
+      end
+      for _, ci in ipairs(classes) do
+        local cls = resolveCls(lootCache.clsCache, ci[1], ci[2])
+        if cls then
+          if game and type(game.GetActorsInSphere) == "function" then
             local okL, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
-            if okL and actors then
-              iterList(actors, function(a)
-                if not isLootActorAlive(a) then return end
-                local loc = nil
-                pcall(function()
-                  loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
-                end)
-                if not loc or not ESPShared.VectorValues(loc) then return end
-                local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
-                local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
-                if distM > maxM then return end
-                local def = resolveLootDef(a)
-                if def then
-                  list[#list + 1] = { loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
-                end
-              end)
-            end
+            if okL and actors then iterList(actors, handleLootActor) end
+          end
+          local ue = rawget(_G, "UE4") or UE4
+          local gps = ue and ue.GameplayStatics
+          if gps and type(gps.GetAllActorsOfClass) == "function" then
+            local ctx = pc or game
+            local okA, arr = pcall(gps.GetAllActorsOfClass, ctx, cls)
+            if okA and arr then iterList(arr, handleLootActor) end
           end
         end
       end
