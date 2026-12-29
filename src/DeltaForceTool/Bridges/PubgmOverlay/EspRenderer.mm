@@ -534,7 +534,7 @@ void render_esp_and_menu(ModConfig &cfg, const MemoryReader &reader,
                         p.head_pos.z
                     };
                     Vec2 dir_2d{};
-                    if (world_to_screen(dir_end, vp, screen_w, screen_h, dir_2d)) {
+                    if (world_to_screen_pov(dir_end, pov, screen_w, screen_h, dir_2d)) {
                         draw->AddLine(ImVec2(head_2d.x, head_2d.y), ImVec2(dir_2d.x, dir_2d.y),
                                       p.is_bot ? cfg.botdirectioncolor : cfg.playerdirectioncolor,
                                       p.is_bot ? cfg.botdirectionthick : cfg.playerdirectionthick);
@@ -581,7 +581,7 @@ void render_esp_and_menu(ModConfig &cfg, const MemoryReader &reader,
         if (!item.is_vehicle && !item.is_redzone && !cfg.drawitemsinsideboxes)
           continue;
         Vec2 pos_2d{};
-        if (!world_to_screen(item.world_pos, vp, screen_w, screen_h, pos_2d))
+        if (!world_to_screen_pov(item.world_pos, pov, screen_w, screen_h, pos_2d))
           continue;
         char buf[128];
         if (item.is_vehicle && (cfg.vehiclehealth || cfg.vehiclefuel)) {
@@ -601,7 +601,6 @@ void render_esp_and_menu(ModConfig &cfg, const MemoryReader &reader,
       }
     }
   }
-}
 
 if (cfg.overlayfps) {
   char fps_buf[32];
