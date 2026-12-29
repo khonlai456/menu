@@ -8160,8 +8160,8 @@ do
             lootCache.iconPool[used] = iw
             if iw then
               local isWide = (it.def and it.def.slot ~= nil and it.def.slot ~= 18 and it.def.slot ~= 19 and it.def.slot ~= 20)
-              local dw = isWide and 32.0 or 22.0
-              local dh = isWide and 15.0 or 22.0
+              local dw = isWide and 52.0 or 38.0
+              local dh = isWide and 26.0 or 38.0
               ESPShared.PlaceImagePath(iw, tex, iconPath, px - dw * 0.5, py - dh - 3.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
             end
           elseif iw then
@@ -8170,7 +8170,7 @@ do
           local w = lootCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
           lootCache.pool[used] = w
           if w then
-            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py + 4.0, 0.0, 8, 0.5)
+            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py + 4.0, 0.0, 10, 0.5)
             local col = TIER_COLS[it.tier] or TIER_COLS[3]
             if w.LastTier ~= it.tier then
               w.LastTier = it.tier
@@ -8329,7 +8329,7 @@ do
             iw = iw or ESPShared.NewImageData(canvas)
             grenCache.iconPool[used] = iw
             if iw then
-              ESPShared.PlaceImagePath(iw, gtex, gPath, px - 11.0, py - 24.0, 22.0, 22.0, col, "GREN_" .. it.kind)
+              ESPShared.PlaceImagePath(iw, gtex, gPath, px - 19.0, py - 40.0, 38.0, 38.0, col, "GREN_" .. it.kind)
             end
           elseif iw then
             g_HackShooterVIP_ESPSetWidgetShown(iw, false)
@@ -8339,7 +8339,7 @@ do
           if w then
             local remStr = (it.rem ~= nil) and string.format(" (%.1fs)", it.rem) or ""
             local lbl = (it.kind == "LUA") and string.format("[! LUA !] %dM%s", math.floor(it.dist + 0.5), remStr) or string.format("[! BOM !] %dM%s", math.floor(it.dist + 0.5), remStr)
-            g_HackShooterVIP_ESPPlaceText(w, lbl, px, py + 4.0, 0.0, 10, 0.5)
+            g_HackShooterVIP_ESPPlaceText(w, lbl, px, py + 4.0, 0.0, 12, 0.5)
             if w.LastKind ~= it.kind then
               w.LastKind = it.kind
               pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
@@ -8359,7 +8359,7 @@ do
       grenCache.banner = grenCache.banner or g_HackShooterVIP_ESPNewTextData(canvas)
       if grenCache.banner then
         local bTxt = (nearestDanger.kind == "LUA") and string.format("CANH BAO LUA GAN: %dM", math.floor(nearestDanger.dist + 0.5)) or string.format("CANH BAO BOM GAN: %dM", math.floor(nearestDanger.dist + 0.5))
-        g_HackShooterVIP_ESPPlaceText(grenCache.banner, bTxt, (minX + maxX) * 0.5, minY + (maxY - minY) * 0.14, 0.5, 12, 0.5)
+        g_HackShooterVIP_ESPPlaceText(grenCache.banner, bTxt, (minX + maxX) * 0.5, minY + (maxY - minY) * 0.14, 0.5, 14, 0.5)
         pcall(function() if grenCache.banner.Widget then grenCache.banner.Widget:SetColorAndOpacity(nearestDanger.kind == "LUA" and MOL_ORANGE or BOM_RED) end end)
       end
     else
@@ -8436,11 +8436,11 @@ do
       local gPath = gDef and gDef.icon or nil
       grenCache.handIcon = grenCache.handIcon or ESPShared.NewImageData(canvas)
       if grenCache.handIcon and (gtex or gPath) then
-        ESPShared.PlaceImagePath(grenCache.handIcon, gtex, gPath, cxHand - 13.0, cyHand - 28.0, 26.0, 26.0, BOM_RED, "HAND_BOM")
+        ESPShared.PlaceImagePath(grenCache.handIcon, gtex, gPath, cxHand - 24.0, cyHand - 52.0, 48.0, 48.0, BOM_RED, "HAND_BOM")
       end
       grenCache.handBanner = grenCache.handBanner or g_HackShooterVIP_ESPNewTextData(canvas)
       if grenCache.handBanner then
-        g_HackShooterVIP_ESPPlaceText(grenCache.handBanner, string.format("BOM NO SAU: %.1fs", cookRem), cxHand, cyHand, 0.5, 13, 0.5)
+        g_HackShooterVIP_ESPPlaceText(grenCache.handBanner, string.format("BOM NO SAU: %.1fs", cookRem), cxHand, cyHand, 0.5, 15, 0.5)
         local cCol = (cookRem <= 2.0) and BOM_RED or ((cookRem <= 4.0) and MOL_ORANGE or TIER_COLS[1])
         pcall(function() if grenCache.handBanner.Widget then grenCache.handBanner.Widget:SetColorAndOpacity(cCol) end end)
       end
