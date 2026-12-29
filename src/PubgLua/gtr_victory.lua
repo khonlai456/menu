@@ -8290,34 +8290,63 @@ do
     VST_LightTank = "Tank", VST_MediumTank = "Tank", VST_HeavyTank = "Heavy Tank",
     VST_Lamborghini = "Sports Car", VST_Lamborghini_1 = "Sports Car", VST_ModelY = "EV Car", VST_CustomVehicle2 = "Sports Car",
   }
-  local function resolveVehicleName(a)
+  local vehShapeCache = nil
+  local function resolveVehicleInfo(a)
+    if not vehShapeCache then
+      vehShapeCache = {}
+      pcall(function()
+        local en = import("ESTExtraVehicleShapeType")
+        if en then
+          for k, v in pairs(VEH_MAP) do
+            local val = en[k]
+            if val ~= nil then vehShapeCache[val] = v end
+          end
+        end
+      end)
+    end
     local label = nil
     pcall(function()
       local shape = a.VehicleShapeType
-      if shape ~= nil then label = VEH_MAP[tostring(shape)] end
+      if shape == nil and type(a.GetVehicleShapeType) == "function" then shape = a:GetVehicleShapeType() end
+      if shape ~= nil then label = vehShapeCache[shape] or VEH_MAP[tostring(shape)] end
     end)
-    if label then return label end
-    local raw = ""
-    pcall(function() if a.GetName then raw = string.lower(tostring(a:GetName())) end end)
-    if string.find(raw, "uaz", 1, true) then return "UAZ"
-    elseif string.find(raw, "dacia", 1, true) then return "Dacia"
-    elseif string.find(raw, "coupe", 1, true) then return "Coupe RB"
-    elseif string.find(raw, "mirado", 1, true) then return "Mirado"
-    elseif string.find(raw, "buggy", 1, true) then return "Buggy"
-    elseif string.find(raw, "bigfoot", 1, true) or string.find(raw, "monster", 1, true) then return "Monster Truck"
-    elseif string.find(raw, "motor", 1, true) or string.find(raw, "bike", 1, true) then return "Motorbike"
-    elseif string.find(raw, "pickup", 1, true) then return "Pickup"
-    elseif string.find(raw, "brdm", 1, true) or string.find(raw, "amphib", 1, true) then return "BRDM"
-    elseif string.find(raw, "boat", 1, true) or string.find(raw, "pg117", 1, true) then return "Boat"
-    elseif string.find(raw, "glider", 1, true) then return "Glider"
-    elseif string.find(raw, "uh60", 1, true) or string.find(raw, "heli", 1, true) then return "Helicopter"
-    elseif string.find(raw, "tank", 1, true) then return "Tank"
-    elseif string.find(raw, "zima", 1, true) or string.find(raw, "lada", 1, true) then return "Zima"
-    elseif string.find(raw, "rony", 1, true) then return "Rony"
-    elseif string.find(raw, "blanc", 1, true) then return "Blanc"
-    elseif string.find(raw, "scooter", 1, true) then return "Scooter"
+    if not label then
+      local raw = ""
+      pcall(function() if a.GetName then raw = string.lower(tostring(a:GetName())) end end)
+      if string.find(raw, "uaz", 1, true) then label = "UAZ"
+      elseif string.find(raw, "dacia", 1, true) then label = "Dacia"
+      elseif string.find(raw, "coupe", 1, true) then label = "Coupe RB"
+      elseif string.find(raw, "mirado", 1, true) then label = "Mirado"
+      elseif string.find(raw, "buggy", 1, true) then label = "Buggy"
+      elseif string.find(raw, "bigfoot", 1, true) or string.find(raw, "monster", 1, true) then label = "Monster Truck"
+      elseif string.find(raw, "motor", 1, true) or string.find(raw, "bike", 1, true) then label = "Motorbike"
+      elseif string.find(raw, "pickup", 1, true) then label = "Pickup"
+      elseif string.find(raw, "brdm", 1, true) or string.find(raw, "amphib", 1, true) then label = "BRDM"
+      elseif string.find(raw, "boat", 1, true) or string.find(raw, "pg117", 1, true) then label = "Boat"
+      elseif string.find(raw, "glider", 1, true) then label = "Glider"
+      elseif string.find(raw, "uh60", 1, true) or string.find(raw, "heli", 1, true) then label = "Helicopter"
+      elseif string.find(raw, "tank", 1, true) then label = "Tank"
+      elseif string.find(raw, "zima", 1, true) or string.find(raw, "lada", 1, true) then label = "Zima"
+      elseif string.find(raw, "rony", 1, true) then label = "Rony"
+      elseif string.find(raw, "blanc", 1, true) then label = "Blanc"
+      elseif string.find(raw, "scooter", 1, true) then label = "Scooter"
+      else label = "Vehicle"
+      end
     end
-    return "Vehicle"
+    local vLow = string.lower(label)
+    local vIconKey = "veh_car"
+    if string.find(vLow, "uaz", 1, true) or string.find(vLow, "pickup", 1, true) or string.find(vLow, "brdm", 1, true) or string.find(vLow, "monster", 1, true) or string.find(vLow, "van", 1, true) or string.find(vLow, "tank", 1, true) or string.find(vLow, "zima", 1, true) or string.find(vLow, "rony", 1, true) then
+      vIconKey = "veh_uaz"
+    elseif string.find(vLow, "motor", 1, true) or string.find(vLow, "trike", 1, true) or string.find(vLow, "scooter", 1, true) or string.find(vLow, "bike", 1, true) or string.find(vLow, "atv", 1, true) then
+      vIconKey = "veh_moto"
+    elseif string.find(vLow, "buggy", 1, true) or string.find(vLow, "quad", 1, true) or string.find(vLow, "utv", 1, true) then
+      vIconKey = "veh_buggy"
+    elseif string.find(vLow, "boat", 1, true) or string.find(vLow, "aqua", 1, true) then
+      vIconKey = "veh_boat"
+    elseif string.find(vLow, "heli", 1, true) or string.find(vLow, "glider", 1, true) or string.find(vLow, "air", 1, true) or string.find(vLow, "jet", 1, true) then
+      vIconKey = "veh_heli"
+    end
+    return label, vIconKey
   end
 
   function ESPShared.UpdateVehicleESP(pc, myLoc, canvas, now, opt)
@@ -8362,21 +8391,22 @@ do
                     if vel and (vel.X * vel.X + vel.Y * vel.Y) > 2500 then moving = true end
                   end
                 end)
-                local vLbl = resolveVehicleName(a)
-                local vLow = string.lower(vLbl)
-                local vIconKey = "veh_car"
-                if string.find(vLow, "uaz", 1, true) or string.find(vLow, "pickup", 1, true) or string.find(vLow, "brdm", 1, true) or string.find(vLow, "monster", 1, true) or string.find(vLow, "van", 1, true) or string.find(vLow, "tank", 1, true) or string.find(vLow, "zima", 1, true) or string.find(vLow, "rony", 1, true) then
-                  vIconKey = "veh_uaz"
-                elseif string.find(vLow, "motor", 1, true) or string.find(vLow, "trike", 1, true) or string.find(vLow, "scooter", 1, true) or string.find(vLow, "bike", 1, true) or string.find(vLow, "atv", 1, true) then
-                  vIconKey = "veh_moto"
-                elseif string.find(vLow, "buggy", 1, true) or string.find(vLow, "quad", 1, true) or string.find(vLow, "utv", 1, true) then
-                  vIconKey = "veh_buggy"
-                elseif string.find(vLow, "boat", 1, true) or string.find(vLow, "aqua", 1, true) then
-                  vIconKey = "veh_boat"
-                elseif string.find(vLow, "heli", 1, true) or string.find(vLow, "glider", 1, true) or string.find(vLow, "air", 1, true) or string.find(vLow, "jet", 1, true) then
-                  vIconKey = "veh_heli"
-                end
-                list[#list + 1] = { loc = loc, label = vLbl, iconKey = vIconKey, dist = distM, moving = moving }
+                local vLbl, vIconKey = resolveVehicleInfo(a)
+                local gameIconPath = nil
+                pcall(function()
+                  local vc = a.VehicleCommon
+                  local p = vc and (vc.VehicleIconPath or vc.IconPath)
+                  if type(p) == "string" and p ~= "" then gameIconPath = p end
+                  if not gameIconPath and CDataTable and CDataTable.GetTableData then
+                    local vid = tonumber(a.VehicleID or (vc and vc.VehicleID)) or 0
+                    if vid > 0 then
+                      local row = CDataTable.GetTableData("VehicleBPTable", vid)
+                      local ip = row and (row.IconPath or row.BigIconPath or row.VehicleIcon)
+                      if type(ip) == "string" and ip ~= "" then gameIconPath = ip end
+                    end
+                  end
+                end)
+                list[#list + 1] = { loc = loc, label = vLbl, iconKey = vIconKey, gameIcon = gameIconPath, dist = distM, moving = moving }
               end
             end)
           end
@@ -8408,7 +8438,8 @@ do
         if px > minX + 16 and px < maxX - 16 and py > minY + 12 and py < maxY - 12 then
           used = used + 1
           local U = rawget(_G, "xerr0rUI")
-          local vtex = (type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset(it.iconKey or "veh_car") or nil
+          local vtex = (it.gameIcon and loadLootTex({ icon = it.gameIcon }))
+            or ((type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset(it.iconKey or "veh_car") or nil)
           local col = it.moving and BOM_RED or (idx == 1 and TIER_COLS[1] or VEH_COL)
           local cKey = it.moving and "VEH_MOV" or (idx == 1 and "VEH_NEAR" or "VEH_CYAN")
           local iw = vehCache.iconPool[used]
@@ -8416,7 +8447,7 @@ do
             iw = iw or ESPShared.NewImageData(canvas)
             vehCache.iconPool[used] = iw
             if iw then
-              ESPShared.PlaceImage(iw, vtex, px - 14.0, py - 15.0, 28.0, 14.0, col, cKey)
+              ESPShared.PlaceImage(iw, vtex, px - 18.0, py - 19.0, 36.0, 18.0, col, cKey)
             end
           elseif iw then
             g_HackShooterVIP_ESPSetWidgetShown(iw, false)
