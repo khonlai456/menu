@@ -7217,7 +7217,26 @@ function ESPShared.NewImageData(canvas)
     slot:SetAlignment(g_HackShooterVIP_ESPV2(0.0, 0.0))
     img:SetWidgetVisibility(UEnums.ESlateVisibility.Collapsed)
   end)
-  return { Widget = img, Slot = slot, Visible = false }
+  return { Widget = img, Slot = slot, Canvas = canvas, Visible = false }
+end
+
+local function resetImageWidgetForReuse(data)
+  if not data or not g_HackShooterVIP_ESPValid(data.Canvas) then return end
+  local fresh = ESPShared.NewImageData(data.Canvas)
+  if not fresh then return end
+  pcall(function()
+    if data.Widget and g_HackShooterVIP_ESPValid(data.Widget) then
+      data.Widget:RemoveFromParent()
+    end
+  end)
+  data.Widget = fresh.Widget
+  data.Slot = fresh.Slot
+  data.Visible = false
+  data.LastTex = nil
+  data.LastPath = nil
+  data.LastTintKey = nil
+  data.X, data.Y, data.W, data.H = nil, nil, nil, nil
+  data.HadAsyncPath = false
 end
 
 function ESPShared.PlaceImage(data, tex, x, y, w, h, tint, tintKey)
@@ -7256,6 +7275,9 @@ function ESPShared.PlaceImagePath(data, tex, path, x, y, w, h, tint, tintKey)
     return false
   end
   if tex and g_HackShooterVIP_ESPValid(tex) then
+    if data.HadAsyncPath then
+      resetImageWidgetForReuse(data)
+    end
     ESPShared.PlaceImage(data, tex, x, y, w, h, tint, tintKey)
     data.LastPath = nil
     return true
@@ -7265,17 +7287,22 @@ function ESPShared.PlaceImagePath(data, tex, path, x, y, w, h, tint, tintKey)
     return false
   end
   if data.LastPath ~= path then
+    if data.HadAsyncPath then
+      resetImageWidgetForReuse(data)
+    end
     local applied = false
     pcall(function()
       local img = data.Widget
       if type(img.SetBrushFromPathAsync) == "function" then
         img:SetBrushFromPathAsync(path, false)
+        data.HadAsyncPath = true
         applied = true
       end
       if not applied then
         local okU, util = pcall(require, "client.slua_ui_framework.util")
         if okU and type(util) == "table" and type(util.SetTexture) == "function" then
           util.SetTexture(img, path, { sync = false, bMatchSize = false })
+          data.HadAsyncPath = true
           applied = true
         end
       end
