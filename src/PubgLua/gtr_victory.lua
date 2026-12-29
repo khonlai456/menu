@@ -9559,7 +9559,7 @@ do
             return
           end
           prioMode = _G.XthrlenState.CustomTextData.AimTouchScopePrio or 1
-          boneIdx = 1
+          boneIdx = _G.XthrlenState.CustomTextData.AimTouchScopeBone or 2
           speedVal = _G.XthrlenState.CustomTextData.AimTouchScopeSpeed or 100
           fovVal = _G.XthrlenState.CustomTextData.AimTouchScopeFOV or 30
           maxDistMeters = _G.XthrlenState.CustomTextData.AimTouchScopeDist or 100
@@ -9622,9 +9622,9 @@ do
       local selected = _G.LunarFeatures.Settings.AimTarget
       boneIdx = selected == 2 and 2 or selected == 3 and 5 or 1
       local selBoneName = selected == 2 and "spine_03" or selected == 3 and "calf_l" or "head"
-      local v1Candidates = (selected == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "neck_01", "Neck" })
-        or (selected == 3 and { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "pelvis" })
-        or { "Head", "head", "head_01", "neck_01" }
+      local v1Candidates = (selected == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" })
+        or (selected == 3 and { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "thigh_r", "Thigh_R" })
+        or { "Head", "head", "head_01" }
       local v1Zero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or import("Vector")(0, 0, 0)
       local function resolveV1Bone(actor)
         if not slua.isValid(actor) then return nil end
@@ -9770,10 +9770,6 @@ do
             finalBonePos.Y = finalBonePos.Y + tVelocity.Y * ToF
           end
         end)
-      end
-      if isADS then
-        local dist = player:GetDistanceTo(bestTarget) / 100.0
-        finalBonePos.Z = finalBonePos.Z - math.min(60.0, dist * 0.85)
       end
       local v1TargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or import("Vector")(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
       local rot = KismetMathLibrary.FindLookAtRotation(camLoc, v1TargetVec)
@@ -12455,13 +12451,13 @@ do
       local bestTarget
       local bestScore = 99999999
       local selBoneName = "head"
-      local boneCandidates = { "Head", "head", "head_01", "neck_01" }
+      local boneCandidates = { "Head", "head", "head_01" }
       if boneIdx == 1 then
         selBoneName = "head"
-        boneCandidates = { "Head", "head", "head_01", "neck_01" }
+        boneCandidates = { "Head", "head", "head_01" }
       elseif boneIdx == 2 then
         selBoneName = "spine_03"
-        boneCandidates = { "spine_03", "Spine_03", "spine_02", "Spine_02", "neck_01", "Neck" }
+        boneCandidates = { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" }
       elseif boneIdx == 3 then
         selBoneName = "spine_01"
         boneCandidates = { "spine_01", "Spine_01", "pelvis", "Pelvis" }
@@ -12470,11 +12466,20 @@ do
         boneCandidates = { "pelvis", "Pelvis" }
       elseif boneIdx == 5 then
         selBoneName = "calf_l"
-        boneCandidates = { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "foot_l", "pelvis" }
+        boneCandidates = { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "thigh_r", "Thigh_R", "foot_l", "foot_r" }
       end
       local zeroVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or FVector(0, 0, 0)
       local function resolveEnemyBonePos(actor)
         if not slua.isValid(actor) then return nil end
+        local mesh = actor.Mesh
+        if slua.isValid(mesh) then
+          pcall(function()
+            mesh.MeshComponentUpdateFlag = 0
+            if type(mesh.RefreshBoneTransforms) == "function" then
+              mesh:RefreshBoneTransforms()
+            end
+          end)
+        end
         local pos = nil
         for _, bname in ipairs(boneCandidates) do
           pcall(function()
@@ -12485,7 +12490,6 @@ do
           end)
           if pos then return pos end
         end
-        local mesh = actor.Mesh
         if slua.isValid(mesh) then
           for _, bname in ipairs(boneCandidates) do
             pcall(function()
@@ -12507,7 +12511,7 @@ do
           if type(actor.K2_GetActorLocation) == "function" then
             local p = actor:K2_GetActorLocation()
             if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then
-              local zOff = (boneIdx == 1 and 45) or (boneIdx == 2 and 20) or (boneIdx == 3 and 6) or (boneIdx == 5 and -45) or 0
+              local zOff = (boneIdx == 1 and 55) or (boneIdx == 2 and 18) or (boneIdx == 3 and 0) or (boneIdx == 4 and -10) or (boneIdx == 5 and -52) or 0
               pos = { X = p.X, Y = p.Y, Z = p.Z + zOff }
             end
           end
@@ -12619,12 +12623,6 @@ do
             finalBonePos.X = finalBonePos.X + tVelocity.X * ToF
             finalBonePos.Y = finalBonePos.Y + tVelocity.Y * ToF
           end
-        end)
-      end
-      if isADS and not isMortar then
-        pcall(function()
-          local distM = player:GetDistanceTo(bestTarget) / 100.0
-          finalBonePos.Z = finalBonePos.Z - math.min(60.0, distM * 0.85)
         end)
       end
       local aimTargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or FVector(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
