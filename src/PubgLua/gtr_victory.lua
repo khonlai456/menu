@@ -772,6 +772,9 @@ local g_HackShooterVIP_ESPOptionDefaults = {
   Skeleton = false,
   Weapon = false,
   Nation = false,
+  ItemESP = false,
+  ItemDist = 30,
+  GrenadeAlert = false,
   Counter = false,
   Radar = false
 }
@@ -1273,6 +1276,25 @@ do
       espSwitch("Skeleton", "ESP Khung Xương"),
       espSwitch("Weapon", "ESP Vũ Khí"),
       espSwitch("Nation", "ESP Cờ Quốc Gia"),
+      espSwitch("ItemESP", "ESP Vật Phẩm (Item)"),
+      espSwitch("GrenadeAlert", "Cảnh Báo Bom / Lửa"),
+      {
+        Key = "LunarV2_ItemDist",
+        UI = AliasMap.Slider,
+        Text = "Khoảng Cách Item (m)",
+        Min = 10,
+        Max = 60,
+        GetFunc = function()
+          return tonumber(_G.g_HackShooterVIP_ESPOptions and _G.g_HackShooterVIP_ESPOptions.ItemDist) or 30
+        end,
+        SetFunc = function(c, v)
+          local val = math.floor((tonumber(value(c, v)) or 30) + 0.5)
+          if _G.g_HackShooterVIP_ESPOptions then
+            _G.g_HackShooterVIP_ESPOptions.ItemDist = val
+          end
+          return true
+        end
+      },
       espSwitch("Counter", "Đếm Địch / Bot"),
       espSwitch("Radar", "Bản Đồ Radar")
     }
@@ -7345,6 +7367,286 @@ end
 
 ESPShared.DrawMark = g_HackShooterVIP_ESPUpdateMark
 end
+
+do
+  local LOOT_DEFS = {
+    [103003] = { label = "AWM", tier = 1 }, [103012] = { label = "AMR", tier = 1 },
+    [101005] = { label = "GROZA", tier = 1 }, [105010] = { label = "MG3", tier = 1 },
+    [502003] = { label = "NON 3", tier = 1 }, [502005] = { label = "NON 3", tier = 1 },
+    [503003] = { label = "GIAP 3", tier = 1 },
+    [501003] = { label = "BALO 3", tier = 1 }, [501006] = { label = "BALO 3", tier = 1 },
+    [203005] = { label = "8X", tier = 1 }, [20300500] = { label = "8X", tier = 1 }, [203006] = { label = "8X", tier = 1 },
+    [101004] = { label = "M416", tier = 2 }, [101001] = { label = "AKM", tier = 2 },
+    [101003] = { label = "SCAR-L", tier = 2 }, [103002] = { label = "M24", tier = 2 },
+    [103001] = { label = "KAR98K", tier = 2 }, [101008] = { label = "M762", tier = 2 },
+    [102105] = { label = "P90", tier = 2 }, [102002] = { label = "UMP45", tier = 2 },
+    [104004] = { label = "DBS", tier = 2 }, [104003] = { label = "S12K", tier = 2 },
+    [203015] = { label = "6X", tier = 3 }, [20301500] = { label = "6X", tier = 3 },
+    [203004] = { label = "4X", tier = 3 }, [20300400] = { label = "4X", tier = 3 },
+    [203014] = { label = "3X", tier = 3 }, [20301400] = { label = "3X", tier = 3 },
+    [602004] = { label = "BOM", tier = 3 }, [60200400] = { label = "BOM", tier = 3 },
+    [602002] = { label = "SMOKE", tier = 3 }, [60200200] = { label = "SMOKE", tier = 3 },
+    [602003] = { label = "LUA", tier = 3 }, [602005] = { label = "LUA", tier = 3 }, [60200300] = { label = "LUA", tier = 3 },
+    [601005] = { label = "MEDKIT", tier = 3 }, [601001] = { label = "FIRST AID", tier = 3 },
+    [601006] = { label = "ADRENALINE", tier = 3 }, [601003] = { label = "NUOC", tier = 3 },
+  }
+  local LOOT_NAMEMAP = {
+    { "wep_awm", "AWM", 1 }, { "wep_amr", "AMR", 1 }, { "wep_groza", "GROZA", 1 }, { "wep_mg3", "MG3", 1 },
+    { "helmet_lv3", "NON 3", 1 }, { "armor_lv3", "GIAP 3", 1 }, { "vest_3", "GIAP 3", 1 }, { "bag_lv3", "BALO 3", 1 },
+    { "mzj_8x", "8X", 1 },
+    { "wep_m416", "M416", 2 }, { "wep_ak47", "AKM", 2 }, { "wep_scar", "SCAR-L", 2 },
+    { "wep_m24", "M24", 2 }, { "wep_p90", "P90", 2 }, { "wep_ump", "UMP45", 2 },
+    { "wep_dp12", "DBS", 2 }, { "wep_s12k", "S12K", 2 },
+    { "mzj_6x", "6X", 3 }, { "mzj_4x", "4X", 3 }, { "mzj_3x", "3X", 3 },
+    { "boost_mkit", "MEDKIT", 3 }, { "firstaid", "FIRST AID", 3 }, { "first_aid", "FIRST AID", 3 },
+    { "adrenaline", "ADRENALINE", 3 }, { "boost_drink", "NUOC", 3 }, { "boost_pills", "THUOC", 3 },
+    { "wep_grenade", "BOM", 3 }, { "smokebomb", "SMOKE", 3 }, { "firebomb", "LUA", 3 },
+  }
+  local TIER_COLS = {
+    [1] = g_HackShooterVIP_ESPColor(1.0, 0.84, 0.0, 1.0),
+    [2] = g_HackShooterVIP_ESPColor(0.0, 0.90, 1.0, 1.0),
+    [3] = g_HackShooterVIP_ESPColor(0.55, 1.0, 0.65, 1.0),
+  }
+  local BOM_RED = g_HackShooterVIP_ESPColor(1.0, 0.20, 0.20, 1.0)
+  local MOL_ORANGE = g_HackShooterVIP_ESPColor(1.0, 0.55, 0.10, 1.0)
+
+  local lootCache = { items = {}, scanAt = -999, pool = {}, clsCache = {} }
+  local grenCache = { items = {}, scanAt = -999, pool = {}, banner = nil, clsCache = {} }
+
+  local function resolveCls(cache, path, shortName)
+    local key = path or shortName
+    if cache[key] ~= nil then return cache[key] or nil end
+    local cls = nil
+    pcall(function() cls = import(path) or import(shortName) end)
+    cache[key] = cls or false
+    return cls
+  end
+
+  local function iterList(srcList, fn)
+    if not srcList then return end
+    if type(srcList) == "table" then
+      for _, v in pairs(srcList) do fn(v) end
+    else
+      pcall(function()
+        local n = srcList.Num and srcList:Num() or 0
+        for i = 0, n - 1 do
+          fn(srcList:Get(i))
+        end
+      end)
+    end
+  end
+
+  local function resolveLootDef(actor)
+    if not g_HackShooterVIP_ESPValid(actor) then return nil end
+    local found = nil
+    pcall(function()
+      local function chk(d)
+        if not d then return nil end
+        local id = tonumber(d.TypeSpecificID or d.ItemID or d.ItemId)
+        return id and LOOT_DEFS[id] or nil
+      end
+      found = chk(actor.DefineID) or chk(actor.ItemDefineID) or chk(actor.PickUpData) or chk(actor.MainItemData)
+      if not found and type(actor.GetItemDefineID) == "function" then
+        found = chk(actor:GetItemDefineID())
+      end
+      if not found then
+        local id = tonumber(actor.ItemID or actor.TypeSpecificID or actor.WeaponID)
+        if id then found = LOOT_DEFS[id] end
+      end
+    end)
+    if found then return found end
+    local nStr = ""
+    pcall(function()
+      if actor.GetName then nStr = tostring(actor:GetName()) end
+      if actor.StaticMeshComponent and actor.StaticMeshComponent.StaticMesh then
+        nStr = nStr .. " " .. tostring(actor.StaticMeshComponent.StaticMesh:GetName())
+      end
+    end)
+    local low = string.lower(nStr)
+    for _, pair in ipairs(LOOT_NAMEMAP) do
+      if string.find(low, pair[1], 1, true) then
+        return { label = pair[2], tier = pair[3] }
+      end
+    end
+    return nil
+  end
+
+  function ESPShared.UpdateLootESP(pc, myLoc, canvas, now, opt)
+    if not (opt and opt.ItemESP == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
+      for _, w in pairs(lootCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+      return
+    end
+    local maxM = math.max(10, math.min(60, tonumber(opt.ItemDist) or 30))
+    local maxCm = maxM * 100.0
+    if now - lootCache.scanAt >= 0.4 or now < lootCache.scanAt then
+      lootCache.scanAt = now
+      local list = {}
+      local game = rawget(_G, "Game") or Game or CGame
+      if game and type(game.GetActorsInSphere) == "function" then
+        local classes = {
+          { "/Script/ShadowTrackerExtra.PickUpWrapperActor", "PickUpWrapperActor" },
+          { "/Script/ShadowTrackerExtra.PickUpListWrapperActor", "PickUpListWrapperActor" },
+        }
+        for _, ci in ipairs(classes) do
+          local cls = resolveCls(lootCache.clsCache, ci[1], ci[2])
+          if cls then
+            local okL, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
+            if okL and actors then
+              iterList(actors, function(a)
+                if not g_HackShooterVIP_ESPValid(a) then return end
+                local loc = nil
+                pcall(function()
+                  loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
+                end)
+                if not loc or not ESPShared.VectorValues(loc) then return end
+                local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
+                local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+                if distM > maxM then return end
+                local def = resolveLootDef(a)
+                if def then
+                  list[#list + 1] = { loc = loc, label = def.label, tier = def.tier, dist = distM }
+                end
+              end)
+            end
+          end
+        end
+      end
+      table.sort(list, function(a, b) return a.dist < b.dist end)
+      while #list > 24 do list[#list] = nil end
+      lootCache.items = list
+    end
+
+    local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
+    local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
+    local used = 0
+    for idx, it in ipairs(lootCache.items) do
+      local raw = ESPShared.ProjectRaw(pc, it.loc)
+      if raw then
+        local px, py = raw.X * sx + ox, raw.Y * sy + oy
+        if px > minX + 16 and px < maxX - 16 and py > minY + 12 and py < maxY - 12 then
+          used = used + 1
+          local w = lootCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
+          lootCache.pool[used] = w
+          if w then
+            g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py, 0.5, 8, 0.5)
+            local col = TIER_COLS[it.tier] or TIER_COLS[3]
+            if w.LastTier ~= it.tier then
+              w.LastTier = it.tier
+              pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
+            end
+          end
+        end
+      end
+    end
+    for i = used + 1, #lootCache.pool do
+      g_HackShooterVIP_ESPSetWidgetShown(lootCache.pool[i], false)
+    end
+  end
+
+  function ESPShared.UpdateGrenadeAlert(pc, myLoc, canvas, now, opt)
+    if not (opt and opt.GrenadeAlert == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
+      for _, w in pairs(grenCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+      g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
+      return
+    end
+    local maxM = 50.0
+    local maxCm = 5000.0
+    if now - grenCache.scanAt >= 0.25 or now < grenCache.scanAt then
+      grenCache.scanAt = now
+      local list = {}
+      local game = rawget(_G, "Game") or Game or CGame
+      if game and type(game.GetActorsInSphere) == "function" then
+        local gClasses = {
+          { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/FragGrenade/BP_Projectile_FragGrenade.BP_Projectile_FragGrenade_C", "BP_Projectile_FragGrenade_C", "BOM" },
+          { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/BurnGrenade/BP_Projectile_BurnGrenade.BP_Projectile_BurnGrenade_C", "BP_Projectile_BurnGrenade_C", "LUA" },
+          { "/Game/Arts_PlayerBluePrints/Weapon/Grenade/BurningSpreading.BurningSpreading_C", "BurningSpreading_C", "LUA" },
+          { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/BP_Projectile_Base.BP_Projectile_Base_C", "BP_Projectile_Base_C", nil },
+          { "STBuffApplifierSpreading", "STBuffApplifierSpreading", "LUA" },
+        }
+        local seenActors = {}
+        for _, ci in ipairs(gClasses) do
+          local cls = resolveCls(grenCache.clsCache, ci[1], ci[2])
+          if cls then
+            local okG, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
+            if okG and actors then
+              iterList(actors, function(a)
+                if not g_HackShooterVIP_ESPValid(a) or seenActors[a] then return end
+                seenActors[a] = true
+                local nStr = ""
+                pcall(function() if a.GetName then nStr = string.lower(tostring(a:GetName())) end end)
+                if string.find(nStr, "smoke", 1, true) or string.find(nStr, "stun", 1, true) or string.find(nStr, "flash", 1, true) then
+                  return
+                end
+                local kind = ci[3]
+                if not kind then
+                  if string.find(nStr, "burn", 1, true) or string.find(nStr, "molotov", 1, true) or string.find(nStr, "fire", 1, true) then
+                    kind = "LUA"
+                  elseif string.find(nStr, "frag", 1, true) or string.find(nStr, "grenade", 1, true) then
+                    kind = "BOM"
+                  else
+                    return
+                  end
+                end
+                local loc = nil
+                pcall(function()
+                  loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
+                end)
+                if not loc or not ESPShared.VectorValues(loc) then return end
+                local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
+                local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+                if distM <= maxM then
+                  list[#list + 1] = { loc = loc, kind = kind, dist = distM }
+                end
+              end)
+            end
+          end
+        end
+      end
+      table.sort(list, function(a, b) return a.dist < b.dist end)
+      while #list > 12 do list[#list] = nil end
+      grenCache.items = list
+    end
+
+    local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
+    local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
+    local used = 0
+    local nearestDanger = nil
+    for _, it in ipairs(grenCache.items) do
+      if not nearestDanger or it.dist < nearestDanger.dist then nearestDanger = it end
+      local raw = ESPShared.ProjectRaw(pc, it.loc)
+      if raw then
+        local px, py = raw.X * sx + ox, raw.Y * sy + oy
+        if px > minX + 12 and px < maxX - 12 and py > minY + 12 and py < maxY - 12 then
+          used = used + 1
+          local w = grenCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
+          grenCache.pool[used] = w
+          if w then
+            local lbl = (it.kind == "LUA") and string.format("[! LUA !] %dM", math.floor(it.dist + 0.5)) or string.format("[! BOM !] %dM", math.floor(it.dist + 0.5))
+            g_HackShooterVIP_ESPPlaceText(w, lbl, px, py, 0.5, 10, 0.5)
+            local col = (it.kind == "LUA") and MOL_ORANGE or BOM_RED
+            if w.LastKind ~= it.kind then
+              w.LastKind = it.kind
+              pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
+            end
+          end
+        end
+      end
+    end
+    for i = used + 1, #grenCache.pool do
+      g_HackShooterVIP_ESPSetWidgetShown(grenCache.pool[i], false)
+    end
+    if nearestDanger and nearestDanger.dist <= 28.0 then
+      grenCache.banner = grenCache.banner or g_HackShooterVIP_ESPNewTextData(canvas)
+      if grenCache.banner then
+        local bTxt = (nearestDanger.kind == "LUA") and string.format("CANH BAO LUA GAN: %dM", math.floor(nearestDanger.dist + 0.5)) or string.format("CANH BAO BOM GAN: %dM", math.floor(nearestDanger.dist + 0.5))
+        g_HackShooterVIP_ESPPlaceText(grenCache.banner, bTxt, (minX + maxX) * 0.5, minY + (maxY - minY) * 0.14, 0.5, 12, 0.5)
+        pcall(function() if grenCache.banner.Widget then grenCache.banner.Widget:SetColorAndOpacity(nearestDanger.kind == "LUA" and MOL_ORANGE or BOM_RED) end end)
+      end
+    else
+      g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
+    end
+  end
+end
 local function g_HackShooterVIP_ESPDrawEnemy(item, key, headScreen, footScreen, pc, c, opt, originCenter, now)
   local buildStage = g_HackShooterVIP_ShotESP.BuildStage[key] or 1
   local isCovered = ESPShared.IsCovered(pc, c, key, now)
@@ -7450,6 +7752,8 @@ local g_HackShooterVIP_ESPUpdate = function()
   elseif g_HackShooterVIP_ShotESP.Counter then
     g_HackShooterVIP_ESPHide(g_HackShooterVIP_ShotESP.Counter)
   end
+  pcall(ESPShared.UpdateLootESP, pc, myLoc, canvas, now, opt)
+  pcall(ESPShared.UpdateGrenadeAlert, pc, myLoc, canvas, now, opt)
   local detailedEnabled = opt.Name or opt.Line or opt.Box or opt.Health or opt.Distance or opt.Skeleton or opt.Weapon or opt.Nation
   if not detailedEnabled then
     for key in pairs(active) do
