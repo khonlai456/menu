@@ -7595,11 +7595,20 @@ do
     [103012] = { markId = 72005, label = "AMR", tier = 1, slot = 22, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_AMR.Icon_WEP_AMR" },
     [101005] = { markId = 72006, label = "GROZA", tier = 1, slot = 4, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_GROZA.Icon_WEP_GROZA" },
     [105010] = { markId = 72008, label = "MG3", tier = 1, slot = 24, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_MG3.Icon_WEP_MG3" },
+    [502001] = { markId = 72020, label = "NON 1", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv1.Icon_Helmet_Lv1" },
+    [502002] = { markId = 72020, label = "NON 2", tier = 2, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv2.Icon_Helmet_Lv2" },
     [502003] = { markId = 72020, label = "NON 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv3.Icon_Helmet_Lv3" },
     [502005] = { markId = 72020, label = "NON 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Helmet_Lv3.Icon_Helmet_Lv3" },
+    [503001] = { markId = 72021, label = "GIAP 1", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Armor_Lv1.Icon_Armor_Lv1" },
+    [503002] = { markId = 72021, label = "GIAP 2", tier = 2, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Armor_Lv2.Icon_Armor_Lv2" },
     [503003] = { markId = 72021, label = "GIAP 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Armor_Lv3.Icon_Armor_Lv3" },
+    [501001] = { markId = 72022, label = "BALO 1", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv1_A.Icon_Bag_Lv1_A" },
+    [501002] = { markId = 72022, label = "BALO 2", tier = 2, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv2_A.Icon_Bag_Lv2_A" },
     [501003] = { markId = 72022, label = "BALO 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv3_A.Icon_Bag_Lv3_A" },
     [501006] = { markId = 72022, label = "BALO 3", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Equipment/Icon_Bag_Lv3_A.Icon_Bag_Lv3_A" },
+    [203001] = { markId = 72025, label = "RED DOT", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_HD.Icon_MZJ_HD" },
+    [203002] = { markId = 72025, label = "HOLO", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_QX.Icon_MZJ_QX" },
+    [203003] = { markId = 72025, label = "2X", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_2X.Icon_MZJ_2X" },
     [203005] = { markId = 72023, label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
     [20300500] = { markId = 72023, label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
     [203006] = { markId = 72023, label = "8X", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Attach/Icon_MZJ_8X.Icon_MZJ_8X" },
@@ -7631,6 +7640,13 @@ do
     [601006] = { markId = 72028, label = "ADRENALINE", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Adrenaline.Icon_Supply_Adrenaline" },
     [601003] = { markId = 72039, label = "NUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_EnergyDrink.Icon_Supply_EnergyDrink" },
     [601002] = { markId = 72040, label = "THUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Painkiller.Icon_Supply_Painkiller" },
+    [601004] = { markId = 72027, label = "BANDAGE", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Bandage.Icon_Supply_Bandage" },
+    [302001] = { label = "5.56mm", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Ammo/Icon_Ammo_556mm.Icon_Ammo_556mm" },
+    [303001] = { label = "7.62mm", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Ammo/Icon_Ammo_762mm.Icon_Ammo_762mm" },
+    [301001] = { label = "9mm", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Ammo/Icon_Ammo_9mm.Icon_Ammo_9mm" },
+    [306001] = { label = ".45 ACP", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Ammo/Icon_Ammo_45ACP.Icon_Ammo_45ACP" },
+    [304001] = { label = "12G", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Ammo/Icon_Ammo_12Guage.Icon_Ammo_12Guage" },
+    [305001] = { label = ".300", tier = 1, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Ammo/Icon_Ammo_300Magnum.Icon_Ammo_300Magnum" },
   }
   local LOOT_NAMEMAP = {
     { "wep_awm", 103003 }, { "wep_amr", 103012 }, { "wep_groza", 101005 }, { "wep_mg3", 105010 },
@@ -7856,7 +7872,15 @@ do
     local key = path or shortName
     if cache[key] ~= nil then return cache[key] or nil end
     local cls = nil
-    pcall(function() cls = import(path) or import(shortName) end)
+    if shortName then pcall(function() cls = import(shortName) end) end
+    if not cls and path then pcall(function() cls = import(path) end) end
+    if not cls and path then
+      pcall(function()
+        if UE4 and UE4.UClass and type(UE4.UClass.Load) == "function" then
+          cls = UE4.UClass.Load(path)
+        end
+      end)
+    end
     cache[key] = cls or false
     return cls
   end
@@ -7912,7 +7936,7 @@ do
         return tonumber(val)
       end
       local id = readId(entry.ID) or readId(entry.DefineID) or readId(entry.ItemDefineID)
-        or readId(entry.PickUpData) or readId(entry.MainItemData) or readId(entry.TriggerMainItemData)
+        or readId(entry.PickUpData) or readId(entry.PickUpItemData) or readId(entry.MainItemData) or readId(entry.TriggerMainItemData)
         or tonumber(entry.TypeSpecificID or entry.ItemTypeID or entry.ItemID or entry.WeaponID)
       if not id and type(entry.GetItemDefineID) == "function" then
         id = readId(entry:GetItemDefineID())
@@ -7921,7 +7945,20 @@ do
         id = tonumber(entry:GetItemID())
       end
       if id and id > 10000000 then id = math.floor(id / 100) end
-      if id then def = LOOT_DEFS[id] end
+      if id then
+        def = LOOT_DEFS[id]
+        if not def then
+          local cdt = rawget(_G, "CDataTable") or CDataTable
+          local row = cdt and type(cdt.GetTableData) == "function" and cdt.GetTableData("Item", id) or nil
+          if row then
+            local nm = tostring(row.ItemName or row.ItemShortName or ("ID:" .. tostring(id)))
+            local ic = (row.ItemSmallIcon and row.ItemSmallIcon ~= "" and row.ItemSmallIcon)
+              or (row.ItemIcon and row.ItemIcon ~= "" and row.ItemIcon) or nil
+            def = { label = nm, tier = 3, icon = ic }
+            LOOT_DEFS[id] = def
+          end
+        end
+      end
     end)
     return def
   end
