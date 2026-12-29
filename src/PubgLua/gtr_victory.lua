@@ -657,6 +657,21 @@ end
 if _G.LexusConfig.KillCountUI == nil then
   _G.LexusConfig.KillCountUI = false
 end
+if _G.LexusConfig.UnlockXSuit == nil then
+  _G.LexusConfig.UnlockXSuit = true
+end
+if _G.LexusConfig.HideHelmet == nil then
+  _G.LexusConfig.HideHelmet = false
+end
+if _G.LexusConfig.HideBackpack == nil then
+  _G.LexusConfig.HideBackpack = false
+end
+if _G.LexusConfig.HideArmor == nil then
+  _G.LexusConfig.HideArmor = false
+end
+if _G.LexusConfig.LobbySkinSync == nil then
+  _G.LexusConfig.LobbySkinSync = true
+end
 if _G.LexusConfig.SkinOptionOpen == nil then
   _G.LexusConfig.SkinOptionOpen = false
 end
@@ -1553,6 +1568,81 @@ do
         end,
         SetFunc = function(c, v)
           _G.LexusConfig.KillCountUI = v == true or v == 1
+          return true
+        end
+      },
+      {
+        Key = "HackShooterUnlockXSuit",
+        UI = AliasMap.Switcher,
+        Text = "Mở Khóa X-Suit & Súng Nâng Cấp",
+        GetFunc = function()
+          return _G.LexusConfig.UnlockXSuit ~= false
+        end,
+        SetFunc = function(c, v)
+          _G.LexusConfig.UnlockXSuit = v == true or v == 1
+          if _G.LexusConfig.UnlockXSuit and _G.AddOutfit and _G.AddOutfit.applyUnlockXSuitAndUpgrade then
+            pcall(_G.AddOutfit.applyUnlockXSuitAndUpgrade)
+          end
+          return true
+        end
+      },
+      {
+        Key = "HackShooterLobbySync",
+        UI = AliasMap.Switcher,
+        Text = "Đồng Bộ Skin Sảnh & Hồ Sơ",
+        GetFunc = function()
+          return _G.LexusConfig.LobbySkinSync ~= false
+        end,
+        SetFunc = function(c, v)
+          _G.LexusConfig.LobbySkinSync = v == true or v == 1
+          if _G.LexusConfig.LobbySkinSync and _G.AddOutfit and _G.AddOutfit.applyLobbyHomeSync then
+            pcall(_G.AddOutfit.applyLobbyHomeSync)
+          end
+          return true
+        end
+      },
+      {
+        Key = "HackShooterHideHelmet",
+        UI = AliasMap.Switcher,
+        Text = "Ẩn Mũ Trong Trận",
+        GetFunc = function()
+          return _G.LexusConfig.HideHelmet == true
+        end,
+        SetFunc = function(c, v)
+          _G.LexusConfig.HideHelmet = v == true or v == 1
+          if _G.AddOutfit and _G.AddOutfit.applyEquipHide then
+            pcall(_G.AddOutfit.applyEquipHide, true)
+          end
+          return true
+        end
+      },
+      {
+        Key = "HackShooterHideBackpack",
+        UI = AliasMap.Switcher,
+        Text = "Ẩn Balo Trong Trận",
+        GetFunc = function()
+          return _G.LexusConfig.HideBackpack == true
+        end,
+        SetFunc = function(c, v)
+          _G.LexusConfig.HideBackpack = v == true or v == 1
+          if _G.AddOutfit and _G.AddOutfit.applyEquipHide then
+            pcall(_G.AddOutfit.applyEquipHide, true)
+          end
+          return true
+        end
+      },
+      {
+        Key = "HackShooterHideArmor",
+        UI = AliasMap.Switcher,
+        Text = "Ẩn Giáp Trong Trận",
+        GetFunc = function()
+          return _G.LexusConfig.HideArmor == true
+        end,
+        SetFunc = function(c, v)
+          _G.LexusConfig.HideArmor = v == true or v == 1
+          if _G.AddOutfit and _G.AddOutfit.applyEquipHide then
+            pcall(_G.AddOutfit.applyEquipHide, true)
+          end
           return true
         end
       },
@@ -27637,8 +27727,173 @@ do
         elseif F.reapplyLobbyEquipped then
           F.reapplyLobbyEquipped()
         end
+        if F.applyUnlockXSuitAndUpgrade then F.applyUnlockXSuitAndUpgrade() end
+        if F.applyLobbyHomeSync then F.applyLobbyHomeSync() end
+        if F.applyEquipHide then F.applyEquipHide(false) end
       end)
     end, -1, 2.5)
+  end
+end
+do
+  local F = _G.AddOutfit or {}
+  _G.AddOutfit = F
+  local _unlockPatched = { xsuit = false, handler = false, upgrade = false }
+  local _hideState = { av = nil, sig = "" }
+
+  function F.applyUnlockXSuitAndUpgrade()
+    local cfg = _G.LexusConfig
+    if not cfg or cfg.UnlockXSuit == false then return end
+    pcall(function()
+      if not _unlockPatched.handler then
+        local okH, handler = pcall(require, "client.network.Protocol.ItemUpGradeHandler")
+        if okH and type(handler) == "table" and type(handler.IsUnLock) == "function" then
+          handler.IsUnLock = function() return true end
+          _unlockPatched.handler = true
+        end
+      end
+      if not _unlockPatched.xsuit then
+        for _, path in ipairs({
+          "client.slua.logic.XSuit.logic_xsuit",
+          "client.slua.logic.xsuit.logic_xsuit",
+          "client.logic.XSuit.logic_xsuit"
+        }) do
+          local okX, xs = pcall(require, path)
+          if okX and type(xs) == "table" and type(xs.GetLevelByPeriodSelf) == "function" then
+            local fnTrue = function() return true end
+            xs.IsBranchUnlocked = fnTrue
+            xs.IsBranchOpen = fnTrue
+            xs.CheckUnlockState = fnTrue
+            xs.IsItemCollected = fnTrue
+            xs.HasUnlockFeature = fnTrue
+            _unlockPatched.xsuit = true
+            break
+          end
+        end
+      end
+      if not _unlockPatched.upgrade then
+        local upSys = nil
+        local lgi = rawget(_G, "LuaGameInstance")
+        if lgi and type(lgi.GetUpgradeSystem) == "function" then
+          local okU, u = pcall(function() return lgi:GetUpgradeSystem() end)
+          if okU and u then upSys = u end
+        end
+        if not upSys then
+          local okW, ws = pcall(require, "client.slua.logic.weapon.logic_weapon_upgrade")
+          if okW and type(ws) == "table" then upSys = ws end
+        end
+        if upSys and type(upSys.IsUnlockWeapon) == "function" then
+          local fnTrue = function() return true end
+          upSys.IsUnlockWeapon = fnTrue
+          upSys.IsRefitUnlockComplete = fnTrue
+          upSys.IsRefitUnlockComplete2 = fnTrue
+          upSys.IsRefitUnlockComplete3 = fnTrue
+          upSys.IsDualFormRefitUnlocked = fnTrue
+          upSys.CheckIsValid = fnTrue
+          _unlockPatched.upgrade = true
+        end
+      end
+    end)
+  end
+
+  function F.applyLobbyHomeSync()
+    local cfg = _G.LexusConfig
+    if not cfg or cfg.LobbySkinSync == false then return end
+    if F.isInRealMatch and F.isInRealMatch() then return end
+    pcall(function()
+      local dm = rawget(_G, "DataMgr")
+      local av = dm and dm.avatarData
+      if type(av) == "table" and type(av.wear) == "table" then
+        local headId = type(av.wear[9]) == "table" and tonumber(av.wear[9][1]) or 0
+        local hairId = type(av.wear[10]) == "table" and tonumber(av.wear[10][1]) or 0
+        if headId > 0 and tonumber(av.headid) ~= headId then av.headid = headId end
+        if hairId > 0 and tonumber(av.hairid) ~= hairId then av.hairid = hairId end
+      end
+      local roleData = dm and dm.roleData
+      if type(roleData) == "table" then
+        roleData.depot_show_info = roleData.depot_show_info or {}
+        if roleData.depot_show_info.weapon == nil then roleData.depot_show_info.weapon = true end
+        if roleData.depot_show_info.helmet == nil then roleData.depot_show_info.helmet = true end
+        if roleData.depot_show_info.bag == nil then roleData.depot_show_info.bag = true end
+        if roleData.depot_show_info.hand == nil then roleData.depot_show_info.hand = true end
+      end
+    end)
+  end
+
+  function F.applyEquipHide(force)
+    local cfg = _G.LexusConfig
+    if not cfg then return false end
+    local hHel = cfg.HideHelmet == true
+    local hBag = cfg.HideBackpack == true
+    local hArm = cfg.HideArmor == true
+    local sig = (hHel and "1" or "0") .. (hBag and "1" or "0") .. (hArm and "1" or "0")
+    if sig == "000" and _hideState.sig == "" then return true end
+    if not (F.isInRealMatch and F.isInRealMatch()) then
+      _hideState.av, _hideState.sig = nil, ""
+      return false
+    end
+    local player = GameplayData and GameplayData.GetPlayerCharacter and GameplayData.GetPlayerCharacter()
+    if not (player and slua and slua.isValid and slua.isValid(player)) then return false end
+    local av = nil
+    pcall(function()
+      if type(player.GetAvatarComponent) == "function" then av = player:GetAvatarComponent() end
+      if not av then av = player.AvatarComponent end
+    end)
+    if not av then return false end
+    if not force and _hideState.av == av and _hideState.sig == sig then
+      local okH, fh = pcall(function() return av.bForceHideLocalHelmet end)
+      local okA, fa = pcall(function() return av.bForceHideLocalArmor end)
+      if (not hHel or (okH and fh == true)) and (not hArm or (okA and fa == true)) then
+        return true
+      end
+    end
+    local eSlot = type(import) == "function" and pcall(import, "EAvatarSlotType") and import("EAvatarSlotType") or nil
+    local eHide = type(import) == "function" and pcall(import, "EForceHideState") and import("EForceHideState") or nil
+    local eReason = type(import) == "function" and pcall(import, "EForceHideStateReason") and import("EForceHideStateReason") or nil
+    local sHelmet = eSlot and eSlot.EAvatarSlotType_HelmetEquipemtSlot or 9
+    local sBag = eSlot and eSlot.EAvatarSlotType_BackpackEquipemtSlot or 8
+    local sArmor = eSlot and eSlot.EAvatarSlotType_ArmorEquipemtSlot or 10
+    local stAll = eHide and eHide.All or 2
+    local stNone = eHide and eHide.None or 0
+    local reason = eReason and eReason.Client_InLocalSetting or 0
+
+    local function applySlot(slotId, hide)
+      local st = hide and stAll or stNone
+      pcall(function() if type(av.SetForceHideStateData) == "function" then av:SetForceHideStateData(slotId, st, reason) end end)
+      pcall(function() if type(av.SetForceHideState) == "function" then av:SetForceHideState(slotId, st, reason) end end)
+      pcall(function() if type(av.SetAvatarVisibility) == "function" then av:SetAvatarVisibility(slotId, not hide, true) end end)
+      pcall(function() if type(av.BP_SetAvatarVisibility) == "function" then av:BP_SetAvatarVisibility(slotId, not hide, true) end end)
+      pcall(function()
+        if type(av.GetSlotSyncData) == "function" and type(av.ChangeSlotSyncData) == "function" then
+          local sd = av:GetSlotSyncData(slotId)
+          if sd then
+            sd.ForceHideState = st
+            if sd.bForceHideState ~= nil then sd.bForceHideState = hide end
+            av:ChangeSlotSyncData(sd)
+          end
+        end
+      end)
+    end
+
+    pcall(function()
+      av.bForceHideLocalHelmet = hHel
+      av.bForceHideLocalArmor = hArm
+      if hHel or hArm then av.bLocalSettingForceHide = false end
+    end)
+    applySlot(sHelmet, hHel)
+    applySlot(sBag, hBag)
+    applySlot(sArmor, hArm)
+    pcall(function()
+      local pc = GameplayData and GameplayData.GetPlayerController and GameplayData.GetPlayerController()
+      if pc and type(pc.ServerSetSelfForceHideState) == "function" then
+        pc:ServerSetSelfForceHideState(sHelmet, hHel)
+        pc:ServerSetSelfForceHideState(sArmor, hArm)
+        pc:ServerSetSelfForceHideState(sBag, hBag)
+      end
+    end)
+    pcall(function() if type(av.OnRep_BodySlotStateChanged) == "function" then av:OnRep_BodySlotStateChanged() end end)
+    _hideState.av = av
+    _hideState.sig = sig == "000" and "" or sig
+    return true
   end
 end
 local EXPIRY_TIMESTAMP = os.time({
@@ -30442,7 +30697,6 @@ _G.xerr0rUI_Start = function()
     function UI.BuildPill()
         if not live(UI.canvas) then return end
         removeWidget(UI.pill and UI.pill.root and UI.pill.root.w)
-        removeWidget(UI.vbtn and UI.vbtn.root and UI.vbtn.root.w)
         local s = pillString()
         local w, h = pillWidth(s), PILL_H
         local root = newPanel(UI.canvas, 0, 0, w, h, 1800)
@@ -30482,7 +30736,7 @@ _G.xerr0rUI_Start = function()
         end)
     end
 
-    local VBTN_SZ = 44
+    local VBTN_SZ = 50
     function UI.PlaceVBtn()
         local v = UI.vbtn
         if not (v and live(v.root.w) and UI.m) then return end
@@ -30499,11 +30753,12 @@ _G.xerr0rUI_Start = function()
         local sz = VBTN_SZ
         local root = newPanel(UI.canvas, 0, 0, sz, sz, 1810)
         if not root then return end
+        vis(root.w, true, false)
         pcall(function() root.w:SetRenderTransformPivot(FVector2D(0, 0)) end)
         softShadow(root.w, -4, -2, sz + 8, sz + 8, 0.45, 0)
         local ring = dot(root.w, sz / 2, sz / 2, sz, srgb(0, 229, 255), 1)
         local fill = dot(root.w, sz / 2, sz / 2, sz - 4, srgb(16, 31, 48), 2)
-        local lbl = text(root.w, "V", 0, sz / 2, sz, 18, srgb(0, 229, 255), 4, 1, true)
+        local lbl = text(root.w, "V", 0, sz / 2, sz, 20, srgb(0, 229, 255), 4, 1, true)
         local v = { root = root, ring = ring, fill = fill, lbl = lbl }
         v.button = transparentButton(root.w, 0, 0, sz, sz, 20, function()
             if UI.vDrag and UI.vDrag.moved then return end
@@ -30554,6 +30809,8 @@ _G.xerr0rUI_Start = function()
             UI.PlaceVBtn()
         end)
         UI.vbtn = v
+        _G.__xerr0rUIDraws = _G.__xerr0rUIDraws or {}
+        _G.__xerr0rUIDraws.vbtn = root.w
         UI.PlaceVBtn()
     end
 
@@ -30760,11 +31017,12 @@ _G.xerr0rUI_Start = function()
         UI.ClearToast()
         removeWidget(UI.root)
         removeWidget(UI.pill and UI.pill.root and UI.pill.root.w)
+        removeWidget(UI.vbtn and UI.vbtn.root and UI.vbtn.root.w)
         local reg = rawget(_G, "__xerr0rUIDraws")
         if type(reg) == "table" then
             for k, w in pairs(reg) do removeWidget(w); reg[k] = nil end
         end
-        UI.root, UI.slot, UI.pill, UI.chromeHost, UI.viewport, UI.pageHost, UI.scrollBar, UI.pager = nil, nil, nil, nil, nil, nil, nil, nil
+        UI.root, UI.slot, UI.pill, UI.vbtn, UI.chromeHost, UI.viewport, UI.pageHost, UI.scrollBar, UI.pager = nil, nil, nil, nil, nil, nil, nil, nil, nil
         UI.canvas, UI.hostCache, UI.m = nil, nil, nil
         UI.navItems, UI.rows, UI.anims = {}, {}, {}
         UI.scrolling, UI.scrollPressAt, UI.menuPressAt, UI.arrowHold = false, nil, nil, nil
