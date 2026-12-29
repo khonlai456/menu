@@ -41,18 +41,22 @@ final class AppState: ObservableObject {
         isKernelExploitRunning = true
         defer { isKernelExploitRunning = false }
 
-        if MCMBridgeAvailable() && ExploitSupportPolicy.validateHostBundleIdentifier() {
-            AppLog.shared.log("MCM bridge ready (MobileHouseArrest)", level: .info)
+        if sandbox_access_is_active() == 1 {
+            AppLog.shared.log("Sandbox escape already active", level: .success)
             exploitStatus = .success
             return
         }
 
+        AppLog.shared.log("Starting kexploit_opa334 + sandbox_escape (iOS \(ExploitSupportPolicy.currentOSVersionString()))...", level: .info)
         let code = await Task.detached(priority: .userInitiated) { () -> Int32 in
             run_container_access_session()
         }.value
 
-        if code == 0 || sandbox_access_is_active() {
-            AppLog.shared.log("Container access active", level: .success)
+        if code == 0 || sandbox_access_is_active() == 1 {
+            AppLog.shared.log("Container & sandbox access active", level: .success)
+            exploitStatus = .success
+        } else if MCMBridgeAvailable() && ExploitSupportPolicy.validateHostBundleIdentifier() {
+            AppLog.shared.log("Exploit returned \(code); falling back to MCM bridge", level: .warning)
             exploitStatus = .success
         } else {
             let msg = "Exploit/container access failed (code \(code))"
