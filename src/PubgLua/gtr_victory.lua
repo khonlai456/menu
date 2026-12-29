@@ -7624,6 +7624,7 @@ do
   local LOOT_MARK_UI = "/Game/Mod/EvoBase/BluePrints/UI/ScreenMark/Item/CommonActorScreenMark_UIBP.CommonActorScreenMark_UIBP_C"
   local LOOT_MARK_IDS = {}
   for _, d in pairs(LOOT_DEFS) do if d.markId then LOOT_MARK_IDS[d.markId] = d.icon end end
+  LOOT_MARK_IDS[101005] = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb"
 
   local function getMarkTools()
     local t = rawget(_G, "InGameMarkTools") or (package and package.loaded and package.loaded["GameLua.Mod.BaseMod.Common.InGameMarkTools"])
@@ -7682,22 +7683,49 @@ do
         if type(smc) ~= "table" then return end
         local off = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 35) or { X = 0, Y = 0, Z = 35 }
         for markId, iconPath in pairs(LOOT_MARK_IDS) do
-          smc[markId] = {
-            UIPathName = LOOT_MARK_UI,
-            MaxWidgetNum = 99,
-            MaxShowDistance = maxCm,
-            bBindOutScreen = false,
-            bBindBlocked = true,
-            bIsBindingActor = true,
-            bScaleByDistance = false,
-            bUseLuaWorldOffset = true,
-            bNeedUpdateState = true,
-            WorldPositionOffset = off,
-            bNeedPreLoad = true,
-            Priority = 2,
-            CommonMarkConfig = { Icon = iconPath, bDistance = true }
-          }
+          if markId ~= 101005 then
+            smc[markId] = {
+              UIPathName = LOOT_MARK_UI,
+              MaxWidgetNum = 99,
+              MaxShowDistance = maxCm,
+              bBindOutScreen = false,
+              bBindBlocked = true,
+              bIsBindingActor = true,
+              bScaleByDistance = false,
+              bUseLuaWorldOffset = true,
+              bNeedUpdateState = true,
+              WorldPositionOffset = off,
+              bNeedPreLoad = true,
+              Priority = 2,
+              CommonMarkConfig = { Icon = iconPath, bDistance = true }
+            }
+          end
         end
+        smc[1010] = {
+          UIPathName = "/Game/BluePrints/ControlInput/IngameUI/ShouleiGrenadePosition_UIBP.ShouleiGrenadePosition_UIBP_C",
+          MaxWidgetNum = 99,
+          MaxShowDistance = 6000,
+          bBindOutScreen = true,
+          bBindBlocked = true,
+          bIsBindingActor = true,
+          bNeedPreLoad = true,
+          Priority = 3
+        }
+        smc[101005] = {
+          UIPathName = LOOT_MARK_UI,
+          MaxWidgetNum = 99,
+          MaxShowDistance = 6000,
+          bBindOutScreen = true,
+          bBindBlocked = true,
+          bIsBindingActor = true,
+          bScaleByDistance = false,
+          bUseLuaWorldOffset = true,
+          bNeedUpdateState = true,
+          WorldPositionOffset = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 45) or { X = 0, Y = 0, Z = 45 },
+          bNeedPreLoad = true,
+          Priority = 4,
+          CommonMarkConfig = { Icon = "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb", bDistance = true }
+        }
         patched = true
       end
       pcall(function()
@@ -7719,7 +7747,7 @@ do
     end
   end
 
-  local grenCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, banner = nil, handBanner = nil, seenAt = setmetatable({}, { __mode = "k" }), handCookStart = nil, handCookWpn = nil, clsCache = {} }
+  local grenCache = { items = {}, scanAt = -999, pool = {}, iconPool = {}, banner = nil, handBanner = nil, seenAt = setmetatable({}, { __mode = "k" }), handCookStart = nil, handCookWpn = nil, clsCache = {}, nativeMarks = {} }
 
   local function resolveCls(cache, path, shortName)
     local key = path or shortName
@@ -7967,6 +7995,7 @@ do
 
   function ESPShared.UpdateGrenadeAlert(pc, myLoc, canvas, now, opt)
     if not (opt and opt.GrenadeAlert == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
+      for k, mId in pairs(grenCache.nativeMarks) do hideNativeLootMark(mId); grenCache.nativeMarks[k] = nil end
       for _, w in pairs(grenCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
       for _, iw in pairs(grenCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
@@ -7976,9 +8005,14 @@ do
     end
     local maxM = 50.0
     local maxCm = 5000.0
+    local gTools = getMarkTools()
+    local gCanNative = gTools and type(gTools.ClientAddMapMark) == "function"
+    if gCanNative then ensureNativeLootMarkSetup(math.max(3000, lootCache.smcPatchedMax or 3000)) end
     if now - grenCache.scanAt >= 0.25 or now < grenCache.scanAt then
       grenCache.scanAt = now
       local list = {}
+      local seenGNative = {}
+      local gZero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or { X = 0, Y = 0, Z = 0 }
       local game = rawget(_G, "Game") or Game or CGame
       if game and type(game.GetActorsInSphere) == "function" then
         local gClasses = {
@@ -8031,11 +8065,32 @@ do
                   if not rem and kind == "BOM" then
                     rem = math.max(0.0, 7.0 - (now - grenCache.seenAt[a]))
                   end
+                  if gCanNative then
+                    local gKey = tostring(a)
+                    local mId = grenCache.nativeMarks[gKey]
+                    if not mId then
+                      local markCode = (kind == "LUA") and 101005 or 1010
+                      local okM, val = pcall(gTools.ClientAddMapMark, markCode, gZero, 0, "", 4, a)
+                      if not okM or not val or val == 0 then
+                        okM, val = pcall(gTools.ClientAddMapMark, markCode, loc, 0, "", 4, nil)
+                      end
+                      if okM and val and val ~= 0 then
+                        mId = val
+                        grenCache.nativeMarks[gKey] = mId
+                      end
+                    end
+                    if mId then seenGNative[gKey] = true end
+                  end
                   list[#list + 1] = { actor = a, loc = loc, kind = kind, dist = distM, rem = rem }
                 end
               end)
             end
           end
+        end
+      end
+      if gCanNative then
+        for k, mId in pairs(grenCache.nativeMarks) do
+          if not seenGNative[k] then hideNativeLootMark(mId); grenCache.nativeMarks[k] = nil end
         end
       end
       table.sort(list, function(a, b) return a.dist < b.dist end)
