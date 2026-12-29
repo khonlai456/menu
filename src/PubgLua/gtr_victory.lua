@@ -800,6 +800,7 @@ local g_HackShooterVIP_ESPOptionDefaults = {
   ItemDist = 30,
   GrenadeAlert = false,
   VehicleESP = false,
+  BoxESP = false,
   Counter = false,
   Radar = false
 }
@@ -1321,6 +1322,7 @@ do
       espSwitch("ItemESP", "ESP Vật Phẩm (Item)"),
       espSwitch("GrenadeAlert", "Cảnh Báo Bom / Lửa"),
       espSwitch("VehicleESP", "ESP Xe Cộ"),
+      espSwitch("BoxESP", "ESP Thông Tin Hòm Xác"),
       {
         Key = "LunarV2_ItemDist",
         UI = AliasMap.Slider,
@@ -8417,6 +8419,132 @@ do
       g_HackShooterVIP_ESPSetWidgetShown(vehCache.iconPool[i], false)
     end
   end
+
+  local boxCache = { items = {}, scanAt = -999, pool = {}, clsCache = {} }
+  local BOX_GOLD = g_HackShooterVIP_ESPColor(1.0, 0.85, 0.25, 1.0)
+  local BOX_EXTRA = {
+    [502002] = { label = "NON 2", tier = 2 }, [502004] = { label = "NON 2", tier = 2 },
+    [503002] = { label = "GIAP 2", tier = 2 }, [501002] = { label = "BALO 2", tier = 2 }, [501005] = { label = "BALO 2", tier = 2 },
+    [103006] = { label = "MINI14", tier = 2 }, [103009] = { label = "SLR", tier = 2 },
+    [103004] = { label = "SKS", tier = 2 }, [103007] = { label = "MK14", tier = 1 },
+    [105002] = { label = "DP28", tier = 2 }, [102003] = { label = "VECTOR", tier = 2 }, [102001] = { label = "UZI", tier = 2 },
+  }
+
+  local function readBoxEntry(entry)
+    local d = readLootEntryDef(entry)
+    if d then return d end
+    local res = nil
+    pcall(function()
+      local function rId(v)
+        if v == nil then return nil end
+        if type(v) == "number" or type(v) == "string" then return tonumber(v) end
+        return tonumber(v.TypeSpecificID or v.ID or v.ItemTypeID or v.ItemID)
+      end
+      local id = rId(entry.ID) or rId(entry.DefineID) or rId(entry.ItemDefineID)
+        or rId(entry.PickUpData) or rId(entry.MainItemData)
+        or tonumber(entry.TypeSpecificID or entry.ItemTypeID or entry.ItemID or entry.WeaponID)
+      if id and id > 10000000 then id = math.floor(id / 100) end
+      if id then res = BOX_EXTRA[id] end
+    end)
+    return res
+  end
+
+  function ESPShared.UpdateTombBoxESP(pc, myLoc, canvas, now, opt)
+    if not (opt and opt.BoxESP == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
+      for _, w in pairs(boxCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+      return
+    end
+    local maxM = math.max(50, math.min(120, tonumber(opt.ItemDist) or 50))
+    local maxCm = maxM * 100.0
+    if now - boxCache.scanAt >= 0.6 or now < boxCache.scanAt then
+      boxCache.scanAt = now
+      local list = {}
+      local game = rawget(_G, "Game") or Game or CGame
+      if game and type(game.GetActorsInSphere) == "function" then
+        local cls = resolveCls(boxCache.clsCache, "/Script/ShadowTrackerExtra.PlayerTombBox", "PlayerTombBox")
+        if cls then
+          local okB, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
+          if okB and actors then
+            iterList(actors, function(a)
+              if not g_HackShooterVIP_ESPValid(a) then return end
+              local loc = nil
+              pcall(function()
+                loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
+              end)
+              if not loc or not ESPShared.VectorValues(loc) then return end
+              local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
+              local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+              if distM > maxM then return end
+              local found, seenLbl = {}, {}
+              local function scanList(src)
+                if not src then return end
+                iterList(src, function(entry)
+                  local d = readBoxEntry(entry)
+                  if d and d.label and not seenLbl[d.label] then
+                    seenLbl[d.label] = true
+                    found[#found + 1] = { label = d.label, tier = d.tier or 3 }
+                  end
+                end)
+              end
+              local function scanBox(boxActor, depth)
+                if not g_HackShooterVIP_ESPValid(boxActor) or depth > 1 then return end
+                pcall(function()
+                  scanList((type(boxActor.GetPickUpDataList) == "function" and boxActor:GetPickUpDataList()) or boxActor.PickUpDataList or (boxActor.PickUpDataComponent and boxActor.PickUpDataComponent.PickUpDataList))
+                  if type(boxActor.GetItemArray) == "function" then scanList(boxActor:GetItemArray()) end
+                  if depth == 0 then
+                    if type(boxActor.GetBoxPickupWrapperActor) == "function" then scanBox(boxActor:GetBoxPickupWrapperActor(), 1) end
+                    if type(boxActor.GetPickupWrapperActor) == "function" then scanBox(boxActor:GetPickupWrapperActor(), 1) end
+                    if boxActor.ChildPickUpWrapperActors then
+                      iterList(boxActor.ChildPickUpWrapperActors, function(ch) scanBox(ch, 1) end)
+                    end
+                  end
+                end)
+              end
+              scanBox(a, 0)
+              table.sort(found, function(x, y) return x.tier < y.tier end)
+              local names = {}
+              for i = 1, math.min(5, #found) do names[i] = found[i].label end
+              local ownerName = ""
+              pcall(function()
+                local pn = a.PlayerName or a.OwnerPlayerName
+                if type(pn) == "string" and pn ~= "" then ownerName = " " .. pn end
+              end)
+              local summary = (#names > 0) and table.concat(names, " | ") or "Trong"
+              list[#list + 1] = { loc = loc, dist = distM, header = "[HOM XAC" .. ownerName .. "]", summary = summary }
+            end)
+          end
+        end
+      end
+      table.sort(list, function(a, b) return a.dist < b.dist end)
+      while #list > 12 do list[#list] = nil end
+      boxCache.items = list
+    end
+    local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
+    local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
+    local used = 0
+    for _, it in ipairs(boxCache.items) do
+      local raw = ESPShared.ProjectRaw(pc, it.loc)
+      if raw then
+        local px, py = raw.X * sx + ox, raw.Y * sy + oy
+        if px > minX + 16 and px < maxX - 16 and py > minY + 12 and py < maxY - 12 then
+          used = used + 1
+          local w = boxCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
+          boxCache.pool[used] = w
+          if w then
+            local txt = string.format("%s %dM\n%s", it.header, math.floor(it.dist + 0.5), it.summary)
+            g_HackShooterVIP_ESPPlaceText(w, txt, px, py, 0.0, 9, 0.5)
+            if not w.Colored then
+              w.Colored = true
+              pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(BOX_GOLD) end end)
+            end
+          end
+        end
+      end
+    end
+    for i = used + 1, #boxCache.pool do
+      g_HackShooterVIP_ESPSetWidgetShown(boxCache.pool[i], false)
+    end
+  end
 end
 local function g_HackShooterVIP_ESPDrawEnemy(item, key, headScreen, footScreen, pc, c, opt, originCenter, now)
   local buildStage = g_HackShooterVIP_ShotESP.BuildStage[key] or 1
@@ -8437,7 +8565,7 @@ local g_HackShooterVIP_ESPUpdate = function()
     return
   end
   local opt = _G.g_HackShooterVIP_ESPOptions
-  local anyEnabled = opt and (opt.Name or opt.Line or opt.Box or opt.Health or opt.Distance or opt.Skeleton or opt.Weapon or opt.Counter or opt.Radar)
+  local anyEnabled = opt and (opt.Name or opt.Line or opt.Box or opt.Health or opt.Distance or opt.Skeleton or opt.Weapon or opt.Nation or opt.ItemESP or opt.GrenadeAlert or opt.VehicleESP or opt.BoxESP or opt.Counter or opt.Radar)
   if not _G.g_HackShooterVIP_HackShooterVIPShotESP.Enabled or not anyEnabled then
     if not g_HackShooterVIP_ShotESP.Disabled then
       g_HackShooterVIP_ESPResetWidgets()
@@ -8526,6 +8654,7 @@ local g_HackShooterVIP_ESPUpdate = function()
   pcall(ESPShared.UpdateLootESP, pc, myLoc, canvas, now, opt)
   pcall(ESPShared.UpdateGrenadeAlert, pc, myLoc, canvas, now, opt)
   pcall(ESPShared.UpdateVehicleESP, pc, myLoc, canvas, now, opt)
+  pcall(ESPShared.UpdateTombBoxESP, pc, myLoc, canvas, now, opt)
   local detailedEnabled = opt.Name or opt.Line or opt.Box or opt.Health or opt.Distance or opt.Skeleton or opt.Weapon or opt.Nation
   if not detailedEnabled then
     for key in pairs(active) do
@@ -8867,7 +8996,8 @@ do
               "Nation",
               "ItemESP",
               "GrenadeAlert",
-              "VehicleESP"
+              "VehicleESP",
+              "BoxESP"
             }) do
               local val = payload:match("%f[%w_]V2_" .. key .. "%s*=%s*(%a+)")
               if val == "true" or val == "false" then
@@ -9106,6 +9236,11 @@ do
     "Distance",
     "Skeleton",
     "Weapon",
+    "Nation",
+    "ItemESP",
+    "GrenadeAlert",
+    "VehicleESP",
+    "BoxESP",
     "Counter",
     "Radar"
   }
@@ -9117,6 +9252,11 @@ do
     Distance = true,
     Skeleton = true,
     Weapon = true,
+    Nation = true,
+    ItemESP = true,
+    GrenadeAlert = true,
+    VehicleESP = true,
+    BoxESP = true,
     Counter = true,
     Radar = true
   }
