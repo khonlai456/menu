@@ -30514,15 +30514,37 @@ _G.xerr0rUI_Start = function()
                     if UI.vbtn and UI.vbtn.ring then paintAll(UI.vbtn.ring, srgb(0, 229, 255)) end
                 end)
             end)
-            if State.MenuOpen and State.Rail == "Misc" and State.Tab == "Skins" then
-                UI.SetMenu(false)
-            else
-                State.Rail = "Misc"
-                State.Tab = "Skins"
-                UI.SelectRail("Misc")
-                UI.SelectTab("Skins")
-                UI.SetMenu(true)
+            local um = rawget(_G, "UIManager")
+            local wCfg = um and um.UI_Config and um.UI_Config.wardrobe
+            if um and wCfg then
+                local okU, ui = pcall(function() return type(um.GetUI) == "function" and um.GetUI(wCfg) or nil end)
+                if okU and ui ~= nil then
+                    local showing = true
+                    if type(um.IsUIShow) == "function" then
+                        local okS, s = pcall(um.IsUIShow, wCfg)
+                        if okS and s == false then showing = false end
+                    end
+                    if showing and type(um.CloseUI) == "function" then
+                        pcall(um.CloseUI, wCfg)
+                        return
+                    elseif type(um.ShowUI) == "function" then
+                        pcall(um.ShowUI, wCfg)
+                        return
+                    end
+                end
+                local okW, wl = pcall(require, "client.slua.logic.wardrobe.logic_wardrobe_new")
+                if okW and type(wl) == "table" and type(wl.Enter) == "function" then
+                    if pcall(wl.Enter, wl) then return end
+                end
+                if type(um.ShowUI) == "function" and pcall(um.ShowUI, wCfg) then
+                    return
+                end
             end
+            State.Rail = "Misc"
+            State.Tab = "Skins"
+            UI.SelectRail("Misc")
+            UI.SelectTab("Skins")
+            UI.SetMenu(true)
         end, function()
             UI.vPress = true
             UI.vPressAt = now()
