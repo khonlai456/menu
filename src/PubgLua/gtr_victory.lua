@@ -31363,6 +31363,7 @@ _G.xerr0rUI_Start = function()
         local ax = (UI.W - p.w * k) / 2
         local ay = math.max(4, UI.H * 0.010)
         place(p.root.w, p.root.slot, ax, ay, k, 1)
+        if State.VBtnX == nil and UI.vbtn then UI.PlaceVBtn() end
     end
     function UI.BuildPill()
         if not live(UI.canvas) then return end
@@ -31406,14 +31407,29 @@ _G.xerr0rUI_Start = function()
         end)
     end
 
-    local VBTN_SZ = 50
+    local VBTN_SZ = PILL_H
+    local function vbtnXY(sz)
+        if State.VBtnX ~= nil and State.VBtnY ~= nil then
+            return clamp((UI.W - sz) * State.VBtnX, 6, math.max(6, UI.W - sz - 6)),
+                   clamp((UI.H - sz) * State.VBtnY, 4, math.max(4, UI.H - sz - 6))
+        end
+        local p = UI.pill
+        local kp = UI.kp or 1
+        local py = math.max(4, UI.H * 0.010)
+        if p and p.w then
+            local px = (UI.W - p.w * kp) / 2
+            local ax = clamp(px + p.w * kp + 8 * kp, 6, math.max(6, UI.W - sz - 6))
+            local ay = clamp(py + (PILL_H * kp - sz) / 2, 4, math.max(4, UI.H - sz - 6))
+            return ax, ay
+        end
+        return clamp(UI.W * 0.62, 6, math.max(6, UI.W - sz - 6)), py
+    end
     function UI.PlaceVBtn()
         local v = UI.vbtn
         if not (v and live(v.root.w) and UI.m) then return end
         local k = UI.kp * (UI.vPress and 0.94 or 1)
         local sz = VBTN_SZ * k
-        local ax = clamp((UI.W - sz) * (State.VBtnX or 0.03), 6, math.max(6, UI.W - sz - 6))
-        local ay = clamp((UI.H - sz) * (State.VBtnY or 0.45), 6, math.max(6, UI.H - sz - 6))
+        local ax, ay = vbtnXY(sz)
         place(v.root.w, v.root.slot, ax, ay, k, 1)
     end
 
@@ -31428,7 +31444,7 @@ _G.xerr0rUI_Start = function()
         softShadow(root.w, -4, -2, sz + 8, sz + 8, 0.45, 0)
         local ring = dot(root.w, sz / 2, sz / 2, sz, srgb(0, 229, 255), 1)
         local fill = dot(root.w, sz / 2, sz / 2, sz - 4, srgb(16, 31, 48), 2)
-        local lbl = text(root.w, "V", 0, sz / 2, sz, 20, srgb(0, 229, 255), 4, 1, true)
+        local lbl = text(root.w, "V", 0, sz / 2, sz, 16, srgb(0, 229, 255), 4, 1, true)
         local v = { root = root, ring = ring, fill = fill, lbl = lbl }
         v.button = transparentButton(root.w, 0, 0, sz, sz, 20, function()
             if UI.vDrag and UI.vDrag.moved then return end
@@ -31498,13 +31514,12 @@ _G.xerr0rUI_Start = function()
                 else
                     local i = UI.vPressAt and UI.PickFinger(UI.vPressAt) or nil
                     if not i then
-                        local ax = clamp((UI.W - sz) * (State.VBtnX or 0.03), 6, math.max(6, UI.W - sz - 6))
-                        local ay = clamp((UI.H - sz) * (State.VBtnY or 0.45), 6, math.max(6, UI.H - sz - 6))
+                        local ax, ay = vbtnXY(sz)
                         local bestDist = 1e9
                         for fi, fp in pairs(t) do
                             if fp.down then
                                 local dist = math.abs(fp.rx - (ax + sz / 2)) + math.abs(fp.ry - (ay + sz / 2))
-                                if dist < sz * 2.2 and dist < bestDist then
+                                if dist < sz * 2.5 and dist < bestDist then
                                     bestDist = dist
                                     i = fi
                                 end
@@ -31515,8 +31530,7 @@ _G.xerr0rUI_Start = function()
                     if p and p.down then
                         d.finger = i
                         d.srx, d.sry = p.rx, p.ry
-                        d.ox = clamp((UI.W - sz) * (State.VBtnX or 0.03), 6, math.max(6, UI.W - sz - 6))
-                        d.oy = clamp((UI.H - sz) * (State.VBtnY or 0.45), 6, math.max(6, UI.H - sz - 6))
+                        d.ox, d.oy = vbtnXY(sz)
                         d.moved = false
                         UI.vPressAt = nil
                     end
