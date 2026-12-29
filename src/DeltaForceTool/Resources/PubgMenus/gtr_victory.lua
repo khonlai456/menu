@@ -2386,6 +2386,12 @@ do
             val = 5
           end
           featureState().GodV2.Data.AimTouchScopeBone = val
+          if _G.XthrlenState and _G.XthrlenState.CustomTextData then
+            _G.XthrlenState.CustomTextData.AimTouchScopeBone = val
+          end
+          if featureState().Settings then
+            featureState().Settings.AimTarget = (val == 1 and 1) or (val == 5 and 3) or 2
+          end
           return true
         end
       },
@@ -10323,12 +10329,21 @@ do
           end)
           for _, bn in ipairs(v1Candidates) do
             pcall(function()
-              local ex = (type(mesh.DoesSocketExist) == "function" and mesh:DoesSocketExist(bn))
-                or (type(mesh.GetBoneIndex) == "function" and (tonumber(mesh:GetBoneIndex(bn)) or -1) >= 0)
-              if ex ~= false then
-                local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
-                  or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
-                if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+              local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
+              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+            end)
+            if pos then return pos end
+          end
+          if boneIdx ~= 1 then
+            pcall(function()
+              local hp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("head"))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("head"))
+              local pp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("pelvis"))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("pelvis"))
+              if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
+                local f = (boneIdx == 2 and 0.50) or (boneIdx == 3 and 0.25) or (boneIdx == 4 and 0.0) or -0.55
+                pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
               end
             end)
             if pos then return pos end
@@ -12072,23 +12087,35 @@ do
           return v
         end
       end
-      local tgt = tonumber(F.Settings and F.Settings.AimTarget) or 1
-      local btBones = (tgt == 2 and { "spine_03", "Spine_03", "spine_02", "neck_01" })
-        or (tgt == 3 and { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "pelvis" })
+      local scopeBone = F.GodV2 and F.GodV2.Data and tonumber(F.GodV2.Data.AimTouchScopeBone)
+      local tgt = scopeBone or tonumber(F.Settings and F.Settings.AimTarget) or 1
+      local btBones = (tgt == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01" })
+        or (tgt == 3 and { "spine_01", "Spine_01", "pelvis", "Pelvis" })
+        or (tgt == 4 and { "pelvis", "Pelvis" })
+        or (tgt == 5 and { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "pelvis" })
         or { "Head", "head", "head_01", "neck_01" }
       local btZero = g_HackShooterVIP_ESPV3(0, 0, 0)
       local mesh = get(enemy, "Mesh")
       for _, bn in ipairs(btBones) do
         local v = usable(call(enemy, "GetBonePos", bn, btZero))
           or usable(call(mesh, "GetSocketLocation", bn))
+          or usable(call(mesh, "GetBoneLocation", bn))
           or usable(call(enemy, "GetSocketLocation", bn))
         if v then
           return v
         end
       end
+      if tgt ~= 1 and mesh then
+        local hp = usable(call(mesh, "GetSocketLocation", "head")) or usable(call(mesh, "GetBoneLocation", "head"))
+        local pp = usable(call(mesh, "GetSocketLocation", "pelvis")) or usable(call(mesh, "GetBoneLocation", "pelvis"))
+        if hp and pp then
+          local f = (tgt == 2 and 0.50) or (tgt == 3 and 0.25) or (tgt == 4 and 0.0) or -0.55
+          return g_HackShooterVIP_ESPV3(pp.X + (hp.X - pp.X) * f, pp.Y + (hp.Y - pp.Y) * f, pp.Z + (hp.Z - pp.Z) * f)
+        end
+      end
       local v = vector(call(enemy, "K2_GetActorLocation")) or vector(g_HackShooterVIP_ESPActorLocation(enemy))
       if v then
-        local zOff = (tgt == 2 and 20) or (tgt == 3 and -45) or 45
+        local zOff = (tgt == 2 and 16) or (tgt == 3 and 0) or (tgt == 4 and -12) or (tgt == 5 and -52) or 45
         return g_HackShooterVIP_ESPV3(v.X, v.Y, v.Z + zOff)
       end
     end
@@ -13176,13 +13203,9 @@ do
         if slua.isValid(mesh) then
           for _, bname in ipairs(boneCandidates) do
             pcall(function()
-              local ex = (type(mesh.DoesSocketExist) == "function" and mesh:DoesSocketExist(bname))
-                or (type(mesh.GetBoneIndex) == "function" and (tonumber(mesh:GetBoneIndex(bname)) or -1) >= 0)
-              if ex ~= false then
-                local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bname))
-                  or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bname))
-                if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
-              end
+              local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bname))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bname))
+              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
             end)
             if pos then return pos end
           end
@@ -13193,7 +13216,7 @@ do
               local pp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("pelvis"))
                 or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("pelvis"))
               if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
-                local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
+                local f = (boneIdx == 2 and 0.50) or (boneIdx == 3 and 0.25) or (boneIdx == 4 and 0.0) or -0.55
                 pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
               end
             end)
