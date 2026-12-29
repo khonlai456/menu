@@ -10453,13 +10453,37 @@ do
       end)
       if not isMortar and 0 < predVal then
         pcall(function()
-          if tVelocity and (tVelocity.X ~= 0 or tVelocity.Y ~= 0) then
-            local distToEnemy = player:GetDistanceTo(bestTarget) / 100.0
-            local ToF = distToEnemy / 800.0 * (predVal / 50.0)
-            finalBonePos.X = finalBonePos.X + tVelocity.X * ToF
-            finalBonePos.Y = finalBonePos.Y + tVelocity.Y * ToF
+          local vel = nil
+          local veh = bestTarget.CurrentVehicle
+          if slua.isValid(veh) and veh.ReplicatedMovement and veh.ReplicatedMovement.LinearVelocity then
+            vel = veh.ReplicatedMovement.LinearVelocity
+          elseif type(bestTarget.GetVelocity) == "function" then
+            vel = bestTarget:GetVelocity()
+          end
+          if vel and (vel.X ~= 0 or vel.Y ~= 0 or vel.Z ~= 0) then
+            local bSpeed = 80000.0
+            local wmc = player.WeaponManagerComponent
+            local cwp = wmc and wmc.CurrentWeaponReplicated
+            local swc = cwp and cwp.ShootWeaponComponent
+            local swe = swc and swc.ShootWeaponEntityComponent
+            if swe then
+              local br = tonumber(swe.BulletFireSpeed or swe.BulletRange)
+              if br and br > 1000 then bSpeed = br end
+            end
+            local distCm = player:GetDistanceTo(bestTarget)
+            local ToF = (distCm / bSpeed) * (predVal / 50.0)
+            finalBonePos.X = finalBonePos.X + vel.X * ToF
+            finalBonePos.Y = finalBonePos.Y + vel.Y * ToF
+            finalBonePos.Z = finalBonePos.Z + vel.Z * ToF
           end
         end)
+      end
+      if isADS and isFiring then
+        local recV1 = tonumber(_G.LunarFeatures and _G.LunarFeatures.GodV2 and _G.LunarFeatures.GodV2.Data and _G.LunarFeatures.GodV2.Data.AimTouchScopeRecoil) or 0
+        if recV1 > 0 then
+          local distM = (player:GetDistanceTo(bestTarget) or 0) / 100.0
+          finalBonePos.Z = finalBonePos.Z - distM * (recV1 / 50.0) * 1.25
+        end
       end
       local v1TargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or import("Vector")(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
       local rot = KismetMathLibrary.FindLookAtRotation(camLoc, v1TargetVec)
@@ -10470,22 +10494,17 @@ do
       if not currentRot then
         return
       end
+      local baseRot = currentRot
+      if isADS and type(camManager.GetCameraRotation) == "function" then
+        local camRot = camManager:GetCameraRotation()
+        if camRot then baseRot = camRot end
+      end
       if not isADS then
         _G.XthrlenState.offPitch = 0
         _G.XthrlenState.offYaw = 0
       end
-      local dPitch = rot.Pitch - currentRot.Pitch
-      local dYaw = rot.Yaw - currentRot.Yaw
-      if isADS then
-        local camRot
-        if type(camManager.GetCameraRotation) == "function" then
-          camRot = camManager:GetCameraRotation()
-        end
-        if camRot then
-          dYaw = dYaw - (camRot.Yaw - currentRot.Yaw)
-          dPitch = dPitch - (camRot.Pitch - currentRot.Pitch)
-        end
-      end
+      local dPitch = rot.Pitch - baseRot.Pitch
+      local dYaw = rot.Yaw - baseRot.Yaw
       if dPitch ~= dPitch or dYaw ~= dYaw or math.abs(dPitch) == math.huge or math.abs(dYaw) == math.huge then
         return
       end
@@ -10501,14 +10520,7 @@ do
       local maxTurnRate = 10.0 + 35.0 * normalized
       _G.XthrlenState.offPitch = 0
       _G.XthrlenState.offYaw = 0
-      local apply = {
-        Pitch = currentRot.Pitch + dPitch,
-        Yaw = currentRot.Yaw + dYaw,
-        Roll = 0
-      }
-      local pitchDelta = (apply.Pitch - currentRot.Pitch + 180) % 360 - 180
-      local yawDelta = (apply.Yaw - currentRot.Yaw + 180) % 360 - 180
-      local pitchStep, yawStep = pitchDelta * alpha, yawDelta * alpha
+      local pitchStep, yawStep = dPitch * alpha, dYaw * alpha
       local stepLength = math.sqrt(pitchStep * pitchStep + yawStep * yawStep)
       local stepLimit = maxTurnRate * dt
       if stepLength > stepLimit then
@@ -10517,8 +10529,8 @@ do
         yawStep = yawStep * scale
       end
       local out = {
-        Pitch = currentRot.Pitch + pitchStep,
-        Yaw = currentRot.Yaw + yawStep,
+        Pitch = baseRot.Pitch + pitchStep,
+        Yaw = baseRot.Yaw + yawStep,
         Roll = 0
       }
       out = clampAngles(out)
@@ -13237,7 +13249,29 @@ do
             if pos then return pos end
           end
         end
-        -- Bone lookup uses Mesh:GetSocketLocation / GetBoneLocation & head-pelvis interpolation above
+        for _, bname in ipairs(boneCandidates) do
+          pcall(function()
+            if type(actor.GetBonePos) == "function" then
+              local p = actor:GetBonePos(bname, zeroVec)
+              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+            end
+          end)
+          if pos then return pos end
+        end
+        if boneIdx ~= 1 and slua.isValid(mesh) then
+          pcall(function()
+            local hp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("head"))
+              or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("head"))
+              or (type(actor.GetBonePos) == "function" and actor:GetBonePos("Head", zeroVec))
+            if hp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) then
+              local zDrop = (boneIdx == 2 and 29.55) or (boneIdx == 3 and 48.0) or (boneIdx == 4 and 62.0) or 105.0
+              if actor.bIsProne == true then zDrop = zDrop * 0.25 elseif actor.bIsCrouched == true then zDrop = zDrop * 0.65 end
+              pos = { X = hp.X, Y = hp.Y, Z = hp.Z - zDrop }
+            end
+          end)
+          if pos then return pos end
+        end
+        -- Bone lookup uses Mesh:GetSocketLocation / GetBoneLocation, actor:GetBonePos & head offset above
         pcall(function()
           if type(actor.K2_GetActorLocation) == "function" then
             local p = actor:K2_GetActorLocation()
@@ -13349,13 +13383,32 @@ do
       end
       if not isMortar and 0 < predVal then
         pcall(function()
-          if tVelocity and (tVelocity.X ~= 0 or tVelocity.Y ~= 0) then
-            local distToEnemy = player:GetDistanceTo(bestTarget) / 100.0
-            local ToF = distToEnemy / 800.0 * (predVal / 50.0)
-            finalBonePos.X = finalBonePos.X + tVelocity.X * ToF
-            finalBonePos.Y = finalBonePos.Y + tVelocity.Y * ToF
+          local vel = nil
+          local veh = bestTarget.CurrentVehicle
+          if slua.isValid(veh) and veh.ReplicatedMovement and veh.ReplicatedMovement.LinearVelocity then
+            vel = veh.ReplicatedMovement.LinearVelocity
+          elseif tVelocity then
+            vel = tVelocity
+          end
+          if vel and (vel.X ~= 0 or vel.Y ~= 0 or vel.Z ~= 0) then
+            local bSpeed = 80000.0
+            local swc = weapon and weapon.ShootWeaponComponent
+            local swe = swc and swc.ShootWeaponEntityComponent
+            if swe then
+              local br = tonumber(swe.BulletFireSpeed or swe.BulletRange)
+              if br and br > 1000 then bSpeed = br end
+            end
+            local distCm = player:GetDistanceTo(bestTarget)
+            local ToF = (distCm / bSpeed) * (predVal / 50.0)
+            finalBonePos.X = finalBonePos.X + vel.X * ToF
+            finalBonePos.Y = finalBonePos.Y + vel.Y * ToF
+            finalBonePos.Z = finalBonePos.Z + vel.Z * ToF
           end
         end)
+      end
+      if 0 < recoilCompVal and isFiring and isADS then
+        local distM = (player:GetDistanceTo(bestTarget) or 0) / 100.0
+        finalBonePos.Z = finalBonePos.Z - distM * (recoilCompVal / 50.0) * 1.25
       end
       local aimTargetVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(finalBonePos.X, finalBonePos.Y, finalBonePos.Z) or FVector(finalBonePos.X, finalBonePos.Y, finalBonePos.Z)
       local rot = KismetMathLibrary.FindLookAtRotation(camLoc, aimTargetVec)
@@ -13366,18 +13419,13 @@ do
       if not currentRot then
         return
       end
-      local deltaYaw = rot.Yaw - currentRot.Yaw
-      local deltaPitch = rot.Pitch - currentRot.Pitch
-      if isADS then
-        local camRot
-        if type(camManager.GetCameraRotation) == "function" then
-          camRot = camManager:GetCameraRotation()
-        end
-        if camRot then
-          deltaYaw = deltaYaw - (camRot.Yaw - currentRot.Yaw)
-          deltaPitch = deltaPitch - (camRot.Pitch - currentRot.Pitch)
-        end
+      local baseRot = currentRot
+      if isADS and type(camManager.GetCameraRotation) == "function" then
+        local camRot = camManager:GetCameraRotation()
+        if camRot then baseRot = camRot end
       end
+      local deltaYaw = rot.Yaw - baseRot.Yaw
+      local deltaPitch = rot.Pitch - baseRot.Pitch
       if 180 < deltaYaw then
         deltaYaw = deltaYaw - 360
       end
@@ -13394,12 +13442,8 @@ do
       if speedVal < 95 then
         smoothFactor = math.max(0.05, math.min(1.0, speedVal / 100.0))
       end
-      local finalPitch = currentRot.Pitch + deltaPitch * smoothFactor
-      local finalYaw = currentRot.Yaw + deltaYaw * smoothFactor
-      if 0 < recoilCompVal and isFiring then
-        local pullDownForce = recoilCompVal / 50.0 * 1.5
-        finalPitch = finalPitch - pullDownForce
-      end
+      local finalPitch = baseRot.Pitch + deltaPitch * smoothFactor
+      local finalYaw = baseRot.Yaw + deltaYaw * smoothFactor
       if isMortar and G.Config.AimTouchMortar then
         local targetPos = {
           X = finalBonePos.X,
