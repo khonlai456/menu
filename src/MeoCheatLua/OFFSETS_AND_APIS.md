@@ -1,0 +1,53 @@
+# MÈO CHEAT • v6 — Game APIs & Unity/Kyrios Bindings (100% Exact)
+
+Extracted cleanly from `LuaGameFramework_lua.bytes` (`dict_size = 112,640` bytes @ `resources.assets+0x20259c`):
+
+- `CS.Assets`
+- `CS.Assets.Scripts`
+- `CS.Assets.Scripts.GameLogic.BattleLogic`
+- `CS.Assets.Scripts.GameLogic.BattleLogic.instance`
+- `CS.Assets.Scripts.GameLogic.SkillSlotType`
+- `CS.Assets.Scripts.GameSystem`
+- `CS.Assets.Scripts.GameSystem.CBattleEquipSystem.GetEquipInfo`
+- `CS.Assets.Scripts.GameSystem.CBattleSystem.instance`
+- `CS.Assets.Scripts.GameSystem.MatchingConfirmBoxHolidayBGView`
+- `CS.Assets.Scripts.UI.CUITimerScript`
+- `CS.CEquipBuyPrice`
+- `CS.CameraSystem`
+- `CS.IFix.ILFixDynamicMethodWrapper`
+- `CS.Kyrios`
+- `CS.Kyrios.Actor.VActorHelper.GetActorLinker`
+- `CS.Kyrios.KyriosFramework`
+- `CS.Kyrios.KyriosFramework.KdaMgr`
+- `CS.Kyrios.KyriosFramework.hostLogic`
+- `CS.NucleusDrive.Logic.LLogicCore`
+- `CS.NucleusDrive.Logic.SkillSlotType`
+- `CS.System`
+- `CS.System.Array.CreateInstance`
+- `CS.System.Convert.ToDouble`
+- `CS.System.Convert.ToInt32`
+- `CS.System.Convert.ToSByte`
+- `CS.System.Convert.ToUInt32`
+- `CS.System.Diagnostics.Stopwatch`
+- `CS.System.Diagnostics.Stopwatch.GetTimestamp`
+- `CS.System.Enum.ToObject`
+- `CS.System.GC.Collect`
+- `CS.System.GC.CollectionCount`
+- `CS.System.GC.GetTotalMemory`
+- `CS.System.IO.Directory.Exists`
+- `CS.System.IO.Directory.GetDirectories`
+- `CS.System.IO.File.Exists`
+- `CS.System.IO.File.ReadAllText`
+- `CS.System.IO.File.WriteAllText`
+- `CS.System.Object`
+- `CS.System.Reflection.BindingFlags`
+- `CS.System.Type`
+- `CS.System.Type.GetType`
+- `CS.UnityEngine`
+- `CS.UnityEngine.Application.persistentDataPath`
+- `CS.UnityEngine.Scripting`
+- `CS.UnityEngine.Scripting.GarbageCollector`
+- `CS.UnityEngine.Vector2`
+- `CS.UnityEngine.Vector3`
+- `CS.Utility`
+- `CS.Utility.GetFootPrintMemory`

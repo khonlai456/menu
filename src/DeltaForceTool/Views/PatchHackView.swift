@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import UniformTypeIdentifiers
 
 struct PatchHackView: View {
     @EnvironmentObject private var appState: AppState
@@ -25,6 +26,15 @@ struct PatchHackView: View {
     @State private var glowPulse = false
     @State private var bannerGlow = false
     @State private var downloadProgress: Double = 0
+    @State private var selectedMenuChoice: LienQuanMenuChoice = PatchHackService.selectedLienQuanMenu
+    @State private var customMenuFileName: String = PatchHackService.customMenuFilename
+    @State private var customMenuURLText: String = UserDefaults.standard.string(forKey: PatchHackService.customMenuURLKey) ?? ""
+    @State private var showsCustomMenuPicker = false
+    @State private var customMenuFeedback: String?
+    @State private var overlayRunning = PubgmOverlayIsRunning()
+    @State private var overlayAttached = PubgmOverlayIsAttached()
+    @State private var overlayPid: Int32 = PubgmOverlayTargetPid()
+    @State private var overlayBackend: Int32 = PubgmOverlayBackendCode()
 
     var body: some View {
         ZStack {
@@ -35,7 +45,11 @@ struct PatchHackView: View {
                         updateBanner
                     }
                     targetsCard
+                    if selectedBundleIDs.contains("com.garena.game.kgvn") {
+                        lienQuanMenuCard
+                    }
                     actionsSection
+                    pubgmOverlayCard
                     infoCard
                 }
                 .padding(.horizontal, 16)
@@ -86,6 +100,27 @@ struct PatchHackView: View {
         }
         .sheet(isPresented: $showsResult) {
             resultSheet
+        }
+        .sheet(isPresented: $showsCustomMenuPicker) {
+            FileDocumentPicker(
+                allowedContentTypes: [.data, .item],
+                copiesSelectedDocument: true,
+                allowsMultipleSelection: false,
+                onSelection: { urls in
+                    showsCustomMenuPicker = false
+                    guard let first = urls.first else { return }
+                    do {
+                        let name = try PatchHackService.saveCustomMenuFile(from: first)
+                        customMenuFileName = name
+                        customMenuFeedback = "Đã chọn: \(name)"
+                    } catch {
+                        customMenuFeedback = "Lỗi đọc file: \(error.localizedDescription)"
+                    }
+                },
+                onCancel: {
+                    showsCustomMenuPicker = false
+                }
+            )
         }
     }
 
@@ -190,6 +225,116 @@ struct PatchHackView: View {
         .buttonStyle(.plain)
     }
 
+    private var lienQuanMenuCard: some View {
+        AppCard {
+            VStack(alignment: .leading, spacing: 12) {
+                AppSectionHeader(
+                    "Chọn Menu Liên Quân",
+                    subtitle: "Chọn giữa menu mặc định hoặc nạp menu khác"
+                )
+
+                ForEach(LienQuanMenuChoice.allCases) { choice in
+                    let isSelected = selectedMenuChoice == choice
+                    Button {
+                        selectedMenuChoice = choice
+                        PatchHackService.selectedLienQuanMenu = choice
+                        customMenuFeedback = nil
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(isSelected ? AppTheme.accent : .secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(choice.displayName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                Text(choice.subtitle)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                        .padding(12)
+                        .background(
+                            Color.white.opacity(isSelected ? 0.10 : 0.04),
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if selectedMenuChoice == .custom {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.zipper")
+                                .foregroundStyle(AppTheme.accent)
+                            Text(customMenuFileName.isEmpty ? "Chưa chọn file menu (.bin / .bytes)" : "File: \(customMenuFileName)")
+                                .font(.caption)
+                                .foregroundStyle(customMenuFileName.isEmpty ? .secondary : .white)
+                                .lineLimit(1)
+                            Spacer()
+                            if !customMenuFileName.isEmpty {
+                                Button("Xoá") {
+                                    PatchHackService.clearCustomMenuFile()
+                                    customMenuFileName = ""
+                                    customMenuFeedback = "Đã xoá file menu riêng"
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.red)
+                            }
+                        }
+
+                        Button {
+                            showsCustomMenuPicker = true
+                        } label: {
+                            Label("Chọn File Menu (.bin / .bytes)", systemImage: "folder.badge.plus")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(AppButtonStyle(kind: .secondary))
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Hoặc nhập Link tải Menu (.bin):")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                TextField("https://.../menu.bin", text: $customMenuURLText)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .font(.caption)
+                                    .padding(10)
+                                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                    .foregroundStyle(.white)
+
+                                Button("Lưu") {
+                                    let trimmed = customMenuURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    if trimmed.isEmpty {
+                                        UserDefaults.standard.removeObject(forKey: PatchHackService.customMenuURLKey)
+                                        customMenuFeedback = "Đã xoá link menu"
+                                    } else if PatchHackService.validatedOnlineURL(trimmed) != nil {
+                                        UserDefaults.standard.set(trimmed, forKey: PatchHackService.customMenuURLKey)
+                                        customMenuFeedback = "Đã lưu link menu"
+                                    } else {
+                                        customMenuFeedback = "Link không hợp lệ (cần http/https)"
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+
+                        if let customMenuFeedback {
+                            Text(customMenuFeedback)
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.accent)
+                        }
+                    }
+                    .padding(12)
+                    .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+        }
+    }
+
     private var actionsSection: some View {
         HStack(spacing: 12) {
             Button(language.string("ph.patch", selectedBundleIDs.count)) {
@@ -204,6 +349,71 @@ struct PatchHackView: View {
             .buttonStyle(AppButtonStyle(kind: .destructive))
             .disabled(isWorking)
         }
+    }
+
+    private var pubgmOverlayCard: some View {
+        AppCard(highlightColor: overlayRunning ? AppTheme.accent : nil) {
+            VStack(alignment: .leading, spacing: 10) {
+                AppSectionHeader(
+                    "PUBGM Kernel Overlay",
+                    subtitle: overlayAttached
+                        ? "PID \(overlayPid) • Backend \(overlayBackendName)"
+                        : (overlayRunning ? "Đang chờ ShadowTrackerExtra..." : "Metal ESP + Aim dùng Kernel R/W")
+                ) {
+                    AppStatusPill(
+                        text: overlayAttached ? "ATTACHED" : (overlayRunning ? "RUNNING" : "IDLE"),
+                        kind: overlayAttached ? .success : (overlayRunning ? .info : .neutral)
+                    )
+                }
+
+                HStack(spacing: 10) {
+                    Button(overlayRunning ? "Tắt Overlay" : "Bật Overlay Kernel") {
+                        Task { await togglePubgmOverlay() }
+                    }
+                    .buttonStyle(AppButtonStyle(kind: overlayRunning ? .destructive : .primary))
+                    .disabled(appState.isKernelExploitRunning)
+
+                    Button("Làm mới") {
+                        refreshOverlayState()
+                    }
+                    .buttonStyle(AppButtonStyle(kind: .secondary))
+                }
+            }
+        }
+        .onAppear {
+            refreshOverlayState()
+        }
+    }
+
+    private var overlayBackendName: String {
+        switch overlayBackend {
+        case 1: return "LibJailbreak"
+        case 2: return "KernelKrw"
+        case 3: return "MachTask"
+        case 4: return "MachIpc"
+        default: return "None"
+        }
+    }
+
+    private func refreshOverlayState() {
+        overlayRunning = PubgmOverlayIsRunning()
+        overlayAttached = PubgmOverlayIsAttached()
+        overlayPid = PubgmOverlayTargetPid()
+        overlayBackend = PubgmOverlayBackendCode()
+    }
+
+    @MainActor
+    private func togglePubgmOverlay() async {
+        if PubgmOverlayIsRunning() {
+            PubgmOverlayStop()
+            refreshOverlayState()
+            return
+        }
+        if !is_kernel_rw_active() {
+            await appState.runExploitIfNeeded()
+        }
+        _ = PubgmOverlayStart()
+        refreshOverlayState()
     }
 
     private var infoCard: some View {
