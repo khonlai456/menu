@@ -53,7 +53,6 @@ enum PatchHackTargetResult: Identifiable, Hashable {
 
 enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
     case meoCheatV6 = "meo_v6"
-    case yong38Menu2 = "yong38_menu2"
     case custom = "custom"
 
     var id: String { rawValue }
@@ -61,7 +60,6 @@ enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .meoCheatV6: return "Mèo Cheat • v6 (Mặc định)"
-        case .yong38Menu2: return "Yong38 • Menu 2 (1.64.1)"
         case .custom: return "Menu Khác (File / Link)"
         }
     }
@@ -69,7 +67,6 @@ enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .meoCheatV6: return "Menu tích hợp sẵn trong app"
-        case .yong38Menu2: return "HeroSkin 1/2 + 7 gói Lua 1.64.1 (Từ PatchAOV)"
         case .custom: return "Dùng file .bin/.bytes hoặc link tải riêng"
         }
     }
@@ -127,13 +124,6 @@ enum PatchHackService {
         "Documents/Resources/1.64.1/Thanos/HeroSkin_2.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_3.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_4.bytes",
-        "Documents/Resources/1.64.1/Customization.pkg.bytes",
-        "Documents/Resources/1.64.1/GameVip.pkg.bytes",
-        "Documents/Resources/1.64.1/HeroInfoLua.pkg.bytes",
-        "Documents/Resources/1.64.1/KernelLua.pkg.bytes",
-        "Documents/Resources/1.64.1/PlayerInfoLua.pkg.bytes",
-        "Documents/Resources/1.64.1/StableSystems_3.pkg.bytes",
-        "Documents/Resources/1.64.1/systemLua_default.pkg.bytes",
         "Documents/ShadowTrackerExtra/Saved/Paks/res_pufferpatch_iospakXBpw82_5.0.0.21826.pak",
         "Documents/ShadowTrackerExtra/Saved/Paks/puffer_temp/1.lua",
         "Documents/ShadowTrackerExtra/Saved/Paks/res_pufferpatch_dungEricMelo_5.0.0.21826.pak",
@@ -303,21 +293,6 @@ enum PatchHackService {
                 return nil
             }
             return PakRemoteInfo(fingerprint: fingerprint(for: http), contentLength: http.expectedContentLength)
-        }
-
-        if selectedLienQuanMenu == .yong38Menu2 {
-            let totalSize = lienQuanMenu2Specs.reduce(Int64(0)) { acc, spec in
-                guard let url = Bundle.main.url(forResource: spec.resourceName, withExtension: "bytes"),
-                      let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-                      let size = attrs[.size] as? Int64 else {
-                    return acc
-                }
-                return acc + size
-            }
-            if totalSize > 0 {
-                return PakRemoteInfo(fingerprint: "yong38-menu2-\(totalSize)", contentLength: totalSize)
-            }
-            return nil
         }
 
         if let embeddedURL = Bundle.main.url(forResource: "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244", withExtension: "bin"),
@@ -560,56 +535,7 @@ enum PatchHackService {
         return out
     }
 
-    private static let lienQuanMenu2Specs: [(resourceName: String, relativePath: String)] = [
-        ("HeroSkin_1", "Documents/Resources/1.64.1/Thanos/HeroSkin_1.bytes"),
-        ("HeroSkin_2", "Documents/Resources/1.64.1/Thanos/HeroSkin_2.bytes"),
-        ("Customization.pkg", "Documents/Resources/1.64.1/Customization.pkg.bytes"),
-        ("GameVip.pkg", "Documents/Resources/1.64.1/GameVip.pkg.bytes"),
-        ("HeroInfoLua.pkg", "Documents/Resources/1.64.1/HeroInfoLua.pkg.bytes"),
-        ("KernelLua.pkg", "Documents/Resources/1.64.1/KernelLua.pkg.bytes"),
-        ("PlayerInfoLua.pkg", "Documents/Resources/1.64.1/PlayerInfoLua.pkg.bytes"),
-        ("StableSystems_3.pkg", "Documents/Resources/1.64.1/StableSystems_3.pkg.bytes"),
-        ("systemLua_default.pkg", "Documents/Resources/1.64.1/systemLua_default.pkg.bytes")
-    ]
-
-    private static func loadLienQuanMenu2Project(onProgress: ((Double) -> Void)?) throws -> (project: PatchProject, rawPackageURL: URL, fingerprint: String) {
-        var rules: [PatchRule] = []
-        var hasher = SHA256()
-        for spec in lienQuanMenu2Specs {
-            guard let url = Bundle.main.url(forResource: spec.resourceName, withExtension: "bytes"),
-                  let fileData = try? Data(contentsOf: url), !fileData.isEmpty else {
-                throw NSError(
-                    domain: "PatchHackService",
-                    code: 404,
-                    userInfo: [NSLocalizedDescriptionKey: "Thiếu \(spec.resourceName).bytes trong bundle cho Menu 2"]
-                )
-            }
-            hasher.update(data: fileData)
-            rules.append(
-                PatchRule(
-                    bundleID: "com.garena.game.kgvn",
-                    relativePath: spec.relativePath,
-                    replacementFilename: "\(spec.resourceName).bytes",
-                    replacementData: fileData
-                )
-            )
-        }
-        onProgress?(1.0)
-        let fp = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        let rawURL = pakCacheDirectory.appendingPathComponent("yong38_menu2_active.bin")
-        try? Data(fp.utf8).write(to: rawURL, options: .atomic)
-        let project = PatchProject(
-            name: "Yong38 Menu 2 (1.64.1)",
-            bundleIdentifiers: ["com.garena.game.kgvn"],
-            rules: rules
-        )
-        return (project, rawURL, "yong38-menu2-\(fp)")
-    }
-
     private static func loadDecodedProject(onProgress: ((Double) -> Void)?) async throws -> (project: PatchProject, rawPackageURL: URL, fingerprint: String) {
-        if selectedLienQuanMenu == .yong38Menu2 {
-            return try loadLienQuanMenu2Project(onProgress: onProgress)
-        }
         let (data, fp) = try await downloadPakData(onProgress: onProgress)
         let rawURL = pakCacheDirectory.appendingPathComponent(embeddedPackageFilename)
         try data.write(to: rawURL, options: .atomic)
