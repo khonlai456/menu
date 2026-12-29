@@ -10130,10 +10130,11 @@ do
       if slua.isValid(weapon) then
         local wID = type(weapon.GetWeaponID) == "function" and weapon:GetWeaponID() or 0
         local wName = type(weapon.GetWeaponName) == "function" and weapon:GetWeaponName() or ""
-        if 1030000 <= wID and wID < 1040000 or wName:find("S686") or wName:find("S1897") or wName:find("S12") or wName:find("DBS") or wName:find("M1014") then
+        local wLow = wName:lower()
+        if (104000 <= wID and wID < 105000) or (1040000 <= wID and wID < 1050000) or wName:find("S686") or wName:find("S1897") or wName:find("S12") or wName:find("DBS") or wName:find("M1014") or wName:find("NS2000") or wLow:find("shotgun") then
           isShotgun = true
         end
-        if wName:find("Kar98") or wName:find("M24") or wName:find("AWM") or wName:find("Mosin") or wName:find("Win94") or wName:find("AMR") or wName:find("SKS") or wName:find("SLR") or wName:find("Mini") or wName:find("Mk14") or wName:find("QBU") or wName:find("Mk12") or wName:find("VSS") then
+        if not isShotgun and ((103000 <= wID and wID < 104000) or (1030000 <= wID and wID < 1040000) or wName:find("Kar98") or wName:find("M24") or wName:find("AWM") or wName:find("Mosin") or wName:find("Win94") or wName:find("AMR") or wName:find("SKS") or wName:find("SLR") or wName:find("Mini") or wName:find("Mk14") or wName:find("QBU") or wName:find("Mk12") or wName:find("VSS")) then
           isSniper = true
         end
         if wName:lower():find("mortar") or wName:lower():find("cối") then
@@ -10293,8 +10294,10 @@ do
       local FOV_RADIUS = fovVal / 100.0 * (viewportSize.X / 2.0)
       local bestTarget
       local bestScore = 99999999
-      local selected = (isADS and _G.LunarFeatures and _G.LunarFeatures.GodV2 and _G.LunarFeatures.GodV2.Data and _G.LunarFeatures.GodV2.Data.AimTouchScopeBone) or _G.LunarFeatures.Settings.AimTarget
-      boneIdx = (selected == 2 and 2) or (selected == 3 and 3) or (selected == 4 and 4) or (selected == 5 and 5) or 1
+      if not (isShotgun or isSniper or isMortar) then
+        local selected = (isADS and _G.LunarFeatures and _G.LunarFeatures.GodV2 and _G.LunarFeatures.GodV2.Data and _G.LunarFeatures.GodV2.Data.AimTouchScopeBone) or _G.LunarFeatures.Settings.AimTarget
+        boneIdx = (selected == 2 and 2) or (selected == 3 and 3) or (selected == 4 and 4) or (selected == 5 and 5) or 1
+      end
       local v1Candidates = (boneIdx == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" })
         or (boneIdx == 3 and { "spine_01", "Spine_01", "pelvis", "Pelvis" })
         or (boneIdx == 4 and { "pelvis", "Pelvis" })
@@ -13048,10 +13051,11 @@ do
       if slua.isValid(weapon) then
         local wID = type(weapon.GetWeaponID) == "function" and weapon:GetWeaponID() or 0
         local wName = type(weapon.GetWeaponName) == "function" and weapon:GetWeaponName() or ""
-        if 1030000 <= wID and wID < 1040000 or wName:find("S686") or wName:find("S1897") or wName:find("S12") or wName:find("DBS") or wName:find("M1014") then
+        local wLow = wName:lower()
+        if (104000 <= wID and wID < 105000) or (1040000 <= wID and wID < 1050000) or wName:find("S686") or wName:find("S1897") or wName:find("S12") or wName:find("DBS") or wName:find("M1014") or wName:find("NS2000") or wLow:find("shotgun") then
           isShotgun = true
         end
-        if wName:find("Kar98") or wName:find("M24") or wName:find("AWM") or wName:find("Mosin") or wName:find("Win94") or wName:find("AMR") or wName:find("SKS") or wName:find("SLR") or wName:find("Mini") or wName:find("Mk14") or wName:find("QBU") or wName:find("Mk12") or wName:find("VSS") then
+        if not isShotgun and ((103000 <= wID and wID < 104000) or (1030000 <= wID and wID < 1040000) or wName:find("Kar98") or wName:find("M24") or wName:find("AWM") or wName:find("Mosin") or wName:find("Win94") or wName:find("AMR") or wName:find("SKS") or wName:find("SLR") or wName:find("Mini") or wName:find("Mk14") or wName:find("QBU") or wName:find("Mk12") or wName:find("VSS")) then
           isSniper = true
         end
         if wName:lower():find("mortar") or wName:lower():find("cối") then
@@ -13116,6 +13120,7 @@ do
         useVisCheck = G.Config.AimTouchSGVisCheck
         igKnock = G.Config.AimTouchSGIgKnock
         igBot = G.Config.AimTouchSGIgBot
+        predVal = 50
       elseif isADS then
         if isSniper and G.Config.AimTouchScopeSniper then
           cond = G.Data.AimTouchSniperCond or 2
@@ -13439,7 +13444,11 @@ do
         deltaPitch = deltaPitch + 360
       end
       local smoothFactor = 1.0
-      if speedVal < 95 then
+      if isShotgun then
+        if speedVal < 90 then
+          smoothFactor = math.max(0.45, math.min(1.0, speedVal / 100.0))
+        end
+      elseif speedVal < 95 then
         smoothFactor = math.max(0.05, math.min(1.0, speedVal / 100.0))
       end
       local finalPitch = baseRot.Pitch + deltaPitch * smoothFactor
@@ -13543,8 +13552,12 @@ do
       if isShotgun and G.Config.AimTouchSGAutoFire then
         pcall(function()
           local distToTarget = player:GetDistanceTo(bestTarget) / 100
-          if distToTarget <= maxDistMeters then
-            G.HoldFire("shotgun", player, weapon)
+          if distToTarget <= maxDistMeters and math.abs(deltaYaw) <= 4.5 and math.abs(deltaPitch) <= 4.5 then
+            local canSee = true
+            pcall(function() canSee = pc:LineOfSightTo(bestTarget) == true end)
+            if canSee then
+              G.HoldFire("shotgun", player, weapon)
+            end
           end
         end)
       end
@@ -14241,10 +14254,18 @@ do
           pcall(old.StopFire, old)
         end
       end
-      if not G.State.IsAutoFiring and type(w.StartFire) == "function" then
+      if owner == "shotgun" and G.State.IsAutoFiring then
+        local nowSg = os.clock()
+        if not G.State.LastSgPulse or (nowSg - G.State.LastSgPulse) >= 0.12 then
+          G.State.LastSgPulse = nowSg
+          if type(w.StopFire) == "function" then pcall(w.StopFire, w) end
+          if type(w.StartFire) == "function" then pcall(w.StartFire, w) end
+        end
+      elseif not G.State.IsAutoFiring and type(w.StartFire) == "function" then
         w:StartFire()
         G.State.FireWeapon = w
         G.State.IsAutoFiring = true
+        G.State.LastSgPulse = os.clock()
       end
     end)
   end
@@ -14353,9 +14374,10 @@ do
         if slua.isValid(weapon) then
           wName = type(weapon.GetWeaponName) == "function" and weapon:GetWeaponName() or ""
           local wID = type(weapon.GetWeaponID) == "function" and weapon:GetWeaponID() or 0
-          if 1030000 <= wID and wID < 1040000 or wName:find("S686") or wName:find("S1897") or wName:find("S12") or wName:find("DBS") or wName:find("M1014") then
+          local wLow = wName:lower()
+          if (104000 <= wID and wID < 105000) or (1040000 <= wID and wID < 1050000) or wName:find("S686") or wName:find("S1897") or wName:find("S12") or wName:find("DBS") or wName:find("M1014") or wName:find("NS2000") or wLow:find("shotgun") then
             G.WeaponType = "SHOTGUN"
-          elseif wName:find("Kar98") or wName:find("M24") or wName:find("AWM") or wName:find("Mosin") or wName:find("Win94") or wName:find("AMR") or wName:find("SKS") or wName:find("SLR") or wName:find("Mini") or wName:find("Mk14") or wName:find("QBU") or wName:find("Mk12") or wName:find("VSS") then
+          elseif (103000 <= wID and wID < 104000) or (1030000 <= wID and wID < 1040000) or wName:find("Kar98") or wName:find("M24") or wName:find("AWM") or wName:find("Mosin") or wName:find("Win94") or wName:find("AMR") or wName:find("SKS") or wName:find("SLR") or wName:find("Mini") or wName:find("Mk14") or wName:find("QBU") or wName:find("Mk12") or wName:find("VSS") then
             G.WeaponType = "SNIPER"
           elseif wName:lower():find("mortar") or wName:lower():find("cối") then
             G.WeaponType = "MORTAR"
