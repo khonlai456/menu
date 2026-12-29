@@ -672,6 +672,9 @@ end
 if _G.LexusConfig.LobbySkinSync == nil then
   _G.LexusConfig.LobbySkinSync = true
 end
+if _G.LexusConfig.ModGrenade == nil then
+  _G.LexusConfig.ModGrenade = true
+end
 if _G.LexusConfig.SkinOptionOpen == nil then
   _G.LexusConfig.SkinOptionOpen = false
 end
@@ -1597,6 +1600,21 @@ do
           _G.LexusConfig.LobbySkinSync = v == true or v == 1
           if _G.LexusConfig.LobbySkinSync and _G.AddOutfit and _G.AddOutfit.applyLobbyHomeSync then
             pcall(_G.AddOutfit.applyLobbyHomeSync)
+          end
+          return true
+        end
+      },
+      {
+        Key = "HackShooterModGrenade",
+        UI = AliasMap.Switcher,
+        Text = "Mod Skin Bom / Khói / Lửa",
+        GetFunc = function()
+          return _G.LexusConfig.ModGrenade ~= false
+        end,
+        SetFunc = function(c, v)
+          _G.LexusConfig.ModGrenade = v == true or v == 1
+          if _G.LexusConfig.ModGrenade and _G.AddOutfit and _G.AddOutfit.applyGrenadeSkins then
+            pcall(_G.AddOutfit.applyGrenadeSkins)
           end
           return true
         end
@@ -8721,10 +8739,6 @@ do
     "Distance",
     "Skeleton",
     "Weapon",
-    "Nation",
-    "ItemESP",
-    "GrenadeAlert",
-    "VehicleESP",
     "Counter",
     "Radar"
   }
@@ -8736,10 +8750,6 @@ do
     Distance = true,
     Skeleton = true,
     Weapon = true,
-    Nation = true,
-    ItemESP = true,
-    GrenadeAlert = true,
-    VehicleESP = true,
     Counter = true,
     Radar = true
   }
@@ -25473,27 +25483,55 @@ local AVATAR_IDS = {
   local EQUIP_APPLY = {lastBagWrite = 0, lastHelmetWrite = 0}
 
   function F.levelSkinID(baseSkin, level)
+    baseSkin = tonumber(baseSkin) or 0
+    if baseSkin <= 0 then return 0 end
     level = tonumber(level) or 1
-    if level < 1 then
-      level = 1
-    end
+    if level < 1 then level = 1 end
+    if level > 3 then level = 3 end
+    local col = "SkinItemIDLv" .. tostring(level)
     local mapped = 0
     pcall(function()
-      local t = CDataTable.GetTableData("BackpackMapping", baseSkin)
+      local t = CDataTable and CDataTable.GetTableData and CDataTable.GetTableData("BackpackMapping", baseSkin)
       if t then
-        if level <= 1 then
-          mapped = tonumber(t.SkinItemIDLv1) or 0
-        elseif level == 2 then
-          mapped = tonumber(t.SkinItemIDLv2) or 0
-        else
-          mapped = tonumber(t.SkinItemIDLv3) or 0
+        mapped = tonumber(t[col]) or 0
+      end
+      if mapped <= 0 then
+        local okF, fbd = pcall(require, "client.slua.logic.wardrobe.fashionbag.fashionbag_data")
+        local bag = okF and fbd and fbd.GetCurrentFashionBag and fbd:GetCurrentFashionBag()
+        if type(bag) == "table" and type(bag.bag_skin_list) == "table" then
+          local candidate = tonumber(bag.bag_skin_list[level]) or 0
+          if candidate > 0 then
+            local hasMatch = false
+            for _, v in pairs(bag.bag_skin_list) do
+              if tonumber(v) == baseSkin then hasMatch = true; break end
+            end
+            if hasMatch or tonumber(bag.bag_skin) == baseSkin then
+              mapped = candidate
+            end
+          end
+        end
+      end
+      if mapped <= 0 and CDataTable and CDataTable.GetTable then
+        local tbl = CDataTable.GetTable("BackpackMapping")
+        if type(tbl) == "table" then
+          for _, row in pairs(tbl) do
+            if type(row) == "table" then
+              if tonumber(row.SkinItemIDLv1) == baseSkin or tonumber(row.SkinItemIDLv2) == baseSkin or tonumber(row.SkinItemIDLv3) == baseSkin then
+                mapped = tonumber(row[col]) or 0
+                if mapped > 0 then break end
+              end
+            end
+          end
         end
       end
     end)
     if 0 < mapped then
       return mapped
     end
-    return baseSkin + (level - 1) * 1000
+    if baseSkin >= 100000000 then
+      return baseSkin + (level - 1) * 1000
+    end
+    return baseSkin + (level - 1)
   end
 
   function F.applyEquipSkinToComp(comp, bagRes, helmetRes)
@@ -25501,7 +25539,17 @@ local AVATAR_IDS = {
     pcall(function()
       local EAvatarSlotType = import("EAvatarSlotType")
       local BackpackUtils = import("BackpackUtils")
-      local doSlot = function(slotEnum, res, levelFn, lastKey)
+      local fallbackBagLvl = {
+        [501001] = 1, [501004] = 1,
+        [501002] = 2, [501005] = 2,
+        [501003] = 3, [501006] = 3
+      }
+      local fallbackHelLvl = {
+        [502001] = 1, [502004] = 1,
+        [502002] = 2, [502005] = 2,
+        [502003] = 3, [502006] = 3
+      }
+      local doSlot = function(slotEnum, res, levelFn, fbMap, lastKey)
         res = tonumber(res) or 0
         if res <= 0 or not slotEnum then
           return
@@ -25516,15 +25564,17 @@ local AVATAR_IDS = {
           return
         end
         found = true
-        local lvl = 1
+        local lvl = 0
         pcall(function()
           if levelFn then
-            lvl = levelFn(0 < addID and addID or cur) or 1
+            if addID > 0 then lvl = tonumber(levelFn(addID)) or 0 end
+            if lvl < 1 and cur > 0 then lvl = tonumber(levelFn(cur)) or 0 end
           end
         end)
         if lvl < 1 then
-          lvl = 1
+          lvl = fbMap[addID] or fbMap[cur] or 1
         end
+        if lvl > 3 then lvl = 3 end
         local target = F.levelSkinID(res, lvl)
         if 0 < target and cur ~= target then
           sync.ItemID = target
@@ -25533,8 +25583,8 @@ local AVATAR_IDS = {
           EQUIP_APPLY[lastKey] = target
         end
       end
-      doSlot(EAvatarSlotType.EAvatarSlotType_BackpackEquipemtSlot, bagRes, BackpackUtils.GetEquipmentBagLevel, "lastBagWrite")
-      doSlot(EAvatarSlotType.EAvatarSlotType_HelmetEquipemtSlot, helmetRes, BackpackUtils.GetEquipmentHelmetLevel, "lastHelmetWrite")
+      doSlot(EAvatarSlotType.EAvatarSlotType_BackpackEquipemtSlot, bagRes, BackpackUtils and BackpackUtils.GetEquipmentBagLevel, fallbackBagLvl, "lastBagWrite")
+      doSlot(EAvatarSlotType.EAvatarSlotType_HelmetEquipemtSlot, helmetRes, BackpackUtils and BackpackUtils.GetEquipmentHelmetLevel, fallbackHelLvl, "lastHelmetWrite")
     end)
     return applied, found
   end
@@ -27738,6 +27788,7 @@ do
         if F.applyUnlockXSuitAndUpgrade then F.applyUnlockXSuitAndUpgrade() end
         if F.applyLobbyHomeSync then F.applyLobbyHomeSync() end
         if F.applyEquipHide then F.applyEquipHide(false) end
+        if F.applyGrenadeSkins then F.applyGrenadeSkins() end
       end)
     end, -1, 2.5)
   end
@@ -27902,6 +27953,146 @@ do
     _hideState.av = av
     _hideState.sig = sig == "000" and "" or sig
     return true
+  end
+
+  local _throwKey = nil
+  local _throwSlots = {
+    [612] = "GrenadeAvatarShoulei",
+    [613] = "GrenadeAvatarSmoke",
+    [614] = "GrenadeAvatarStun",
+    [615] = "GrenadeAvatarBurn"
+  }
+  local _throwItemToSlot = {
+    [602004] = 612,
+    [602002] = 613,
+    [602001] = 614,
+    [602003] = 615
+  }
+
+  function F.applyGrenadeSkins()
+    local cfg = _G.LexusConfig
+    if not cfg or cfg.ModGrenade == false then return end
+    if not (F.isInRealMatch and F.isInRealMatch()) then
+      _throwKey = nil
+      return
+    end
+    pcall(function()
+      local okF, fbd = pcall(require, "client.slua.logic.wardrobe.fashionbag.fashionbag_data")
+      local bag = okF and fbd and fbd.GetCurrentFashionBag and fbd:GetCurrentFashionBag()
+      local tlist = type(bag) == "table" and type(bag.throw_object_list) == "table" and bag.throw_object_list or nil
+      if not tlist or next(tlist) == nil then return end
+
+      local pc = GameplayData and GameplayData.GetPlayerController and GameplayData.GetPlayerController()
+      if pc and slua and slua.isValid and slua.isValid(pc) then
+        local parts = {}
+        for k in pairs(_throwSlots) do
+          parts[#parts + 1] = tostring(k) .. "=" .. tostring(tonumber(tlist[k]) or 0)
+        end
+        table.sort(parts)
+        local sig = table.concat(parts, ",")
+        if sig ~= _throwKey then
+          _throwKey = sig
+          if pc.InitialConsumableAvatar == nil then
+            pcall(function() pc.InitialConsumableAvatar = {} end)
+          end
+          local ica = pc.InitialConsumableAvatar
+          local changed = false
+          if ica then
+            for k, field in pairs(_throwSlots) do
+              local sid = tonumber(tlist[k]) or 0
+              if sid > 0 and tonumber(ica[field]) ~= sid then
+                ica[field] = sid
+                changed = true
+              end
+            end
+          end
+          if changed then
+            pcall(function()
+              local extList = pc.InitialKnapsackExtInfo
+              if extList and type(extList.Num) == "function" then
+                for i = 0, (tonumber(extList:Num()) or 0) - 1 do
+                  local entry = extList:Get(i)
+                  local ke = entry and entry.KnapsackExtInfo
+                  local cal = ke and ke.ConsumableAvatarList
+                  if cal then
+                    for k, field in pairs(_throwSlots) do
+                      local sid = tonumber(tlist[k]) or 0
+                      if sid > 0 then pcall(function() cal[field] = sid end) end
+                    end
+                  end
+                end
+              end
+            end)
+            if type(pc.InitGrenadeAvatarList) == "function" then
+              pcall(function() pc:InitGrenadeAvatarList(false) end)
+            elseif pc.GrenadeAvatarItemList and type(pc.GrenadeAvatarItemList.Clear) == "function" and type(pc.AddToGrenadeAvatarItemList) == "function" then
+              pcall(function()
+                pc.GrenadeAvatarItemList:Clear()
+                for _, field in pairs(_throwSlots) do
+                  local sid = tonumber(ica and ica[field]) or 0
+                  if sid > 0 then pc:AddToGrenadeAvatarItemList(sid) end
+                end
+              end)
+            end
+          end
+        end
+      end
+
+      local player = GameplayData and GameplayData.GetPlayerCharacter and GameplayData.GetPlayerCharacter()
+      if not (player and slua and slua.isValid and slua.isValid(player)) then return end
+      local wm = player.WeaponManagerComponent or player.WeaponManager or (type(player.GetWeaponManager) == "function" and player:GetWeaponManager())
+      if not (wm and slua.isValid(wm)) then return end
+
+      local function applyHeldGrenade(w)
+        if not (w and slua.isValid(w)) then return end
+        local wid = 0
+        if type(w.GetWeaponID) == "function" then
+          wid = tonumber(w:GetWeaponID()) or 0
+        end
+        if wid <= 0 and type(w.GetItemDefineID) == "function" then
+          local did = w:GetItemDefineID()
+          wid = tonumber(did and did.TypeSpecificID) or 0
+        end
+        local slotKey = _throwItemToSlot[wid]
+        local sid = slotKey and tonumber(tlist[slotKey]) or 0
+        if sid <= 0 then return end
+        local ga = w.GrenadeAvatarComponent or w.GrenadeAvatarComponent_BP or w.GrenadeAvatarComp
+        if not ga then return end
+        local cur = type(ga.GetCurGrenadeAvatarID) == "function" and (tonumber(ga:GetCurGrenadeAvatarID()) or 0) or -1
+        if cur ~= sid then
+          if type(ga.PreChangeGrenadeAvatar) == "function" then pcall(function() ga:PreChangeGrenadeAvatar(sid) end) end
+          if type(ga.ChangeItemAvatar) == "function" then pcall(function() ga:ChangeItemAvatar(sid, false) end) end
+        end
+        local bindRow = CDataTable and CDataTable.GetTableData and CDataTable.GetTableData("GrenadeKillGunBindMap", sid)
+        if bindRow then
+          local fxId = 0
+          local lst = bindRow.UnlockFxGunIDList_a or bindRow.UnlockRefitFxGunIDList_a
+          if lst then
+            if type(lst.Get) == "function" then fxId = tonumber(lst:Get(0)) or 0
+            elseif type(lst) == "table" then for _, v in pairs(lst) do if (tonumber(v) or 0) > 0 then fxId = tonumber(v); break end end end
+          end
+          if fxId > 0 then
+            if type(ga.SetOverrideFxIndex) == "function" then pcall(function() ga:SetOverrideFxIndex(fxId) end) end
+            if type(ga.SetOverrideSoundIndex) == "function" then pcall(function() ga:SetOverrideSoundIndex(fxId) end) end
+            pcall(function() ga.OverrideFXIndex = fxId; ga.OverrideSoundIndex = fxId end)
+          end
+        end
+      end
+
+      if type(wm.GetCurrentUsingWeapon) == "function" then
+        applyHeldGrenade(wm:GetCurrentUsingWeapon())
+      end
+      if type(wm.GetAllInventoryWeaponList) == "function" then
+        local wlist = wm:GetAllInventoryWeaponList()
+        if wlist and type(wlist.Num) == "function" then
+          for i = 0, (tonumber(wlist:Num()) or 0) - 1 do
+            applyHeldGrenade(wlist:Get(i))
+          end
+        elseif type(wlist) == "table" then
+          for _, w in pairs(wlist) do applyHeldGrenade(w) end
+        end
+      end
+    end)
   end
 end
 local EXPIRY_TIMESTAMP = os.time({
