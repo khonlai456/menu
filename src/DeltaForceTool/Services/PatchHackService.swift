@@ -59,14 +59,14 @@ enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .meoCheatV6: return "Mèo Cheat • v6 (Mặc định)"
+        case .meoCheatV6: return "Mèo Cheat • v8.5 (Mặc định)"
         case .custom: return "Menu Khác (File / Link)"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .meoCheatV6: return "Menu tích hợp sẵn trong app"
+        case .meoCheatV6: return "Mèo Inject V8.5 RSA (1.64.1) tích hợp sẵn"
         case .custom: return "Dùng file .bin/.bytes hoặc link tải riêng"
         }
     }
