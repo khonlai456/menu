@@ -7910,7 +7910,7 @@ do
           UIPathName = "/Game/BluePrints/ControlInput/IngameUI/ShouleiGrenadePosition_UIBP.ShouleiGrenadePosition_UIBP_C",
           MaxWidgetNum = 99,
           MaxShowDistance = 6000,
-          bBindOutScreen = false,
+          bBindOutScreen = true,
           bBindBlocked = true,
           bIsBindingActor = true,
           bNeedPreLoad = true,
@@ -7920,7 +7920,7 @@ do
           UIPathName = LOOT_MARK_UI,
           MaxWidgetNum = 99,
           MaxShowDistance = 6000,
-          bBindOutScreen = false,
+          bBindOutScreen = true,
           bBindBlocked = true,
           bIsBindingActor = true,
           bScaleByDistance = false,
@@ -7953,7 +7953,25 @@ do
           end
           applySmc(gpt.GetCurrentConfig("ScreenMarkConfig"))
         end
-        local cgm = rawget(_G, "CGM") or rawget(_G, "ConfigDataManager")
+        local cgm = (package and package.loaded and package.loaded["GameLua.GameCore.Main.ClientGameMain"]) or rawget(_G, "CGM") or rawget(_G, "ConfigDataManager")
+        if not cgm then
+          local okC, loadedC = pcall(require, "GameLua.GameCore.Main.ClientGameMain")
+          if okC and loadedC then cgm = loadedC end
+        end
+        if cgm and type(cgm.GetCurrentConfig) == "function" then
+          if not cgm._victory_smc_hooked then
+            cgm._victory_smc_hooked = true
+            local origCgmCfg = cgm.GetCurrentConfig
+            cgm.GetCurrentConfig = function(Key)
+              local res = origCgmCfg(Key)
+              if Key == "ScreenMarkConfig" and type(res) == "table" then
+                pcall(applySmc, res)
+              end
+              return res
+            end
+          end
+          applySmc(cgm.GetCurrentConfig("ScreenMarkConfig"))
+        end
         if cgm and cgm.CurrentConfig and cgm.CurrentConfig.ScreenMarkConfig then applySmc(cgm.CurrentConfig.ScreenMarkConfig) end
         local okP, planCfg = pcall(require, "GameLua.Mod.PlanCH.Client.Config.ScreenMarkConfig")
         if okP then applySmc(planCfg) end
@@ -7961,6 +7979,39 @@ do
           for k, v in pairs(package.loaded) do
             if type(k) == "string" and string.find(k, "ScreenMarkConfig", 1, true) and type(v) == "table" then
               applySmc(v)
+            end
+          end
+        end
+        local UIManager = (package and package.loaded and package.loaded["GameLua.Mod.BaseMod.Client.UIManager"]) or (import and import("UIManager"))
+        local panel = UIManager and UIManager.UI_Config_InGame and UIManager.UI_Config_InGame.DefaultScreenMarkPanel
+        if UIManager and UIManager.ShowUI and panel then
+          local ui = UIManager.ShowUI(panel)
+          if ui and ui.SelfHitTestInvisible then pcall(ui.SelfHitTestInvisible, ui) end
+        end
+        local t = getMarkTools()
+        local smm = t and t.ScreenMarkManager
+        if smm then
+          if smm.InitMarkGroupData then
+            pcall(smm.InitMarkGroupData, smm, 1010, true)
+            pcall(smm.InitMarkGroupData, smm, 101005, true)
+          end
+          if smm.OnInitMarkGroupData then
+            pcall(smm.OnInitMarkGroupData, smm, 1010)
+            pcall(smm.OnInitMarkGroupData, smm, 101005)
+          end
+          for markId in pairs(LOOT_MARK_IDS) do
+            if markId ~= 101005 then
+              if smm.InitMarkGroupData then pcall(smm.InitMarkGroupData, smm, markId, true) end
+              if smm.OnInitMarkGroupData then pcall(smm.OnInitMarkGroupData, smm, markId) end
+              if type(smm.GetMarkGroupData) == "function" then
+                local okG, gd = pcall(smm.GetMarkGroupData, smm, markId)
+                if okG and gd then
+                  pcall(function()
+                    gd.bBindOutScreen = false
+                    gd.MaxShowDistance = maxCm
+                  end)
+                end
+              end
             end
           end
         end
@@ -8011,7 +8062,10 @@ do
       if not hidden and (actor.bHidden == true or actor.bHiddenInGame == true or actor.bHasBeenPickedUp == true) then hidden = true end
       if not hidden and (actor.bCanBePicked == false or actor.bCanBePickUp == false) then hidden = true end
       if not hidden and type(actor.GetHasBeenPickedUp) == "function" and actor:GetHasBeenPickedUp() == true then hidden = true end
+      if not hidden and type(actor.IsPickupVisible) == "function" and actor:IsPickupVisible() == false then hidden = true end
       if not hidden and type(actor.CanBePickedUp) == "function" and actor:CanBePickedUp() == false then hidden = true end
+      if not hidden and type(actor.IsHidden) == "function" and actor:IsHidden() == true then hidden = true end
+      if not hidden and actor.RootComponent and (actor.RootComponent.bVisible == false or actor.RootComponent.bHiddenInGame == true) then hidden = true end
       if not hidden and type(actor.GetOwner) == "function" and actor:GetOwner() ~= nil then hidden = true end
       if not hidden and type(actor.GetAttachParentActor) == "function" and actor:GetAttachParentActor() ~= nil then hidden = true end
       if not hidden then
@@ -8136,12 +8190,20 @@ do
       for _, iw in pairs(lootCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       return
     end
-    clearPoolOnCanvasChange(lootCache, canvas)
+    for _, w in pairs(lootCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+    for _, iw in pairs(lootCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
+
     local maxM = math.max(10, math.min(100, tonumber(opt.ItemDist) or 80))
     local maxCm = maxM * 100.0
-    if now - lootCache.scanAt >= 0.25 or now < lootCache.scanAt then
+    local tools = getMarkTools()
+    local canNative = tools and type(tools.ClientAddMapMark) == "function"
+    if canNative then ensureNativeLootMarkSetup(maxCm) end
+
+    if now - lootCache.scanAt >= 0.35 or now < lootCache.scanAt then
       lootCache.scanAt = now
       local list = {}
+      local seenKeys = {}
+      local zero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or { X = 0, Y = 0, Z = 0 }
       local game = rawget(_G, "Game") or Game or CGame
       local classes = {
         { "/Script/ShadowTrackerExtra.PickUpWrapperActor", "PickUpWrapperActor" },
@@ -8163,8 +8225,9 @@ do
         local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
         if distM > maxM then return end
         local def = resolveLootDef(a)
-        if def then
-          list[#list + 1] = { actor = a, loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
+        if def and def.markId then
+          local aKey = tostring(a)
+          list[#list + 1] = { actor = a, key = aKey, loc = loc, def = def, dist = distM }
         end
       end
       for _, ci in ipairs(classes) do
@@ -8185,86 +8248,107 @@ do
           end
         end
       end
-      clearAllNativeLootMarks()
       table.sort(list, function(a, b) return a.dist < b.dist end)
-      while #list > 24 do list[#list] = nil end
+      while #list > 40 do list[#list] = nil end
       lootCache.items = list
-    end
 
-    local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
-    local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
-    local used = 0
-    for idx, it in ipairs(lootCache.items) do
-      if isLootActorAlive(it.actor) then
-        local dx, dy, dz = it.loc.X - myLoc.X, it.loc.Y - myLoc.Y, it.loc.Z - myLoc.Z
-        local curDist = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
-        if curDist <= maxM then
-          it.dist = curDist
-          local raw = ESPShared.ProjectRaw(pc, it.loc)
-          if raw then
-            local px, py = raw.X * sx + ox, raw.Y * sy + oy
-            if px > minX + 4 and px < maxX - 4 and py > minY + 4 and py < maxY - 4 then
-              used = used + 1
-              local tex = loadLootTex(it.def)
-              local iconPath = it.def and it.def.icon or nil
-              local iw = lootCache.iconPool[used]
-              if tex or iconPath then
-                if not iw or not g_HackShooterVIP_ESPValid(iw.Widget) then
-                  iw = ESPShared.NewImageData(canvas)
-                  lootCache.iconPool[used] = iw
-                end
-                if iw then
-                  local isWide = (it.def and it.def.slot ~= nil and it.def.slot ~= 18 and it.def.slot ~= 19 and it.def.slot ~= 20)
-                  local dw = isWide and 52.0 or 38.0
-                  local dh = isWide and 26.0 or 38.0
-                  ESPShared.PlaceImagePath(iw, tex, iconPath, px - dw * 0.5, py - dh - 3.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
-                end
-              elseif iw then
-                g_HackShooterVIP_ESPSetWidgetShown(iw, false)
-              end
-              local w = lootCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
-              lootCache.pool[used] = w
-              if w then
-                g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label, math.floor(it.dist + 0.5)), px, py + 4.0, 0.0, 10, 0.5)
-                local col = TIER_COLS[it.tier] or TIER_COLS[3]
-                if w.LastTier ~= it.tier then
-                  w.LastTier = it.tier
-                  pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
-                end
-              end
+      if canNative then
+        for _, it in ipairs(list) do
+          seenKeys[it.key] = true
+          if not lootCache.nativeMarks[it.key] then
+            local okM, val = pcall(tools.ClientAddMapMark, it.def.markId, zero, 0, "", 4, it.actor)
+            if not okM or not val or val == 0 then
+              okM, val = pcall(tools.ClientAddMapMark, it.def.markId, it.loc, 0, "", 4, nil)
+            end
+            if okM and val and val ~= 0 then
+              lootCache.nativeMarks[it.key] = val
             end
           end
         end
+        for k, mId in pairs(lootCache.nativeMarks) do
+          if not seenKeys[k] then
+            hideNativeLootMark(mId)
+            lootCache.nativeMarks[k] = nil
+          end
+        end
+      end
+    else
+      for _, it in ipairs(lootCache.items) do
+        local alive = isLootActorAlive(it.actor)
+        if alive then
+          local loc = nil
+          pcall(function()
+            loc = (it.actor.K2_GetActorLocation and it.actor:K2_GetActorLocation()) or (it.actor.RootComponent and it.actor.RootComponent:K2_GetComponentLocation())
+          end)
+          if loc and ESPShared.VectorValues(loc) then
+            local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
+            if (dx * dx + dy * dy + dz * dz) / 10000.0 > (maxM * maxM) then alive = false end
+          end
+        end
+        if not alive and lootCache.nativeMarks[it.key] then
+          hideNativeLootMark(lootCache.nativeMarks[it.key])
+          lootCache.nativeMarks[it.key] = nil
+        end
       end
     end
-    for k, w in pairs(lootCache.pool) do
-      if k > used then g_HackShooterVIP_ESPSetWidgetShown(w, false) end
-    end
-    for k, iw in pairs(lootCache.iconPool) do
-      if k > used then g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
-    end
+  end
+
+  local function isThreatFinished(actor, kind)
+    if not g_HackShooterVIP_ESPValid(actor) then return true end
+    local fin = false
+    pcall(function()
+      if actor._sx_detonated or actor._sx_fire_ended then fin = true end
+      if not fin and type(actor.IsPendingKill) == "function" and actor:IsPendingKill() == true then fin = true end
+      if not fin and type(actor.IsActorBeingDestroyed) == "function" and actor:IsActorBeingDestroyed() == true then fin = true end
+      if not fin and type(actor.GetCurStateType) == "function" then
+        local st = actor:GetCurStateType()
+        local tag = st and st.TagName and tostring(st.TagName) or nil
+        if tag then
+          if kind == "LUA" then
+            if tag == "PostEffect" or tag == "Destroyed" then fin = true end
+          else
+            if tag == "InEffect" or tag == "PostEffect" or tag == "Destroyed" then fin = true end
+          end
+        end
+      end
+    end)
+    return fin
   end
 
   function ESPShared.UpdateGrenadeAlert(pc, myLoc, canvas, now, opt)
     if not (opt and opt.GrenadeAlert == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
       for k, mId in pairs(grenCache.nativeMarks) do hideNativeLootMark(mId); grenCache.nativeMarks[k] = nil end
+      pcall(function()
+        local t = getMarkTools()
+        local mgr = t and t.GetMarkDispatchManager and t.GetMarkDispatchManager()
+        if mgr and type(mgr.ClearMarkDataByTypeID) == "function" then
+          pcall(mgr.ClearMarkDataByTypeID, mgr, 1010, 0, nil)
+          pcall(mgr.ClearMarkDataByTypeID, mgr, 101005, 0, nil)
+        end
+      end)
       for _, w in pairs(grenCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
       for _, iw in pairs(grenCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
+      g_HackShooterVIP_ESPSetWidgetShown(grenCache.handIcon, false)
       g_HackShooterVIP_ESPSetWidgetShown(grenCache.handBanner, false)
       grenCache.handCookStart = nil
       return
     end
-    local maxM = 50.0
-    local maxCm = 5000.0
+    for _, w in pairs(grenCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+    for _, iw in pairs(grenCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
+    g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
+    g_HackShooterVIP_ESPSetWidgetShown(grenCache.handIcon, false)
+    g_HackShooterVIP_ESPSetWidgetShown(grenCache.handBanner, false)
+
+    local maxM = 60.0
+    local maxCm = 6000.0
     local gTools = getMarkTools()
     local gCanNative = gTools and type(gTools.ClientAddMapMark) == "function"
-    if gCanNative then ensureNativeLootMarkSetup(math.max(3000, lootCache.smcPatchedMax or 3000)) end
+    if gCanNative then ensureNativeLootMarkSetup(math.max(6000, lootCache.smcPatchedMax or 6000)) end
     if now - grenCache.scanAt >= 0.25 or now < grenCache.scanAt then
       grenCache.scanAt = now
       local list = {}
       local seenGNative = {}
-      local gZero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or { X = 0, Y = 0, Z = 0 }
       local game = rawget(_G, "Game") or Game or CGame
       if game and type(game.GetActorsInSphere) == "function" then
         local gClasses = {
@@ -8285,19 +8369,26 @@ do
                 seenActors[a] = true
                 local nStr = ""
                 pcall(function() if a.GetName then nStr = string.lower(tostring(a:GetName())) end end)
-                if string.find(nStr, "smoke", 1, true) or string.find(nStr, "stun", 1, true) or string.find(nStr, "flash", 1, true) then
+                if string.find(nStr, "smoke", 1, true) or string.find(nStr, "stun", 1, true)
+                  or string.find(nStr, "flash", 1, true) or string.find(nStr, "apple", 1, true)
+                  or string.find(nStr, "snow", 1, true) or string.find(nStr, "arrow", 1, true)
+                  or string.find(nStr, "bolt", 1, true) or string.find(nStr, "healsmoke", 1, true) then
                   return
                 end
                 local kind = ci[3]
                 if not kind then
-                  if string.find(nStr, "burn", 1, true) or string.find(nStr, "molotov", 1, true) or string.find(nStr, "fire", 1, true) then
+                  if string.find(nStr, "burn", 1, true) or string.find(nStr, "molotov", 1, true)
+                    or string.find(nStr, "fire", 1, true) or string.find(nStr, "spreading", 1, true)
+                    or string.find(nStr, "flame", 1, true) or string.find(nStr, "ranshaodan", 1, true) then
                     kind = "LUA"
-                  elseif string.find(nStr, "frag", 1, true) or string.find(nStr, "grenade", 1, true) then
+                  elseif string.find(nStr, "frag", 1, true) or string.find(nStr, "shoulei", 1, true)
+                    or string.find(nStr, "grenade", 1, true) then
                     kind = "BOM"
                   else
                     return
                   end
                 end
+                if isThreatFinished(a, kind) then return end
                 local loc = nil
                 pcall(function()
                   loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
@@ -8306,25 +8397,17 @@ do
                 local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
                 local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
                 if distM <= maxM then
-                  if not grenCache.seenAt[a] then grenCache.seenAt[a] = now end
-                  local rem = nil
-                  pcall(function()
-                    if type(a.GetRemainingTimeBeforeExplosion) == "function" then
-                      local r = tonumber(a:GetRemainingTimeBeforeExplosion())
-                      if r and r >= 0 and r <= 15 then rem = r end
-                    end
-                  end)
-                  if not rem and kind == "BOM" then
-                    rem = math.max(0.0, 7.0 - (now - grenCache.seenAt[a]))
-                  end
                   if gCanNative then
                     local gKey = tostring(a)
                     local mId = grenCache.nativeMarks[gKey]
                     if not mId then
                       local markCode = (kind == "LUA") and 101005 or 1010
-                      local okM, val = pcall(gTools.ClientAddMapMark, markCode, gZero, 0, "", 4, a)
+                      local okM, val = pcall(gTools.ClientAddMapMark, markCode, loc, 0, nil, 4, a)
+                      if (not okM or not val or val == 0) and markCode == 101005 then
+                        okM, val = pcall(gTools.ClientAddMapMark, 1010, loc, 0, nil, 4, a)
+                      end
                       if not okM or not val or val == 0 then
-                        okM, val = pcall(gTools.ClientAddMapMark, markCode, loc, 0, "", 4, nil)
+                        okM, val = pcall(gTools.ClientAddMapMark, markCode, loc, 0, nil, 4, nil)
                       end
                       if okM and val and val ~= 0 then
                         mId = val
@@ -8333,7 +8416,7 @@ do
                     end
                     if mId then seenGNative[gKey] = true end
                   end
-                  list[#list + 1] = { actor = a, loc = loc, kind = kind, dist = distM, rem = rem }
+                  list[#list + 1] = { actor = a, key = tostring(a), kind = kind, dist = distM }
                 end
               end)
             end
@@ -8345,166 +8428,14 @@ do
           if not seenGNative[k] then hideNativeLootMark(mId); grenCache.nativeMarks[k] = nil end
         end
       end
-      table.sort(list, function(a, b) return a.dist < b.dist end)
-      while #list > 12 do list[#list] = nil end
       grenCache.items = list
-    end
-
-    local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
-    local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
-    local used = 0
-    local nearestDanger = nil
-    for _, it in ipairs(grenCache.items) do
-      local alive = g_HackShooterVIP_ESPValid(it.actor)
-      if alive then
-        pcall(function()
-          if type(it.actor.IsPendingKill) == "function" and it.actor:IsPendingKill() == true then alive = false end
-          if alive and type(it.actor.IsActorBeingDestroyed) == "function" and it.actor:IsActorBeingDestroyed() == true then alive = false end
-          if alive then
-            local nl = (it.actor.K2_GetActorLocation and it.actor:K2_GetActorLocation()) or (it.actor.RootComponent and it.actor.RootComponent:K2_GetComponentLocation())
-            if nl and ESPShared.VectorValues(nl) then
-              it.loc = nl
-              local dx, dy, dz = nl.X - myLoc.X, nl.Y - myLoc.Y, nl.Z - myLoc.Z
-              it.dist = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
-            end
-          end
-        end)
-      end
-      if alive then
-        if not nearestDanger or it.dist < nearestDanger.dist then nearestDanger = it end
-        local raw = ESPShared.ProjectRaw(pc, it.loc)
-        if raw then
-        local px, py = raw.X * sx + ox, raw.Y * sy + oy
-        if px > minX + 12 and px < maxX - 12 and py > minY + 12 and py < maxY - 12 then
-          used = used + 1
-          local col = (it.kind == "LUA") and MOL_ORANGE or BOM_RED
-          local gDef = LOOT_DEFS[it.kind == "LUA" and 602003 or 602004]
-          local gtex = loadLootTex(gDef)
-          local gPath = gDef and gDef.icon or nil
-          local iw = grenCache.iconPool[used]
-          if gtex or gPath then
-            iw = iw or ESPShared.NewImageData(canvas)
-            grenCache.iconPool[used] = iw
-            if iw then
-              ESPShared.PlaceImagePath(iw, gtex, gPath, px - 19.0, py - 40.0, 38.0, 38.0, col, "GREN_" .. it.kind)
-            end
-          elseif iw then
-            g_HackShooterVIP_ESPSetWidgetShown(iw, false)
-          end
-          local w = grenCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
-          grenCache.pool[used] = w
-          if w then
-            local remStr = (it.rem ~= nil) and string.format(" (%.1fs)", it.rem) or ""
-            local lbl = (it.kind == "LUA") and string.format("[! LUA !] %dM%s", math.floor(it.dist + 0.5), remStr) or string.format("[! BOM !] %dM%s", math.floor(it.dist + 0.5), remStr)
-            g_HackShooterVIP_ESPPlaceText(w, lbl, px, py + 4.0, 0.0, 12, 0.5)
-            if w.LastKind ~= it.kind then
-              w.LastKind = it.kind
-              pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
-            end
-          end
-        end
-        end
-      end
-    end
-    for k, w in pairs(grenCache.pool) do
-      if k > used then g_HackShooterVIP_ESPSetWidgetShown(w, false) end
-    end
-    for k, iw in pairs(grenCache.iconPool) do
-      if k > used then g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
-    end
-    if nearestDanger and nearestDanger.dist <= 28.0 then
-      grenCache.banner = grenCache.banner or g_HackShooterVIP_ESPNewTextData(canvas)
-      if grenCache.banner then
-        local bTxt = (nearestDanger.kind == "LUA") and string.format("CANH BAO LUA GAN: %dM", math.floor(nearestDanger.dist + 0.5)) or string.format("CANH BAO BOM GAN: %dM", math.floor(nearestDanger.dist + 0.5))
-        g_HackShooterVIP_ESPPlaceText(grenCache.banner, bTxt, (minX + maxX) * 0.5, minY + (maxY - minY) * 0.14, 0.5, 14, 0.5)
-        pcall(function() if grenCache.banner.Widget then grenCache.banner.Widget:SetColorAndOpacity(nearestDanger.kind == "LUA" and MOL_ORANGE or BOM_RED) end end)
-      end
     else
-      g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
-    end
-
-    -- Hand-held grenade cooking countdown timer
-    local cookRem = nil
-    pcall(function()
-      local me = g_HackShooterVIP_ESPGetLocalCharacter()
-      if not g_HackShooterVIP_ESPValid(me) then return end
-      local w = me.WeaponManagerComponent and me.WeaponManagerComponent.CurrentWeaponReplicated
-      if not g_HackShooterVIP_ESPValid(w) and type(me.GetCurrentShootWeapon) == "function" then
-        w = me:GetCurrentShootWeapon()
-      end
-      if not g_HackShooterVIP_ESPValid(w) then return end
-      local wid = tonumber(type(w.GetWeaponID) == "function" and w:GetWeaponID() or w.WeaponID) or 0
-      if wid == 0 and w.DefineID and w.DefineID.TypeSpecificID then wid = tonumber(w.DefineID.TypeSpecificID) or 0 end
-      if wid == 0 and type(w.GetItemDefineID) == "function" then
-        local d = w:GetItemDefineID()
-        if d then wid = tonumber(d.TypeSpecificID or d.ID) or 0 end
-      end
-      if wid == 0 and w.WeaponEntityComp and w.WeaponEntityComp.WeaponId then wid = tonumber(w.WeaponEntityComp.WeaponId) or 0 end
-      if wid > 10000000 then wid = math.floor(wid / 100) end
-      local isFrag = (wid == 602004)
-      if not isFrag and w.GetName then
-        local wn = string.lower(tostring(w:GetName() or ""))
-        if string.find(wn, "frag", 1, true) or string.find(wn, "grenade", 1, true) then isFrag = true end
-      end
-      if isFrag then
-        local tc = w.ThrowComponent or me.ThrowComponent
-        local cooking = (me.bIsFiring == true) or (me.bIsWeaponFiring == true) or (me.bIsPressingFireBtn == true)
-          or (pc and pc.bIsPressingFireBtn == true) or (w.bIsCooking == true) or (w.IsCooking == true) or (w.bIsPressingFire == true)
-          or (tc and (tc.bIsCooking == true or tc.bCooking == true))
-        if not cooking and type(w.GetCurWeaponState) == "function" then
-          local st = string.lower(tostring(w:GetCurWeaponState() or ""))
-          if string.find(st, "cook", 1, true) or string.find(st, "fire", 1, true) or string.find(st, "pull", 1, true) or string.find(st, "throw", 1, true) then
-            cooking = true
-          end
+      for _, it in ipairs(grenCache.items) do
+        if isThreatFinished(it.actor, it.kind) and grenCache.nativeMarks[it.key] then
+          hideNativeLootMark(grenCache.nativeMarks[it.key])
+          grenCache.nativeMarks[it.key] = nil
         end
-        if not cooking and tc and type(tc.GetRemainingTime) == "function" then
-          local r = tonumber(tc:GetRemainingTime())
-          if r and r > 0 and r < 7.0 then cooking = true; cookRem = r end
-        end
-        if cooking then
-          if grenCache.handCookWpn ~= w or not grenCache.handCookStart then
-            grenCache.handCookWpn = w
-            grenCache.handCookStart = now
-          end
-          if not cookRem then
-            pcall(function()
-              if type(w.GetRemainingTimeBeforeExplosion) == "function" then
-                local r = tonumber(w:GetRemainingTimeBeforeExplosion())
-                if r and r >= 0 and r <= 12 then cookRem = r end
-              end
-            end)
-          end
-          if not cookRem then
-            cookRem = math.max(0.0, 7.0 - (now - grenCache.handCookStart))
-          end
-        else
-          grenCache.handCookStart = nil
-          grenCache.handCookWpn = nil
-        end
-      else
-        grenCache.handCookStart = nil
-        grenCache.handCookWpn = nil
       end
-    end)
-    if cookRem ~= nil then
-      local cxHand = (minX + maxX) * 0.5
-      local cyHand = minY + (maxY - minY) * 0.36
-      local gDef = LOOT_DEFS[602004]
-      local gtex = loadLootTex(gDef)
-      local gPath = gDef and gDef.icon or nil
-      grenCache.handIcon = grenCache.handIcon or ESPShared.NewImageData(canvas)
-      if grenCache.handIcon and (gtex or gPath) then
-        ESPShared.PlaceImagePath(grenCache.handIcon, gtex, gPath, cxHand - 24.0, cyHand - 52.0, 48.0, 48.0, BOM_RED, "HAND_BOM")
-      end
-      grenCache.handBanner = grenCache.handBanner or g_HackShooterVIP_ESPNewTextData(canvas)
-      if grenCache.handBanner then
-        g_HackShooterVIP_ESPPlaceText(grenCache.handBanner, string.format("BOM NO SAU: %.1fs", cookRem), cxHand, cyHand, 0.5, 15, 0.5)
-        local cCol = (cookRem <= 2.0) and BOM_RED or ((cookRem <= 4.0) and MOL_ORANGE or TIER_COLS[1])
-        pcall(function() if grenCache.handBanner.Widget then grenCache.handBanner.Widget:SetColorAndOpacity(cCol) end end)
-      end
-    else
-      g_HackShooterVIP_ESPSetWidgetShown(grenCache.handIcon, false)
-      g_HackShooterVIP_ESPSetWidgetShown(grenCache.handBanner, false)
     end
   end
 
