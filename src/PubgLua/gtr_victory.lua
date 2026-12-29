@@ -7572,6 +7572,7 @@ do
     [601001] = { label = "FIRST AID", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_FirstAidKit.Icon_Supply_FirstAidKit" },
     [601006] = { label = "ADRENALINE", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Adrenaline.Icon_Supply_Adrenaline" },
     [601003] = { label = "NUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_EnergyDrink.Icon_Supply_EnergyDrink" },
+    [601002] = { label = "THUOC", tier = 3, icon = "/Game/Arts/UI/TableIcons/ItemIcon/Supply/Icon_Supply_Painkiller.Icon_Supply_Painkiller" },
   }
   local LOOT_NAMEMAP = {
     { "wep_awm", 103003 }, { "wep_amr", 103012 }, { "wep_groza", 101005 }, { "wep_mg3", 105010 },
@@ -7582,8 +7583,8 @@ do
     { "wep_dp12", 104004 }, { "wep_s12k", 104003 },
     { "mzj_6x", 203015 }, { "mzj_4x", 203004 }, { "mzj_3x", 203014 },
     { "boost_mkit", 601005 }, { "firstaid", 601001 }, { "first_aid", 601001 },
-    { "adrenaline", 601006 }, { "boost_drink", 601003 },
-    { "wep_grenade", 602004 }, { "smokebomb", 602002 }, { "firebomb", 602003 },
+    { "adrenaline", 601006 }, { "boost_drink", 601003 }, { "boost_pills", 601002 },
+    { "wep_grenade", 602004 }, { "smokebomb", 602002 }, { "smoke", 602002 }, { "firebomb", 602003 }, { "molotov", 602003 },
   }
   local gameTexCache = {}
   local function loadLootTex(def)
@@ -7645,30 +7646,96 @@ do
     end
   end
 
-  local function resolveLootDef(actor)
-    if not g_HackShooterVIP_ESPValid(actor) then return nil end
-    local found = nil
+  local function isLootActorAlive(actor)
+    if not g_HackShooterVIP_ESPValid(actor) then return false end
+    local hidden = false
     pcall(function()
-      local function chk(d)
-        if not d then return nil end
-        local id = tonumber(d.TypeSpecificID or d.ItemID or d.ItemId)
-        return id and LOOT_DEFS[id] or nil
-      end
-      found = chk(actor.DefineID) or chk(actor.ItemDefineID) or chk(actor.PickUpData) or chk(actor.MainItemData)
-      if not found and type(actor.GetItemDefineID) == "function" then
-        found = chk(actor:GetItemDefineID())
-      end
-      if not found then
-        local id = tonumber(actor.ItemID or actor.TypeSpecificID or actor.WeaponID)
-        if id then found = LOOT_DEFS[id] end
+      if type(actor.IsPendingKill) == "function" and actor:IsPendingKill() == true then hidden = true end
+      if not hidden and type(actor.IsActorBeingDestroyed) == "function" and actor:IsActorBeingDestroyed() == true then hidden = true end
+      if not hidden and (actor.bHidden == true or actor.bHiddenInGame == true or actor.bHasBeenPickedUp == true) then hidden = true end
+      if not hidden and (actor.bCanBePicked == false or actor.bCanBePickUp == false) then hidden = true end
+      if not hidden and type(actor.GetHasBeenPickedUp) == "function" and actor:GetHasBeenPickedUp() == true then hidden = true end
+      if not hidden and type(actor.IsPickupVisible) == "function" and actor:IsPickupVisible() == false then hidden = true end
+      if not hidden and type(actor.CanBePickedUp) == "function" and actor:CanBePickedUp() == false then hidden = true end
+      if not hidden and type(actor.IsHidden) == "function" and actor:IsHidden() == true then hidden = true end
+      if not hidden and actor.RootComponent and (actor.RootComponent.bVisible == false or actor.RootComponent.bHiddenInGame == true) then hidden = true end
+      if not hidden then
+        local cnt = tonumber(actor.Count or actor.ItemCount or actor.Num)
+        if cnt and cnt <= 0 then hidden = true end
       end
     end)
+    return not hidden
+  end
+
+  local function readLootEntryDef(entry)
+    if not entry then return nil end
+    local def = nil
+    pcall(function()
+      if entry.bHasBeenPickedUp == true or entry.bCanBePicked == false or entry.bCanBePickUp == false then return end
+      local rawCount = tonumber(entry.Count or entry.ItemCount or entry.Num)
+      if rawCount and rawCount <= 0 then return end
+      local function readId(v)
+        if v == nil then return nil end
+        local k = type(v)
+        if k == "number" or k == "string" then return tonumber(v) end
+        if k ~= "table" and k ~= "userdata" then return nil end
+        local val = nil
+        pcall(function() val = v.TypeSpecificID or v.ID or v.ItemTypeID or v.ItemID end)
+        return tonumber(val)
+      end
+      local id = readId(entry.ID) or readId(entry.DefineID) or readId(entry.ItemDefineID)
+        or readId(entry.PickUpData) or readId(entry.MainItemData) or readId(entry.TriggerMainItemData)
+        or tonumber(entry.TypeSpecificID or entry.ItemTypeID or entry.ItemID or entry.WeaponID)
+      if not id and type(entry.GetItemDefineID) == "function" then
+        id = readId(entry:GetItemDefineID())
+      end
+      if not id and type(entry.GetItemID) == "function" then
+        id = tonumber(entry:GetItemID())
+      end
+      if id and id > 10000000 then id = math.floor(id / 100) end
+      if id then def = LOOT_DEFS[id] end
+    end)
+    return def
+  end
+
+  local function resolveLootDef(actor)
+    if not g_HackShooterVIP_ESPValid(actor) then return nil end
+    local found = readLootEntryDef(actor)
+    if not found then
+      pcall(function()
+        local list = (type(actor.GetPickUpDataList) == "function" and actor:GetPickUpDataList())
+          or actor.PickUpDataList
+          or (actor.PickUpDataComponent and actor.PickUpDataComponent.PickUpDataList)
+        if list then
+          local best, bestTier = nil, 99
+          iterList(list, function(entry)
+            local cand = readLootEntryDef(entry)
+            if cand and (cand.tier or 9) < bestTier then
+              best, bestTier = cand, (cand.tier or 9)
+            end
+          end)
+          if best then found = best end
+        end
+      end)
+    end
     if found then return found end
     local nStr = ""
     pcall(function()
       if actor.GetName then nStr = tostring(actor:GetName()) end
+      if actor.GetClass then
+        local cls = actor:GetClass()
+        if cls and cls.GetName then nStr = nStr .. " " .. tostring(cls:GetName()) end
+      end
       if actor.StaticMeshComponent and actor.StaticMeshComponent.StaticMesh then
         nStr = nStr .. " " .. tostring(actor.StaticMeshComponent.StaticMesh:GetName())
+      end
+      if actor.RootComponent and type(actor.RootComponent.GetChildrenComponents) == "function" then
+        local ch = actor.RootComponent:GetChildrenComponents(true)
+        local n = (ch and ch.Num and ch:Num()) or 0
+        for i = 0, math.min(n - 1, 8) do
+          local c = ch:Get(i)
+          if c and c.GetName then nStr = nStr .. " " .. tostring(c:GetName()) end
+        end
       end
     end)
     local low = string.lower(nStr)
@@ -7703,7 +7770,7 @@ do
             local okL, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
             if okL and actors then
               iterList(actors, function(a)
-                if not g_HackShooterVIP_ESPValid(a) then return end
+                if not isLootActorAlive(a) then return end
                 local loc = nil
                 pcall(function()
                   loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
