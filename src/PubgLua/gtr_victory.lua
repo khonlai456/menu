@@ -8721,6 +8721,10 @@ do
     "Distance",
     "Skeleton",
     "Weapon",
+    "Nation",
+    "ItemESP",
+    "GrenadeAlert",
+    "VehicleESP",
     "Counter",
     "Radar"
   }
@@ -8732,6 +8736,10 @@ do
     Distance = true,
     Skeleton = true,
     Weapon = true,
+    Nation = true,
+    ItemESP = true,
+    GrenadeAlert = true,
+    VehicleESP = true,
     Counter = true,
     Radar = true
   }
