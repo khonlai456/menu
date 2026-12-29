@@ -8,6 +8,5 @@
 #import "kexploit/sandbox_escape.h"
 #import "kexploit/kutils.h"
 #import "hotd0g/Hotd0gShim.h"
-#import "PubgmOverlay/PubgmOverlayBridge.h"
 
 #endif /* DeltaForceTool_Bridging_Header_h */
