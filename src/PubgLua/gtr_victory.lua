@@ -26298,12 +26298,12 @@ local AVATAR_IDS = {
     return tonumber(_G[globalKey]) or nil
   end
 
-  local EQUIP_APPLY = {lastBagWrite = 0, lastHelmetWrite = 0}
+  local EQUIP_APPLY = {lastBagWrite = 0, lastHelmetWrite = 0, lastBagLvl = 0, lastHelmetLvl = 0}
 
   function F.levelSkinID(baseSkin, level)
     baseSkin = tonumber(baseSkin) or 0
     if baseSkin <= 0 then return 0 end
-    level = tonumber(level) or 1
+    level = tonumber(level) or 3
     if level < 1 then level = 1 end
     if level > 3 then level = 3 end
     local col = "SkinItemIDLv" .. tostring(level)
@@ -26316,16 +26316,22 @@ local AVATAR_IDS = {
       if mapped <= 0 then
         local okF, fbd = pcall(require, "client.slua.logic.wardrobe.fashionbag.fashionbag_data")
         local bag = okF and fbd and fbd.GetCurrentFashionBag and fbd:GetCurrentFashionBag()
-        if type(bag) == "table" and type(bag.bag_skin_list) == "table" then
-          local candidate = tonumber(bag.bag_skin_list[level]) or 0
-          if candidate > 0 then
-            local hasMatch = false
-            for _, v in pairs(bag.bag_skin_list) do
-              if tonumber(v) == baseSkin then hasMatch = true; break end
+        if type(bag) == "table" then
+          local function checkSkinList(list, active)
+            if type(list) ~= "table" then return 0 end
+            local candidate = tonumber(list[level]) or 0
+            if candidate <= 0 then return 0 end
+            local hasMatch = tonumber(active) == baseSkin
+            if not hasMatch then
+              for _, v in pairs(list) do
+                if tonumber(v) == baseSkin then hasMatch = true; break end
+              end
             end
-            if hasMatch or tonumber(bag.bag_skin) == baseSkin then
-              mapped = candidate
-            end
+            return hasMatch and candidate or 0
+          end
+          mapped = checkSkinList(bag.bag_skin_list, bag.bag_skin)
+          if mapped <= 0 then
+            mapped = checkSkinList(bag.helmet_skin_list, bag.helmet_skin)
           end
         end
       end
@@ -26347,6 +26353,10 @@ local AVATAR_IDS = {
       return mapped
     end
     if baseSkin >= 100000000 then
+      local curLv = math.floor(baseSkin / 1000) % 10
+      if curLv >= 0 and curLv <= 3 then
+        return baseSkin - curLv * 1000 + level * 1000
+      end
       return baseSkin + (level - 1) * 1000
     end
     return baseSkin + (level - 1)
@@ -26357,6 +26367,8 @@ local AVATAR_IDS = {
     pcall(function()
       local EAvatarSlotType = import("EAvatarSlotType")
       local BackpackUtils = import("BackpackUtils")
+      local bagSlot = (EAvatarSlotType and EAvatarSlotType.EAvatarSlotType_BackpackEquipemtSlot) or F.CUST_SLOT.BackpackEquipemtSlot or 8
+      local helSlot = (EAvatarSlotType and EAvatarSlotType.EAvatarSlotType_HelmetEquipemtSlot) or F.CUST_SLOT.HelmetEquipemtSlot or 9
       local fallbackBagLvl = {
         [501001] = 1, [501004] = 1,
         [501002] = 2, [501005] = 2,
@@ -26367,7 +26379,24 @@ local AVATAR_IDS = {
         [502002] = 2, [502005] = 2,
         [502003] = 3, [502006] = 3
       }
-      local doSlot = function(slotEnum, res, levelFn, fbMap, lastKey)
+      local detectLevel = function(id, levelFn, fbMap)
+        id = tonumber(id) or 0
+        if id <= 0 then return 0 end
+        local l = 0
+        pcall(function()
+          if levelFn then
+            l = tonumber(levelFn(id)) or 0
+          end
+        end)
+        if l >= 1 and l <= 3 then return l end
+        if fbMap[id] then return fbMap[id] end
+        if id >= 100000000 then
+          local d = math.floor(id / 1000) % 10
+          if d >= 1 and d <= 3 then return d end
+        end
+        return 0
+      end
+      local doSlot = function(slotEnum, res, levelFn, fbMap, lastKey, lastLvlKey)
         res = tonumber(res) or 0
         if res <= 0 or not slotEnum then
           return
@@ -26382,27 +26411,31 @@ local AVATAR_IDS = {
           return
         end
         found = true
-        local lvl = 0
-        pcall(function()
-          if levelFn then
-            if addID > 0 then lvl = tonumber(levelFn(addID)) or 0 end
-            if lvl < 1 and cur > 0 then lvl = tonumber(levelFn(cur)) or 0 end
-          end
-        end)
+        local lvl = detectLevel(addID, levelFn, fbMap)
         if lvl < 1 then
-          lvl = fbMap[addID] or fbMap[cur] or 1
+          lvl = detectLevel(cur, levelFn, fbMap)
+        end
+        if lvl >= 1 and (addID > 0 or cur < 1000000) then
+          EQUIP_APPLY[lastLvlKey] = lvl
+        elseif lvl < 1 then
+          lvl = (EQUIP_APPLY[lastLvlKey] and EQUIP_APPLY[lastLvlKey] >= 1) and EQUIP_APPLY[lastLvlKey] or 3
         end
         if lvl > 3 then lvl = 3 end
         local target = F.levelSkinID(res, lvl)
         if 0 < target and cur ~= target then
+          pcall(function()
+            if F.isResourcesReady and not F.isResourcesReady(target) and F.requestResourceDownload then
+              F.requestResourceDownload(target)
+            end
+          end)
           sync.ItemID = target
           comp:ChangeSlotSyncData(sync)
           applied = true
           EQUIP_APPLY[lastKey] = target
         end
       end
-      doSlot(EAvatarSlotType.EAvatarSlotType_BackpackEquipemtSlot, bagRes, BackpackUtils and BackpackUtils.GetEquipmentBagLevel, fallbackBagLvl, "lastBagWrite")
-      doSlot(EAvatarSlotType.EAvatarSlotType_HelmetEquipemtSlot, helmetRes, BackpackUtils and BackpackUtils.GetEquipmentHelmetLevel, fallbackHelLvl, "lastHelmetWrite")
+      doSlot(bagSlot, bagRes, BackpackUtils and BackpackUtils.GetEquipmentBagLevel, fallbackBagLvl, "lastBagWrite", "lastBagLvl")
+      doSlot(helSlot, helmetRes, BackpackUtils and BackpackUtils.GetEquipmentHelmetLevel, fallbackHelLvl, "lastHelmetWrite", "lastHelmetLvl")
     end)
     return applied, found
   end
