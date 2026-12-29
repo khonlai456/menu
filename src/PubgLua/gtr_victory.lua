@@ -7963,23 +7963,7 @@ do
                 if distM > maxM then return end
                 local def = resolveLootDef(a)
                 if def then
-                  if canNative and def.markId then
-                    local aKey = tostring(a)
-                    local mId = lootCache.nativeMarks[aKey]
-                    if not mId then
-                      local okM, val = pcall(tools.ClientAddMapMark, def.markId, zeroVec, 0, "", 4, a)
-                      if not okM or not val or val == 0 then
-                        okM, val = pcall(tools.ClientAddMapMark, def.markId, loc, 0, "", 4, nil)
-                      end
-                      if okM and val and val ~= 0 then
-                        mId = val
-                        lootCache.nativeMarks[aKey] = mId
-                      end
-                    end
-                    if mId then seenNative[aKey] = true end
-                  else
-                    list[#list + 1] = { loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
-                  end
+                  list[#list + 1] = { loc = loc, def = def, label = def.label, tier = def.tier, dist = distM }
                 end
               end)
             end
@@ -8438,8 +8422,7 @@ do
         if px > minX + 16 and px < maxX - 16 and py > minY + 12 and py < maxY - 12 then
           used = used + 1
           local U = rawget(_G, "xerr0rUI")
-          local vtex = (it.gameIcon and loadLootTex({ icon = it.gameIcon }))
-            or ((type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset(it.iconKey or "veh_car") or nil)
+          local vtex = (type(U) == "table" and type(U.LoadAsset) == "function") and U.LoadAsset(it.iconKey or "veh_car") or nil
           local col = it.moving and BOM_RED or (idx == 1 and TIER_COLS[1] or VEH_COL)
           local cKey = it.moving and "VEH_MOV" or (idx == 1 and "VEH_NEAR" or "VEH_CYAN")
           local iw = vehCache.iconPool[used]
@@ -10138,6 +10121,25 @@ do
       local function resolveV1Bone(actor)
         if not slua.isValid(actor) then return nil end
         local pos = nil
+        local mesh = actor.Mesh
+        if slua.isValid(mesh) then
+          pcall(function()
+            mesh.MeshComponentUpdateFlag = 0
+            if type(mesh.RefreshBoneTransforms) == "function" then mesh:RefreshBoneTransforms() end
+          end)
+          for _, bn in ipairs(v1Candidates) do
+            pcall(function()
+              local ex = (type(mesh.DoesSocketExist) == "function" and mesh:DoesSocketExist(bn))
+                or (type(mesh.GetBoneIndex) == "function" and (tonumber(mesh:GetBoneIndex(bn)) or -1) >= 0)
+              if ex ~= false then
+                local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
+                  or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
+                if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+              end
+            end)
+            if pos then return pos end
+          end
+        end
         for _, bn in ipairs(v1Candidates) do
           pcall(function()
             if type(actor.GetBonePos) == "function" then
@@ -10147,25 +10149,12 @@ do
           end)
           if pos then return pos end
         end
-        local mesh = actor.Mesh
-        if slua.isValid(mesh) then
-          for _, bn in ipairs(v1Candidates) do
-            pcall(function()
-              local ex = (type(mesh.DoesSocketExist) == "function" and mesh:DoesSocketExist(bn))
-                or (type(mesh.GetBoneIndex) == "function" and (tonumber(mesh:GetBoneIndex(bn)) or -1) >= 0)
-              if ex ~= false and type(mesh.GetSocketLocation) == "function" then
-                local p = mesh:GetSocketLocation(bn)
-                if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
-              end
-            end)
-            if pos then return pos end
-          end
-        end
         pcall(function()
           if type(actor.K2_GetActorLocation) == "function" then
             local p = actor:K2_GetActorLocation()
             if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then
-              local zOff = (selected == 2 and 20) or (selected == 3 and -45) or 45
+              local zOff = (boneIdx == 1 and 55) or (boneIdx == 2 and 16) or (boneIdx == 3 and 0) or (boneIdx == 4 and -12) or (boneIdx == 5 and -52) or 0
+              if actor.bIsProne == true then zOff = (boneIdx == 1 and 8) or 0 elseif actor.bIsCrouched == true then zOff = zOff * 0.55 end
               pos = { X = p.X, Y = p.Y, Z = p.Z + zOff }
             end
           end
@@ -12990,6 +12979,33 @@ do
           end)
         end
         local pos = nil
+        if slua.isValid(mesh) then
+          for _, bname in ipairs(boneCandidates) do
+            pcall(function()
+              local ex = (type(mesh.DoesSocketExist) == "function" and mesh:DoesSocketExist(bname))
+                or (type(mesh.GetBoneIndex) == "function" and (tonumber(mesh:GetBoneIndex(bname)) or -1) >= 0)
+              if ex ~= false then
+                local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bname))
+                  or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bname))
+                if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+              end
+            end)
+            if pos then return pos end
+          end
+          if boneIdx ~= 1 then
+            pcall(function()
+              local hp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("head"))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("head"))
+              local pp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("pelvis"))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("pelvis"))
+              if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
+                local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
+                pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
+              end
+            end)
+            if pos then return pos end
+          end
+        end
         for _, bname in ipairs(boneCandidates) do
           pcall(function()
             if type(actor.GetBonePos) == "function" then
@@ -12999,36 +13015,12 @@ do
           end)
           if pos then return pos end
         end
-        if slua.isValid(mesh) then
-          for _, bname in ipairs(boneCandidates) do
-            pcall(function()
-              if type(mesh.GetSocketLocation) == "function" then
-                local p = mesh:GetSocketLocation(bname)
-                if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
-              end
-            end)
-            if pos then return pos end
-          end
-          if boneIdx ~= 1 then
-            pcall(function()
-              if type(mesh.GetSocketLocation) == "function" then
-                local hp = mesh:GetSocketLocation("head")
-                local pp = mesh:GetSocketLocation("pelvis")
-                if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
-                  local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
-                  pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
-                end
-              end
-            end)
-            if pos then return pos end
-          end
-        end
         pcall(function()
           if type(actor.K2_GetActorLocation) == "function" then
             local p = actor:K2_GetActorLocation()
             if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then
               local zOff = (boneIdx == 1 and 55) or (boneIdx == 2 and 16) or (boneIdx == 3 and 0) or (boneIdx == 4 and -12) or (boneIdx == 5 and -52) or 0
-              if actor.bIsProne == true then zOff = 0 elseif actor.bIsCrouched == true then zOff = zOff * 0.55 end
+              if actor.bIsProne == true then zOff = (boneIdx == 1 and 8) or 0 elseif actor.bIsCrouched == true then zOff = zOff * 0.55 end
               pos = { X = p.X, Y = p.Y, Z = p.Z + zOff }
             end
           end
