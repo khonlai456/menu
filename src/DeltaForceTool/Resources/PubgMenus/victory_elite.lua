@@ -3170,6 +3170,7 @@ do
         vpW = 1920, vpH = 1080, vpT = nil, geo = nil, geoT = nil,
         localW = nil, localH = nil, tmpVp = nil, absX = 0, absY = 0,
         lines = {}, labels = {}, healthBars = {}, luckyEggs = {}, luckyEggLabels = {},
+        lootIcons = {}, throwableIcons = {},
         skelLines = {}, poolSkelLines = {}, skelBoneName = {}, skelJoints = {},
         skelThick = 1.5,
         vehicles = {}, vehicleLabels = {}, poolVehicleLabels = {}, vehTextCache = {}, vehCols = {},
@@ -3488,7 +3489,54 @@ do
         return true
     end
 
-    local function exProjectScreen(pc, worldLoc)
+    local function exGetCameraBasis(pc)
+        local cm = pc and pc.PlayerCameraManager
+        if not Valid(cm) then return nil end
+        local camLoc, camRot, fov
+        pcall(function()
+            local pov = cm.CameraCachePrivate and cm.CameraCachePrivate.POV
+            if pov and pov.Location and pov.Rotation then
+                camLoc, camRot, fov = pov.Location, pov.Rotation, tonumber(pov.FOV)
+            end
+            if not camLoc and cm.GetCameraLocation then camLoc = cm:GetCameraLocation() end
+            if not camRot and cm.GetCameraRotation then camRot = cm:GetCameraRotation() end
+            if not camRot and pc.GetControlRotation then camRot = pc:GetControlRotation() end
+            if not fov or fov <= 1.0 or fov > 180.0 then
+                if cm.GetFOVAngle then fov = tonumber(cm:GetFOVAngle()) end
+            end
+            if not fov or fov <= 1.0 or fov > 180.0 then fov = tonumber(cm.DefaultFOV) or 90.0 end
+        end)
+        if not camLoc or not camRot then return nil end
+        local rad = 0.017453292519943295
+        local rp, ry, rr = (tonumber(camRot.Pitch) or 0) * rad, (tonumber(camRot.Yaw) or 0) * rad, (tonumber(camRot.Roll) or 0) * rad
+        local SP, CP = math.sin(rp), math.cos(rp)
+        local SY, CY = math.sin(ry), math.cos(ry)
+        local SR, CR = math.sin(rr), math.cos(rr)
+        local vw, vh = NX.vpW or 1920, NX.vpH or 1080
+        local cx, cy = vw * 0.5, vh * 0.5
+        return {
+            lx = tonumber(camLoc.X) or 0, ly = tonumber(camLoc.Y) or 0, lz = tonumber(camLoc.Z) or 0,
+            ax0 = CP * CY, ax1 = CP * SY, ax2 = SP,
+            ay0 = SR * SP * CY - CR * SY, ay1 = SR * SP * SY + CR * CY, ay2 = -SR * CP,
+            az0 = -(CR * SP * CY + SR * SY), az1 = CY * SR - CR * SP * SY, az2 = CR * CP,
+            cx = cx, cy = cy, projScale = cx / math.tan(fov * (math.pi / 360.0)),
+        }
+    end
+
+    local function exProjectScreen(pc, worldLoc, basis)
+        if basis and worldLoc and type(worldLoc.X) == "number" then
+            local dx = worldLoc.X - basis.lx
+            local dy = worldLoc.Y - basis.ly
+            local dz = worldLoc.Z - basis.lz
+            local tz = dx * basis.ax0 + dy * basis.ax1 + dz * basis.ax2
+            if tz < 1.0 then return false, 0, 0 end
+            local tx = dx * basis.ay0 + dy * basis.ay1 + dz * basis.ay2
+            local ty = dx * basis.az0 + dy * basis.az1 + dz * basis.az2
+            local sx = basis.cx + tx * basis.projScale / tz
+            local sy = basis.cy - ty * basis.projScale / tz
+            if not exSane(sx, sy) then return false, 0, 0 end
+            return true, sx, sy
+        end
         local sp = NX.projScreen
         if not sp then sp = exV2(0, 0); NX.projScreen = sp end
         sp.X, sp.Y = 0, 0
@@ -3503,7 +3551,7 @@ do
         if line.w and Valid(line.w) then
             if line.vis ~= false then line.vis = false; pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF) end
             if not forceDestroy and line.slot and Valid(line.slot) and NX.canvasKey and NX.poolCanvasKey == NX.canvasKey and #NX.poolLines < 12 then
-                line.px, line.py, line.pw, line.ph, line.ang, line.color = nil, nil, nil, nil, nil, nil
+                line.px, line.py, line.pw, line.ph, line.ang, line.color, line.op = nil, nil, nil, nil, nil, nil, nil
                 NX.poolLines[#NX.poolLines + 1] = line
                 return
             end
@@ -3729,7 +3777,7 @@ do
     local function exClearSkeletonLines(forceDestroy)
         for key, segs in pairs(NX.skelLines) do
             if type(segs) == "table" then
-                for i = 1, #segs do exRetireSkelLine(segs[i], forceDestroy) end
+                for _, line in pairs(segs) do exRetireSkelLine(line, forceDestroy) end
             end
             NX.skelLines[key] = nil
         end
@@ -3738,8 +3786,7 @@ do
     local function exHideSkeletonRecord(key)
         local segs = NX.skelLines[key]
         if not segs then return end
-        for i = 1, #segs do
-            local line = segs[i]
+        for _, line in pairs(segs) do
             if line and line.vis ~= false and line.w and Valid(line.w) then
                 line.vis = false
                 pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF)
@@ -4432,7 +4479,7 @@ do
         if not item then return end
         exHideImgWidget(item)
         if item.w and Valid(item.w) then pcall(item.w.RemoveFromParent, item.w) end
-        item.w, item.slot, item.tex, item.path, item.tintKey, item.vis = nil, nil, nil, nil, nil, false
+        item.w, item.slot, item.tex, item.path, item.tintKey, item.vis, item.hadAsync = nil, nil, nil, nil, nil, false, false
     end
 
     local function exClearPlayerLabels(forceDestroy)
@@ -4651,12 +4698,26 @@ do
         return { w = img, slot = slot, canvas = canvas, vis = false, tex = nil, path = nil, tintKey = nil, x = nil, y = nil, dw = nil, dh = nil }
     end
 
+    local function exResetImgForReuse(item)
+        if not item then return end
+        exRemoveImgWidget(item)
+        if not Valid(item.canvas) then return end
+        local fresh = exCreateImgWidget(item.canvas)
+        if fresh then
+            item.w, item.slot, item.hadAsync = fresh.w, fresh.slot, false
+        end
+    end
+
     local function exPlaceImgWidget(item, tex, x, y, dw, dh, tint, tintKey)
-        if not item or not item.w or not Valid(item.w) or not item.slot or not Valid(item.slot) then return end
+        if not item or not item.w or not Valid(item.w) or not item.slot or not Valid(item.slot) then return false end
         if tex and Valid(tex) and item.tex ~= tex then
+            if item.hadAsync then exResetImgForReuse(item) end
+            if not Valid(item.w) then return false end
+            local ok = pcall(function() item.w:SetBrushFromTexture(tex, false) end)
+            if not ok then ok = pcall(function() item.w:SetBrushResourceObject(tex) end) end
+            if not ok then return false end
             item.tex = tex
             item.path = nil
-            pcall(function() item.w:SetBrushFromTexture(tex, false) end)
         end
         if tint and item.tintKey ~= tintKey then
             item.tintKey = tintKey
@@ -4668,8 +4729,35 @@ do
         end
         if item.vis ~= true then
             item.vis = true
-            pcall(item.w.SetWidgetVisibility, item.w, VIS_LABEL_ON)
+            pcall(item.w.SetWidgetVisibility, item.w, VIS_ON)
         end
+        return true
+    end
+
+    local function exPlaceImgPath(item, tex, path, x, y, dw, dh, tint, tintKey)
+        if not item or not Valid(item.w) or not Valid(item.slot) then return false end
+        if tex and Valid(tex) then
+            return exPlaceImgWidget(item, tex, x, y, dw, dh, tint, tintKey)
+        end
+        if type(path) ~= "string" or path == "" then exHideImgWidget(item); return false end
+        if item.path ~= path then
+            if item.hadAsync then exResetImgForReuse(item) end
+            if not Valid(item.w) then return false end
+            local applied = false
+            pcall(function()
+                if type(item.w.SetBrushFromPathAsync) == "function" then
+                    item.w:SetBrushFromPathAsync(path, false); item.hadAsync = true; applied = true
+                else
+                    local okU, util = pcall(require, "client.slua_ui_framework.util")
+                    if okU and type(util) == "table" and type(util.SetTexture) == "function" then
+                        util.SetTexture(item.w, path, { sync = false, bMatchSize = false }); item.hadAsync = true; applied = true
+                    end
+                end
+            end)
+            if not applied then exHideImgWidget(item); return false end
+            item.path = path; item.tex = nil
+        end
+        return exPlaceImgWidget(item, nil, x, y, dw, dh, tint, tintKey)
     end
 
     local function exUpdatePlayerWeaponLabel(key, pawn, data, headX, weaponY, knocked, alive, now, canvas)
@@ -4700,7 +4788,7 @@ do
             local slotIdx = exTYPWeaponSlot(weaponId)
             local wtex = _G.MWIconTexture and _G.MWIconTexture("typ_w_" .. tostring(slotIdx)) or nil
             if wtex and Valid(wtex) then
-                if label.weaponImg and (not Valid(label.weaponImg.w) or not Valid(label.weaponImg.slot)) then
+                if label.weaponImg and (label.weaponImg.canvas ~= canvas or not Valid(label.weaponImg.w) or not Valid(label.weaponImg.slot)) then
                     exRemoveImgWidget(label.weaponImg); label.weaponImg = nil
                 end
                 if not label.weaponImg then label.weaponImg = exCreateImgWidget(canvas) end
@@ -4780,13 +4868,12 @@ do
                 end
                 if ftex and Valid(ftex) then data.nationTex = ftex end
             end
-            if label.flagImg and (not Valid(label.flagImg.w) or not Valid(label.flagImg.slot)) then
+            if label.flagImg and (label.flagImg.canvas ~= canvas or not Valid(label.flagImg.w) or not Valid(label.flagImg.slot)) then
                 exRemoveImgWidget(label.flagImg); label.flagImg = nil
             end
             if not label.flagImg then label.flagImg = exCreateImgWidget(canvas) end
             if label.flagImg and Valid(label.flagImg.w) then
-                if ftex and Valid(ftex) then
-                    exPlaceImgWidget(label.flagImg, ftex, headX - 14.0, fy, 28.0, 18.0, exCol(1, 1, 1, 1), "FLAG_W")
+                if exPlaceImgPath(label.flagImg, ftex, path, headX - 14.0, fy, 28.0, 18.0, exCol(1, 1, 1, 1), "FLAG_W") then
                     if label.flagTxt then exHideLabelText(label.flagTxt) end
                 else
                     exHideImgWidget(label.flagImg)
@@ -4866,6 +4953,12 @@ do
         for i = #NX.poolVehicleLabels, 1, -1 do
             local vLbl = NX.poolVehicleLabels[i]; NX.poolVehicleLabels[i] = nil
             exRemoveLabelText(vLbl, true)
+        end
+        for i = #NX.lootIcons, 1, -1 do
+            exRemoveImgWidget(NX.lootIcons[i]); NX.lootIcons[i] = nil
+        end
+        for i = #NX.throwableIcons, 1, -1 do
+            exRemoveImgWidget(NX.throwableIcons[i]); NX.throwableIcons[i] = nil
         end
         NX.poolCanvasKey = nil
     end
@@ -4947,10 +5040,10 @@ do
         for key, data in pairs(NX.players) do
             if not refreshed[key] then
                 local pawn = data and data.pawn
-                if Valid(pawn) and not exGone(pawn) then
+                if Valid(pawn) and not exGone(pawn) and data.alive ~= false then
                     data.missingAt = data.missingAt or now
                     data.missCount = (data.missCount or 0) + 1
-                    if data.missCount < 3 or (now - data.missingAt) < 3.0 then
+                    if data.missCount < 2 and (now - data.missingAt) < 0.35 then
                         data.stale = false
                         refreshed[key] = data
                         pList[#pList + 1] = data
@@ -4969,7 +5062,7 @@ do
                         NX.lines[key] = nil
                         local segs = NX.skelLines[key]
                         if type(segs) == "table" then
-                            for i = 1, #segs do exRetireSkelLine(segs[i]) end
+                            for _, line in pairs(segs) do exRetireSkelLine(line) end
                         end
                         NX.skelLines[key] = nil
                         exRemoveHealthBar(key)
@@ -4989,7 +5082,7 @@ do
                     NX.lines[key] = nil
                     local segs = NX.skelLines[key]
                     if type(segs) == "table" then
-                        for i = 1, #segs do exRetireSkelLine(segs[i]) end
+                        for _, line in pairs(segs) do exRetireSkelLine(line) end
                     end
                     NX.skelLines[key] = nil
                     exRemoveHealthBar(key)
@@ -5332,10 +5425,11 @@ do
             local useHealthBar = masterEnabled and cfg.PlayerHealthBarEnabled == true
             local useLuckyEgg = cfg.Loot_Cat_LuckyEgg == true
             local useSkeleton = masterEnabled and cfg.SkeletonESPEnabled == true
+            local useNation = masterEnabled and cfg.PlayerNationESPEnabled ~= false
             local pOpPct = math.max(10, math.min(100, math.floor((tonumber(cfg.PlayerESPOpacity) or 100) + 0.5)))
             NX.playerOpPct = pOpPct
             NX.playerOpScale = pOpPct * 0.01
-            local usePlayerHUD = useSnapLine or usePlayerName or usePlayerDistance or useWeapon or useHealthBar or useSkeleton
+            local usePlayerHUD = useSnapLine or usePlayerName or usePlayerDistance or useWeapon or useHealthBar or useSkeleton or useNation
 
             local now = exNow()
             local pc = GetActivePlayerController(passedPc)
@@ -5661,6 +5755,34 @@ do
         for key in pairs(NX.labels) do exHidePlayerLabels(key) end
         for _, item in pairs(NX.luckyEggLabels) do exHideLabelText(item) end
         for _, item in pairs(NX.vehicleLabels) do exHideLabelText(item) end
+        for _, item in ipairs(NX.lootIcons) do exHideImgWidget(item) end
+        for _, item in ipairs(NX.throwableIcons) do exHideImgWidget(item) end
+    end
+
+    local function exIsLocalAlive(lp)
+        if not Valid(lp) or exGone(lp) then return false end
+        if lp.bDead == true then return false end
+        local okH, hp = pcall(RD.Health, lp)
+        if okH and type(hp) == "number" and hp <= 0 then return false end
+        return true
+    end
+
+    local function exPruneInactivePlayers(activeKeys)
+        for key, line in pairs(NX.lines) do
+            if not activeKeys[key] and line and line.vis ~= false and line.w and Valid(line.w) then
+                line.vis = false
+                pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF)
+            end
+        end
+        for key in pairs(NX.skelLines) do
+            if not activeKeys[key] then exHideSkeletonRecord(key) end
+        end
+        for key in pairs(NX.healthBars) do
+            if not activeKeys[key] then exHideHealthBar(key) end
+        end
+        for key in pairs(NX.labels) do
+            if not activeKeys[key] then exHidePlayerLabels(key) end
+        end
     end
 
     function _G.ESP_Tick(force)
@@ -5675,15 +5797,23 @@ do
         local useVehicleText = cfg.VehicleScreenESPEnabled == true
         local useSkeleton = masterEnabled and cfg.SkeletonESPEnabled == true
         local useNation = masterEnabled and cfg.PlayerNationESPEnabled ~= false
+        local useLootIcons = (_G.LootAnyCategoryEnabled and _G.LootAnyCategoryEnabled() == true) or (next(_G.ActiveLootAttached or {}) ~= nil)
+        local useThrowableIcons = (cfg.GrenadeAlertEnabled == true or cfg.MolotovAlertEnabled == true) or (next(_G.ActiveThrowableMarks or {}) ~= nil)
         local useLabels = usePlayerName or usePlayerDistance
         local useAnyText = useLabels or useWeapon or useNation
         local usePlayerHUD = useSnapLine or useAnyText or useHealthBar or useSkeleton
 
         exCleanupDisabledSubWidgets(useSnapLine, usePlayerName, usePlayerDistance, useWeapon, useHealthBar, useLuckyEgg, useVehicleText, useSkeleton, useNation)
+        if not useLootIcons and #NX.lootIcons > 0 then
+            for i = #NX.lootIcons, 1, -1 do exRemoveImgWidget(NX.lootIcons[i]); NX.lootIcons[i] = nil end
+        end
+        if not useThrowableIcons and #NX.throwableIcons > 0 then
+            for i = #NX.throwableIcons, 1, -1 do exRemoveImgWidget(NX.throwableIcons[i]); NX.throwableIcons[i] = nil end
+        end
 
         if not _G._NativeESPTimerOwner then return end
-        if not usePlayerHUD and not useLuckyEgg and not useVehicleText then
-            if next(NX.lines) ~= nil or next(NX.skelLines) ~= nil or next(NX.labels) ~= nil or next(NX.healthBars) ~= nil or next(NX.luckyEggLabels) ~= nil or next(NX.vehicleLabels) ~= nil then
+        if not usePlayerHUD and not useLuckyEgg and not useVehicleText and not useLootIcons and not useThrowableIcons then
+            if next(NX.lines) ~= nil or next(NX.skelLines) ~= nil or next(NX.labels) ~= nil or next(NX.healthBars) ~= nil or next(NX.luckyEggLabels) ~= nil or next(NX.vehicleLabels) ~= nil or #NX.lootIcons > 0 or #NX.throwableIcons > 0 then
                 _G.ESP_Clear()
             end
             NX.players = {}
@@ -5726,7 +5856,7 @@ do
 
         local pc = GetActivePlayerController()
         local lp = GetLocalPlayer(pc)
-        if not Valid(pc) or not Valid(lp) then
+        if not Valid(pc) or not exIsLocalAlive(lp) then
             exHideAllActiveWidgets()
             return
         end
@@ -5759,10 +5889,11 @@ do
         if useSnapLine then
             haveFrom, fromX, fromY = exStartPoint(pc, geo, now)
         end
+        local camBasis = exGetCameraBasis(pc)
         local camLoc, fwdX, fwdY, fwdZ = exReadCameraPose(pc)
 
         local myLoc = nil
-        if usePlayerHUD or useLuckyEgg or useVehicleText then
+        if usePlayerHUD or useLuckyEgg or useVehicleText or useLootIcons or useThrowableIcons then
             local okMy, ml = pcall(RD.ActorLoc, lp)
             if okMy then myLoc = ml end
         end
@@ -5773,6 +5904,7 @@ do
         local world = NX.projWorld
 
         if usePlayerHUD then
+        local activeKeys = {}
         for key, data in pairs(NX.players) do
             local pawn = data and data.pawn
             if not Valid(pawn) or data.gone or data.stale then
@@ -5784,13 +5916,14 @@ do
                 else
                     local headX, headY = nil, nil
                     local alive = (data.alive ~= false)
+                    if alive then activeKeys[key] = true end
                     local inFront = exIsInFront(refLoc, fwdX, fwdY, fwdZ, loc.X, loc.Y, loc.Z)
                     local headInFront = exIsInFront(refLoc, fwdX, fwdY, fwdZ, loc.X, loc.Y, loc.Z + (data.headOff or 112))
 
                     local headInViewport = false
-                    if useSnapLine or useHealthBar or useWeapon then
+                    if useSnapLine or useHealthBar or useWeapon or useNation then
                         world.X, world.Y, world.Z = loc.X, loc.Y, loc.Z + (data.headOff or 112)
-                        local headOn, headSX, headSY = exProjectScreen(pc, world)
+                        local headOn, headSX, headSY = exProjectScreen(pc, world, camBasis)
                         if headOn then
                             headInViewport = headInFront and headSX >= 0 and headSY >= 0
                                 and headSX <= (NX.vpW or 1920) and headSY <= (NX.vpH or 1080)
@@ -5816,14 +5949,14 @@ do
                         end
                     end
 
-                    if useLabels or useHealthBar or useWeapon then
+                    if useLabels or useHealthBar or useWeapon or useNation then
                         local isKnockedState = (data.isKnocked == true)
 
                         local footX, footY, footInViewport = nil, nil, false
                         if (useLabels or useHealthBar or (useWeapon and useHealthBar)) and alive then
                             local footInFront = exIsInFront(refLoc, fwdX, fwdY, fwdZ, loc.X, loc.Y, loc.Z - (data.halfH or 90))
                             world.X, world.Y, world.Z = loc.X, loc.Y, loc.Z - (data.halfH or 90)
-                            local footOn, footSX, footSY = exProjectScreen(pc, world)
+                            local footOn, footSX, footSY = exProjectScreen(pc, world, camBasis)
                             if footOn then
                                 footInViewport = footInFront and footSX >= -80 and footSY >= -40
                                     and footSX <= (NX.vpW or 1920) + 80 and footSY <= (NX.vpH or 1080) + 80
@@ -5884,7 +6017,7 @@ do
                                 jpt.ok = false
                                 if bpos and exIsInFront(refLoc, fwdX, fwdY, fwdZ, bpos.X, bpos.Y, bpos.Z) then
                                     world.X, world.Y, world.Z = bpos.X, bpos.Y, bpos.Z
-                                    local onScr, sx, sy = exProjectScreen(pc, world)
+                                    local onScr, sx, sy = exProjectScreen(pc, world, camBasis)
                                     if onScr and sx >= -80 and sy >= -80 and sx <= (NX.vpW or 1920) + 80 and sy <= (NX.vpH or 1080) + 80 then
                                         local okC, cx, cy = exToCanvas(pc, geo, sx, sy)
                                         if okC then jpt.ok, jpt.x, jpt.y = true, cx, cy end
@@ -5919,6 +6052,73 @@ do
                 end
             end
         end
+        exPruneInactivePlayers(activeKeys)
+        end
+        if useLootIcons then
+            local used = 0
+            for _, data in pairs(_G.ActiveLootAttached or {}) do
+                local actor = data and data.actor
+                local def = data and data.def
+                if Valid(actor) and def and cfg[def.catKey] == true then
+                    local loc = VehicleActorLocation(actor)
+                    if loc and type(loc.X) == "number" then
+                        world.X, world.Y, world.Z = loc.X, loc.Y, loc.Z + 18.0
+                        local onScr, sx, sy = exProjectScreen(pc, world, camBasis)
+                        if onScr then
+                            local okC, cx, cy = exToCanvas(pc, geo, sx, sy)
+                            if okC then
+                                used = used + 1
+                                local iw = NX.lootIcons[used]
+                                if iw and (iw.canvas ~= canvas or not Valid(iw.w) or not Valid(iw.slot)) then
+                                    exRemoveImgWidget(iw); iw = nil; NX.lootIcons[used] = nil
+                                end
+                                if not iw then iw = exCreateImgWidget(canvas); NX.lootIcons[used] = iw end
+                                if iw then
+                                    local wid = def.itemIds and def.itemIds[1]
+                                    local wtex = wid and _G.MWIconTexture and _G.MWIconTexture("typ_w_" .. tostring(exTYPWeaponSlot(wid))) or nil
+                                    if not exPlaceImgPath(iw, wtex, def.icon, cx - 12.0, cy - 12.0, 24.0, 24.0, exCol(1, 1, 1, 1), "LOOT_" .. tostring(def.id or "")) then
+                                        exHideImgWidget(iw)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            for k = used + 1, #NX.lootIcons do exHideImgWidget(NX.lootIcons[k]) end
+        end
+        if useThrowableIcons then
+            local used = 0
+            for _, data in pairs(_G.ActiveThrowableMarks or {}) do
+                local actor = data and data.actor
+                if Valid(actor) then
+                    local loc = VehicleActorLocation(actor)
+                    if loc and type(loc.X) == "number" then
+                        world.X, world.Y, world.Z = loc.X, loc.Y, loc.Z + 12.0
+                        local onScr, sx, sy = exProjectScreen(pc, world, camBasis)
+                        if onScr then
+                            local okC, cx, cy = exToCanvas(pc, geo, sx, sy)
+                            if okC then
+                                used = used + 1
+                                local iw = NX.throwableIcons[used]
+                                if iw and (iw.canvas ~= canvas or not Valid(iw.w) or not Valid(iw.slot)) then
+                                    exRemoveImgWidget(iw); iw = nil; NX.throwableIcons[used] = nil
+                                end
+                                if not iw then iw = exCreateImgWidget(canvas); NX.throwableIcons[used] = iw end
+                                if iw then
+                                    local iconPath = data.isMolotov
+                                        and "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb"
+                                        or "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Shoulei.Icon_WEP_Shoulei"
+                                    if not exPlaceImgPath(iw, nil, iconPath, cx - 14.0, cy - 14.0, 28.0, 28.0, exCol(1, 1, 1, 1), data.isMolotov and "TH_MOL" or "TH_FRAG") then
+                                        exHideImgWidget(iw)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            for k = used + 1, #NX.throwableIcons do exHideImgWidget(NX.throwableIcons[k]) end
         end
         if useLuckyEgg then
             exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
@@ -6045,14 +6245,17 @@ do
             masterEnabled and cfg.SkeletonESPEnabled == true,
             masterEnabled and cfg.PlayerNationESPEnabled ~= false
         )
-        local shouldRun = cfg.AimAssistEnabled == true or cfg.SnapLineEnabled == true or cfg.Loot_Cat_LuckyEgg == true or cfg.VehicleScreenESPEnabled == true or (masterEnabled and (
-            cfg.PlayerNameESPEnabled == true or
-            cfg.PlayerDistanceESPEnabled == true or
-            cfg.PlayerWeaponESPEnabled == true or
-            cfg.PlayerHealthBarEnabled == true or
-            cfg.SkeletonESPEnabled == true or
-            cfg.PlayerNationESPEnabled ~= false
-        ))
+        local shouldRun = cfg.AimAssistEnabled == true or cfg.SnapLineEnabled == true or cfg.Loot_Cat_LuckyEgg == true or cfg.VehicleScreenESPEnabled == true or
+            (_G.LootAnyCategoryEnabled and _G.LootAnyCategoryEnabled() == true) or
+            cfg.GrenadeAlertEnabled == true or cfg.MolotovAlertEnabled == true or
+            (masterEnabled and (
+                cfg.PlayerNameESPEnabled == true or
+                cfg.PlayerDistanceESPEnabled == true or
+                cfg.PlayerWeaponESPEnabled == true or
+                cfg.PlayerHealthBarEnabled == true or
+                cfg.SkeletonESPEnabled == true or
+                cfg.PlayerNationESPEnabled ~= false
+            ))
         if shouldRun then
             local targetPc = GetActivePlayerController(passedPc)
             local alreadyRunning = Valid(targetPc) and (_G._NativeESPTimerOwner == targetPc)
@@ -15232,6 +15435,25 @@ do
         return true
     end
 
+    local function GetIconTexPaths(fname)
+        local pk = { "com.pubg.imobile", "com.krafton.bgmilite", "com.tencent.ig", "com.tencent.igfit", "com.pubg.krmobile", "com.vng.pubgmobile", "com.rekoo.pubgm" }
+        local active
+        pcall(function() active = import("KismetSystemLibrary").GetGameBundleId() end)
+        if type(active) == "string" and active:match("^[%w_%.]+$") then table.insert(pk, 1, active) end
+        local base = "/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/Paks/"
+        local out, seen = {}, {}
+        local function add(p) if type(p) == "string" and p ~= "" and not seen[p] then seen[p] = true; out[#out + 1] = p end end
+        for _, p in ipairs(pk) do add("//storage/emulated/0/Android/data/" .. p .. base .. fname) end
+        for _, p in ipairs(pk) do add("/storage/emulated/0/Android/data/" .. p .. base .. fname) end
+        pcall(function()
+            local home = os and os.getenv and os.getenv("HOME")
+            if home and home ~= "" then add(home:gsub("\\", "/"):gsub("/+$", "") .. "/Documents/ShadowTrackerExtra/Saved/Paks/" .. fname) end
+        end)
+        for _, p in ipairs(pk) do add("/storage/emulated/0/Android/data/" .. p .. "/files/" .. fname) end
+        for _, p in ipairs(GetConfigPaths(fname)) do add(p) end
+        return out
+    end
+
     function _G.MWIconTexture(key)
         local cached = _G._MWIconTex[key]
         if cached == nil and MW_HUD_ICON_SET[key] and _G._MWIconHudTex then
@@ -15256,41 +15478,38 @@ do
             return nil
         end
         local tex = nil
-        local written = {}
         pcall(function()
             local bytes = _G.MWB64Decode(b64)
+            if not bytes or #bytes == 0 then return end
+            local LT = rawget(_G, "LoadTexture") or import("LoadTexture")
+            if not (LT and type(LT.GetTexture2DFromDiskFile) == "function") then return end
+            local BH = rawget(_G, "BusinessHelper")
+            if not BH then local okB, mB = pcall(import, "BusinessHelper"); if okB then BH = mB end end
             _G._MWIconLoadN = (_G._MWIconLoadN or 0) + 1
             local fname = "sx_icon_" .. tostring(key) .. "_" .. tostring(_G._MWIconLoadN) .. ".png"
-            for _, path in ipairs(GetConfigPaths(fname)) do
+            for _, path in ipairs(GetIconTexPaths(fname)) do
                 local f = io and io.open and io.open(path, "wb")
                 if f then
-                    f:write(bytes)
-                    f:close()
-                    written[1] = path
-                    break
-                end
-            end
-            local LT = rawget(_G, "LoadTexture") or import("LoadTexture")
-            local BH = rawget(_G, "BusinessHelper") or (pcall(import, "BusinessHelper") and import("BusinessHelper"))
-            if not (LT and type(LT.GetTexture2DFromDiskFile) == "function") then return end
-            for _, path in ipairs(written) do
-                local cands = { path }
-                pcall(function()
-                    if BH and BH.GetMobileBasePath then
-                        local mp = BH.GetMobileBasePath(path)
-                        if mp and mp ~= "" then cands[#cands + 1] = mp end
+                    local okW = pcall(f.write, f, bytes)
+                    local okC = pcall(f.close, f)
+                    if okW and okC then
+                        pcall(function() tex = LT.GetTexture2DFromDiskFile(path) end)
+                        if not (tex and Valid(tex)) then
+                            tex = nil
+                            pcall(function()
+                                if BH and BH.GetMobileBasePath then
+                                    local mp = BH.GetMobileBasePath(path)
+                                    if mp and mp ~= "" then tex = LT.GetTexture2DFromDiskFile(mp) end
+                                end
+                            end)
+                        end
                     end
-                end)
-                for _, cp in ipairs(cands) do
-                    pcall(function() tex = LT.GetTexture2DFromDiskFile(cp) end)
-                    if tex and Valid(tex) then return end
+                    if os and os.remove then pcall(os.remove, path) end
+                    if tex and Valid(tex) then break end
                     tex = nil
                 end
             end
         end)
-        for _, path in ipairs(written) do
-            if os and os.remove then pcall(os.remove, path) end
-        end
         if tex and Valid(tex) then
             if MW_HUD_ICON_SET[key] then
                 _G._MWIconHudTex = _G._MWIconHudTex or {}
@@ -18764,14 +18983,17 @@ local function MainLoop()
     local holdActive = (_G.LexusState and _G.LexusState._HoldActive and _G.LexusState._HoldActive()) or false
     local luckyEggEnabled = (_G.LexusConfig.Loot_Cat_LuckyEgg == true) and (inMatch ~= false or holdActive)
     local vehicleTextEnabled = (_G.LexusConfig.VehicleScreenESPEnabled == true) and (inMatch ~= false or holdActive)
+    local lootAnyEnabled = (_G.LootAnyCategoryEnabled and _G.LootAnyCategoryEnabled() == true) and (inMatch ~= false or holdActive)
+    local throwableAlertEnabled = (_G.LexusConfig.GrenadeAlertEnabled == true or _G.LexusConfig.MolotovAlertEnabled == true) and (inMatch ~= false or holdActive)
     local nativePlayerESPEnabled = (_G.LexusConfig.SnapLineEnabled == true) or
         (_G.LexusConfig.ESP_All and (
             _G.LexusConfig.PlayerNameESPEnabled or
             _G.LexusConfig.PlayerDistanceESPEnabled or
             _G.LexusConfig.PlayerWeaponESPEnabled or
             _G.LexusConfig.PlayerHealthBarEnabled or
-            _G.LexusConfig.SkeletonESPEnabled
-        )) or luckyEggEnabled or vehicleTextEnabled
+            _G.LexusConfig.SkeletonESPEnabled or
+            (_G.LexusConfig.PlayerNationESPEnabled ~= false)
+        )) or luckyEggEnabled or vehicleTextEnabled or lootAnyEnabled or throwableAlertEnabled
     local nativeRuntimeNeeded = nativePlayerESPEnabled or (_G.LexusConfig.AimAssistEnabled == true)
     if nativeRuntimeNeeded then
         if _G._NativeESPTimerOwner ~= pc then
