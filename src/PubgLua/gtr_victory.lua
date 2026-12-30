@@ -7882,6 +7882,14 @@ do
         lootCache.uiHooked = true
       end)
     end
+    local curTools = getMarkTools()
+    local curSmm = curTools and curTools.ScreenMarkManager or nil
+    if lootCache.lastSmm ~= curSmm then
+      lootCache.lastSmm = curSmm
+      lootCache.smcPatchedMax = 0
+      lootCache.nativeMarks = {}
+      grenCache.nativeMarks = {}
+    end
     if lootCache.smcPatchedMax ~= maxCm then
       local patched = false
       local function applySmc(smc)
