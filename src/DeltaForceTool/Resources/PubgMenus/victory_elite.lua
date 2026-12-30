@@ -14213,7 +14213,7 @@ do
             R[key] = { Key = key, Text = label, Type = "slider", MinValue = mn, MaxValue = mx, FmtFunc = fmtFn, GetFunc = getFn, SetFunc = setFn }
         end
 
-        tog("ESP_All", "Player ESP (Master Switch)",
+        tog("ESP_All", "Bật ESP Người Chơi (Tổng)",
             function() return _G.LexusConfig.ESP_All == true end,
             function(val)
                 _G.LexusConfig.ESP_All = val
@@ -14230,7 +14230,7 @@ do
                 MarkDirty(false)
             end
         )
-        sld("PlayerESPOpacity", "Player ESP Opacity", 10, 100,
+        sld("PlayerESPOpacity", "Độ Mờ ESP Người Chơi", 10, 100,
             function(v) return tostring(math.floor(tonumber(v) or 100)) .. "%" end,
             function() return tonumber(_G.LexusConfig.PlayerESPOpacity) or 100 end,
             function(v)
@@ -14243,7 +14243,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("BoxESPEnabled", "Box ESP",
+        tog("BoxESPEnabled", "Khung Hộp (Box ESP)",
             function() return _G.LexusConfig.BoxESPEnabled == true end,
             function(val)
                 _G.LexusConfig.BoxESPEnabled = val
@@ -14257,7 +14257,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("PlayerNameESPEnabled", "Name / Bot / Knock Status",
+        tog("PlayerNameESPEnabled", "Tên / Bot / Trạng Thái Gục",
             function() return _G.LexusConfig.PlayerNameESPEnabled ~= false end,
             function(val)
                 _G.LexusConfig.PlayerNameESPEnabled = val
@@ -14266,7 +14266,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("PlayerDistanceESPEnabled", "Distance",
+        tog("PlayerDistanceESPEnabled", "Khoảng Cách",
             function() return _G.LexusConfig.PlayerDistanceESPEnabled ~= false end,
             function(val)
                 _G.LexusConfig.PlayerDistanceESPEnabled = val
@@ -14275,7 +14275,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("PlayerWeaponESPEnabled", "Weapon in Hand",
+        tog("PlayerWeaponESPEnabled", "Vũ Khí Đang Cầm",
             function() return _G.LexusConfig.PlayerWeaponESPEnabled ~= false end,
             function(val)
                 _G.LexusConfig.PlayerWeaponESPEnabled = val
@@ -14284,7 +14284,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("PlayerHealthBarEnabled", "Health Bar",
+        tog("PlayerHealthBarEnabled", "Thanh Máu",
             function() return _G.LexusConfig.PlayerHealthBarEnabled == true end,
             function(val)
                 _G.LexusConfig.PlayerHealthBarEnabled = val
@@ -14293,7 +14293,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("EnemyCounterEnabled", "Enemy Counter (Top Pill)",
+        tog("EnemyCounterEnabled", "Đếm Địch Gần (Thanh Trên)",
             function() return _G.LexusConfig.EnemyCounterEnabled == true end,
             function(val)
                 _G.LexusConfig.EnemyCounterEnabled = val
@@ -14306,7 +14306,7 @@ do
             end
         )
 
-        tog("WallHackEnabled", "Wallhack (X-Ray Chams)",
+        tog("WallHackEnabled", "Xuyên Tường (Chams)",
             function() return _G.LexusConfig.WallHackEnabled == true end,
             function(val)
                 _G.LexusConfig.WallHackEnabled = val
@@ -14321,7 +14321,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("WallHackGlowEnabled", "Wallhack Glow",
+        tog("WallHackGlowEnabled", "Phát Sáng Xuyên Tường",
             function() return _G.LexusConfig.WallHackGlowEnabled ~= false end,
             function(val)
                 _G.LexusConfig.WallHackGlowEnabled = val
@@ -14331,7 +14331,7 @@ do
                 MarkDirty(false)
             end
         )
-        sld("GlowIntensity", "Glow Intensity (10% - 100%)", 10, 100,
+        sld("GlowIntensity", "Cường Độ Phát Sáng (10% - 100%)", 10, 100,
             function(v) return tostring(math.floor(tonumber(v) or 50)) .. "%" end,
             function() return tonumber(_G.LexusConfig.GlowIntensity) or 50 end,
             function(v)
@@ -14344,7 +14344,7 @@ do
                 MarkDirty(false)
             end
         )
-        drop("WallHackGlowMode", "Glow Quality (Balanced = Less GPU)", { "Balanced", "Full" }, { 1, 2 },
+        drop("WallHackGlowMode", "Chất Lượng Phát Sáng", { "Cân Bằng", "Đầy Đủ" }, { 1, 2 },
             function()
                 local v = tonumber(_G.LexusConfig.WallHackGlowMode) or 1
                 return (v == 2) and 2 or 1
@@ -14356,7 +14356,7 @@ do
             end
         )
         do
-            local whColorNames = { "Red", "Cyan", "Yellow", "Green", "Purple", "White", "Pink", "Lime" }
+            local whColorNames = { "Đỏ", "Xanh Lơ", "Vàng", "Xanh Lá", "Tím", "Trắng", "Hồng", "Xanh Chanh" }
             local whColorVals  = { 0, 1, 2, 3, 4, 5, 6, 7 }
             local whColorSwatches = {
                 { 1.0, 0.0, 0.0, 1.0 },
@@ -14369,8 +14369,8 @@ do
                 { 55/255, 1.0, 20/255, 1.0 },
             }
             for _, item in ipairs({
-                { "ColorEnemyWHVis", "Wallhack Visible Color", 2 },
-                { "ColorEnemyWHOcc", "Wallhack Hidden Color",  0 },
+                { "ColorEnemyWHVis", "Màu Xuyên Tường (Thấy)", 2 },
+                { "ColorEnemyWHOcc", "Màu Xuyên Tường (Khuất)",  0 },
             }) do
                 local cfgKey, label, defIdx = item[1], item[2], item[3]
                 drop(cfgKey, label, whColorNames, whColorVals,
@@ -14388,7 +14388,7 @@ do
             end
         end
 
-        tog("SnapLineEnabled", "Snapline Tracer",
+        tog("SnapLineEnabled", "Tia Kẻ Địch (Line)",
             function() return _G.LexusConfig.SnapLineEnabled == true end,
             function(val)
                 _G.LexusConfig.SnapLineEnabled = val
@@ -14403,7 +14403,7 @@ do
                 MarkDirty(false)
             end
         )
-        sld("SnapLineOpacity", "Snapline Opacity", 10, 100,
+        sld("SnapLineOpacity", "Độ Mờ Tia Kẻ Địch", 10, 100,
             function(v) return tostring(math.floor(tonumber(v) or 90)) .. "%" end,
             function() return tonumber(_G.LexusConfig.SnapLineOpacity) or 90 end,
             function(v)
@@ -14411,7 +14411,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("RearEnemyAlertEnabled", "Rear Enemy Alert (360 Behind)",
+        tog("RearEnemyAlertEnabled", "Cảnh Báo Địch Sau Lưng (360°)",
             function() return _G.LexusConfig.RearEnemyAlertEnabled == true end,
             function(val)
                 _G.LexusConfig.RearEnemyAlertEnabled = val
@@ -14423,7 +14423,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("GrenadeAlertEnabled", "Frag Grenade Warning",
+        tog("GrenadeAlertEnabled", "Cảnh Báo Bom Nổ",
             function() return _G.LexusConfig.GrenadeAlertEnabled == true end,
             function(val)
                 _G.LexusConfig.GrenadeAlertEnabled = val
@@ -14437,7 +14437,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("MolotovAlertEnabled", "Molotov Warning",
+        tog("MolotovAlertEnabled", "Cảnh Báo Bom Lửa",
             function() return _G.LexusConfig.MolotovAlertEnabled == true end,
             function(val)
                 _G.LexusConfig.MolotovAlertEnabled = val
@@ -14452,7 +14452,7 @@ do
             end
         )
 
-        tog("iPadViewEnabled", "iPad View (Wide Perspective)",
+        tog("iPadViewEnabled", "Góc Nhìn iPad (Mở Rộng)",
             function() return _G.LexusConfig.iPadViewEnabled == true end,
             function(val)
                 _G.LexusConfig.iPadViewEnabled = val
@@ -14460,7 +14460,7 @@ do
                 MarkDirty(false)
             end
         )
-        sld("iPadViewFOV", "Field of View (90 - 120)", 90, 120,
+        sld("iPadViewFOV", "Độ Rộng FOV (90 - 120)", 90, 120,
             function(v) return tostring(math.floor(tonumber(v) or 100)) .. " FOV" end,
             function() return tonumber(_G.LexusConfig.iPadViewFOV) or 100 end,
             function(v)
@@ -14475,7 +14475,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("NoGrassEnabled", "No Grass",
+        tog("NoGrassEnabled", "Xóa Cỏ",
             function() return _G.LexusConfig.NoGrassEnabled == true end,
             function(val)
                 _G.LexusConfig.NoGrassEnabled = val
@@ -14483,7 +14483,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("NoFogEnabled", "No Fog",
+        tog("NoFogEnabled", "Xóa Sương Mù",
             function() return _G.LexusConfig.NoFogEnabled == true end,
             function(val)
                 _G.LexusConfig.NoFogEnabled = val
@@ -14492,7 +14492,7 @@ do
             end
         )
 
-        tog("MaxFPSEnabled", "FPS Unlock (Auto Display Cap)",
+        tog("MaxFPSEnabled", "Mở Khóa FPS (Tự Động Theo Màn)",
             function() return _G.LexusConfig.MaxFPSEnabled ~= false end,
             function(val)
                 _G.LexusConfig.MaxFPSEnabled = val
@@ -14500,7 +14500,7 @@ do
                 MarkDirty(false)
             end
         )
-        drop("FpsCap", "FPS Cap (thermal saver)", { "60 FPS", "90 FPS", "120 FPS", "144 FPS", "165 FPS" }, { 60, 90, 120, 144, 165 },
+        drop("FpsCap", "Giới Hạn FPS (Chống Nóng)", { "60 FPS", "90 FPS", "120 FPS", "144 FPS", "165 FPS" }, { 60, 90, 120, 144, 165 },
             function()
                 local v = tonumber(_G.LexusConfig.FpsCap) or 120
                 if v <= 60 then return 60 elseif v <= 90 then return 90
@@ -14512,7 +14512,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("FPSStabilizerEnabled", "Lag Fix (Smooth FPS)",
+        tog("FPSStabilizerEnabled", "Giảm Giật Lag (Mượt FPS)",
             function() return _G.LexusConfig.FPSStabilizerEnabled ~= false end,
             function(val)
                 _G.LexusConfig.FPSStabilizerEnabled = val
@@ -14520,7 +14520,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("PotatoGraphicsEnabled", "Low-End Mode (FPS Boost)",
+        tog("PotatoGraphicsEnabled", "Chế Độ Máy Yếu (Tăng FPS)",
             function() return _G.LexusConfig.PotatoGraphicsEnabled == true end,
             function(val)
                 _G.LexusConfig.PotatoGraphicsEnabled = val
@@ -14529,7 +14529,7 @@ do
             end
         )
 
-        tog("VehicleScreenESPEnabled", "Vehicle Text ESP (400m)",
+        tog("VehicleScreenESPEnabled", "Hiện Tên Xe (400m)",
             function() return _G.LexusConfig.VehicleScreenESPEnabled == true end,
             function(val)
                 _G.LexusConfig.VehicleScreenESPEnabled = val
@@ -14554,7 +14554,7 @@ do
                 MarkDirty(false)
             end
         )
-        sld("VehicleTextOpacity", "Vehicle Text Opacity", 10, 100,
+        sld("VehicleTextOpacity", "Độ Mờ Chữ Xe", 10, 100,
             function(v) return tostring(math.floor(tonumber(v) or 90)) .. "%" end,
             function() return tonumber(_G.LexusConfig.VehicleTextOpacity) or 90 end,
             function(v)
@@ -14571,7 +14571,7 @@ do
             { "Buggy", "VehicleESP_Buggy_Enabled" },
             { "Monster Truck", "VehicleESP_MonsterTruck_Enabled" },
             { "Roadster", "VehicleESP_Roadster_Enabled" },
-            { "Bikes / Boats / Other", "VehicleESP_Other_Enabled" },
+            { "Xe Máy / Thuyền / Khác", "VehicleESP_Other_Enabled" },
         }) do
             local vName, vKey = veh[1], veh[2]
             tog(vKey, vName,
@@ -14588,7 +14588,7 @@ do
             )
         end
 
-        sld("LootDistance", "Scan Radius (20m - 30m)", 20, 30,
+        sld("LootDistance", "Phạm Vi Quét (20m - 30m)", 20, 30,
             function(v) return tostring(v) .. "m" end,
             function() return tonumber(_G.LexusConfig.LootDistance) or 20 end,
             function(v)
@@ -14605,14 +14605,14 @@ do
             end
         )
         for _, cat in ipairs({
-            { "Airdrop Weapons (MG3 / AWM / Groza / AMR)", "Loot_Cat_AirDrop" },
-            { "Assault Rifles (M416 / AKM / SCAR-L)", "Loot_Cat_AR" },
-            { "Sniper Rifle (M24)", "Loot_Cat_Snipers" },
+            { "Súng Thính (MG3 / AWM / Groza / AMR)", "Loot_Cat_AirDrop" },
+            { "Súng Trường (M416 / AKM / SCAR-L)", "Loot_Cat_AR" },
+            { "Súng Ngắm (M24)", "Loot_Cat_Snipers" },
             { "SMG (P90 / UMP45)", "Loot_Cat_SMG" },
-            { "Shotguns (DBS / S12K)", "Loot_Cat_Shotguns" },
-            { "Level 3 Gear (Helmet / Vest / Bag)", "Loot_Cat_Gear" },
-            { "High Scopes (3x / 4x / 6x / 8x)", "Loot_Cat_Scopes" },
-            { "Throwables (Frag / Smoke / Molotov)", "Loot_Cat_Throwables" },
+            { "Shotgun (DBS / S12K)", "Loot_Cat_Shotguns" },
+            { "Đồ Cấp 3 (Mũ / Giáp / Balo)", "Loot_Cat_Gear" },
+            { "Ống Ngắm Cao (3x / 4x / 6x / 8x)", "Loot_Cat_Scopes" },
+            { "Lựu Đạn (Nổ / Khói / Lửa)", "Loot_Cat_Throwables" },
         }) do
             local cLabel, cKey = cat[1], cat[2]
             tog(cKey, cLabel,
@@ -14633,7 +14633,7 @@ do
                 end
             )
         end
-        tog("Loot_Cat_LuckyEgg", "Show All Lucky Eggs",
+        tog("Loot_Cat_LuckyEgg", "Hiện Tất Cả Trứng May Mắn",
             function() return _G.LexusConfig.Loot_Cat_LuckyEgg == true end,
             function(val)
                 _G.LexusConfig.Loot_Cat_LuckyEgg = val
@@ -14649,7 +14649,7 @@ do
                 MarkDirty(false)
             end
         )
-        sld("LuckyEggDistance", "Lucky Egg Range", 100, 400,
+        sld("LuckyEggDistance", "Phạm Vi Trứng May Mắn", 100, 400,
             function(v) return tostring(math.floor(tonumber(v) or 100)) .. "m" end,
             function() return tonumber(_G.LexusConfig.LuckyEggDistance) or 100 end,
             function(v)
@@ -14666,7 +14666,7 @@ do
             end
         )
 
-        tog("AimAssistEnabled", "Aim Assist (ON/OFF)",
+        tog("AimAssistEnabled", "Hỗ Trợ Ngắm (Bật/Tắt)",
             function() return _G.LexusConfig.AimAssistEnabled == true end,
             function(val)
                 if _G.SetAimMode then
@@ -14682,7 +14682,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("IgnoreKnocked", "Ignore Knocked Enemies",
+        tog("IgnoreKnocked", "Bỏ Qua Địch Đã Gục",
             function() return _G.LexusConfig.IgnoreKnocked ~= false end,
             function(val)
                 _G.LexusConfig.IgnoreKnocked = val
@@ -14690,7 +14690,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("IgnoreBots", "Ignore Bots",
+        tog("IgnoreBots", "Bỏ Qua Bot",
             function() return _G.LexusConfig.IgnoreBots == true end,
             function(val)
                 _G.LexusConfig.IgnoreBots = val
@@ -14700,7 +14700,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("NoRecoilEnabled", "Less Recoil (Recoil Control)",
+        tog("NoRecoilEnabled", "Giảm Giật Súng",
             function() return _G.LexusConfig.NoRecoilEnabled == true end,
             function(val)
                 _G.LexusConfig.NoRecoilEnabled = val
@@ -14710,7 +14710,7 @@ do
         )
 
         if _G._SXEnsureSkinDefaults then pcall(_G._SXEnsureSkinDefaults) end
-        tog("ModSkin", "Master Skin Mod (Enable Skins)",
+        tog("ModSkin", "Bật Mod Skin (Tổng)",
             function() return _G.LexusConfig.ModSkin == true end,
             function(val)
                 _G.LexusConfig.ModSkin = val
@@ -14729,7 +14729,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("SkinDeadBox", "Loot Crate (DeadBox)",
+        tog("SkinDeadBox", "Hòm Xác (DeadBox)",
             function() return _G.LexusConfig.SkinDeadBox ~= false end,
             function(val)
                 _G.LexusConfig.SkinDeadBox = val
@@ -14739,7 +14739,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("SkinKillFeed", "Kill Feed Broadcast + X-Suit FX",
+        tog("SkinKillFeed", "Thông Báo Hạ Gục + Hiệu Ứng X-Suit",
             function() return _G.LexusConfig.SkinKillFeed ~= false end,
             function(val)
                 _G.LexusConfig.SkinKillFeed = val
@@ -14749,7 +14749,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("SkinKillCounter", "Weapon Kill Counter",
+        tog("SkinKillCounter", "Bộ Đếm Hạ Gục Trên Súng",
             function() return _G.LexusConfig.SkinKillCounter ~= false end,
             function(val)
                 _G.LexusConfig.SkinKillCounter = val
@@ -14761,7 +14761,7 @@ do
                 MarkDirty(false)
             end
         )
-        tog("SkinAttachments", "VIP Gun Lab Attachments",
+        tog("SkinAttachments", "Phụ Kiện Súng Gun Lab VIP",
             function() return _G.LexusConfig.SkinAttachments ~= false end,
             function(val)
                 _G.LexusConfig.SkinAttachments = val
@@ -14799,31 +14799,31 @@ do
     end
 
     LM.Layout = {
-        { name = "Visuals", icon = "ic_visuals", tabs = {
-            { title = "Player",  rowH = 35, keys = { "_title:Player ESP Controls", "ESP_All", "PlayerESPOpacity", "BoxESPEnabled", "PlayerNameESPEnabled", "PlayerDistanceESPEnabled", "PlayerWeaponESPEnabled", "PlayerHealthBarEnabled", "EnemyCounterEnabled", "SnapLineEnabled", "SnapLineOpacity", "RearEnemyAlertEnabled", "WallHackEnabled", "_title:Wallhack Appearance", "WallHackGlowEnabled", "WallHackGlowMode", "GlowIntensity", "ColorEnemyWHVis", "ColorEnemyWHOcc" } },
-            { title = "Alerts",  keys = { "_title:Danger Alerts", "GrenadeAlertEnabled", "MolotovAlertEnabled" } },
-            { title = "View",    keys = { "_title:iPad Camera Perspective", "iPadViewEnabled", "iPadViewFOV", "_title:World Environment", "NoGrassEnabled", "NoFogEnabled" } },
-            { title = "Vehicle", keys = { "_title:Vehicle Text ESP (400m)", "VehicleScreenESPEnabled", "VehicleTextOpacity", "_title:Vehicle Types", "VehicleESP_UAZ_Enabled", "VehicleESP_Dacia_Enabled", "VehicleESP_CoupeRB_Enabled", "VehicleESP_Mirado_Enabled", "VehicleESP_Buggy_Enabled", "VehicleESP_MonsterTruck_Enabled", "VehicleESP_Roadster_Enabled", "VehicleESP_Other_Enabled" } },
-            { title = "Loot",    keys = { "_title:Loot Scan Radius", "LootDistance", "_title:Loot Categories", "Loot_Cat_AirDrop", "Loot_Cat_AR", "Loot_Cat_Snipers", "Loot_Cat_SMG", "Loot_Cat_Shotguns", "Loot_Cat_Gear", "Loot_Cat_Scopes", "Loot_Cat_Throwables", "_title:Lucky Egg ESP", "Loot_Cat_LuckyEgg", "LuckyEggDistance" } },
+        { name = "Hiển Thị", icon = "ic_visuals", tabs = {
+            { title = "Người Chơi",  rowH = 35, keys = { "_title:Điều Khiển ESP Người Chơi", "ESP_All", "PlayerESPOpacity", "BoxESPEnabled", "PlayerNameESPEnabled", "PlayerDistanceESPEnabled", "PlayerWeaponESPEnabled", "PlayerHealthBarEnabled", "EnemyCounterEnabled", "SnapLineEnabled", "SnapLineOpacity", "RearEnemyAlertEnabled", "WallHackEnabled", "_title:Hiển Thị Xuyên Tường", "WallHackGlowEnabled", "WallHackGlowMode", "GlowIntensity", "ColorEnemyWHVis", "ColorEnemyWHOcc" } },
+            { title = "Cảnh Báo",  keys = { "_title:Cảnh Báo Nguy Hiểm", "GrenadeAlertEnabled", "MolotovAlertEnabled" } },
+            { title = "Góc Nhìn",    keys = { "_title:Góc Nhìn iPad (FOV)", "iPadViewEnabled", "iPadViewFOV", "_title:Môi Trường", "NoGrassEnabled", "NoFogEnabled" } },
+            { title = "Xe Cộ", keys = { "_title:Hiển Thị Xe (400m)", "VehicleScreenESPEnabled", "VehicleTextOpacity", "_title:Loại Xe", "VehicleESP_UAZ_Enabled", "VehicleESP_Dacia_Enabled", "VehicleESP_CoupeRB_Enabled", "VehicleESP_Mirado_Enabled", "VehicleESP_Buggy_Enabled", "VehicleESP_MonsterTruck_Enabled", "VehicleESP_Roadster_Enabled", "VehicleESP_Other_Enabled" } },
+            { title = "Vật Phẩm",    keys = { "_title:Phạm Vi Quét Vật Phẩm", "LootDistance", "_title:Danh Mục Vật Phẩm", "Loot_Cat_AirDrop", "Loot_Cat_AR", "Loot_Cat_Snipers", "Loot_Cat_SMG", "Loot_Cat_Shotguns", "Loot_Cat_Gear", "Loot_Cat_Scopes", "Loot_Cat_Throwables", "_title:ESP Trứng May Mắn", "Loot_Cat_LuckyEgg", "LuckyEggDistance" } },
         } },
-        { name = "Aimbot", icon = "ic_aimbot", tabs = {
-            { title = "Aimbot", keys = { "_title:Aim Assist", "AimAssistEnabled", "IgnoreKnocked", "IgnoreBots", "_title:Recoil Control", "NoRecoilEnabled" } },
+        { name = "Tự Ngắm", icon = "ic_aimbot", tabs = {
+            { title = "Tự Ngắm", keys = { "_title:Hỗ Trợ Ngắm", "AimAssistEnabled", "IgnoreKnocked", "IgnoreBots", "_title:Giảm Giật", "NoRecoilEnabled" } },
         } },
-        { name = "Skins", icon = "ic_memory", tabs = {
-            { title = "Setup",  rowH = 38, keys = { "_title:Skin Mod Settings", "ModSkin", "SkinDeadBox", "SkinKillFeed", "SkinKillCounter", "SkinAttachments", "_title:Quick Access", "_btn_skin:find|Search Skin by Name::clear|Reset All Equipped Skins" } },
-            { title = "Find",   keys = { "_skin_finder:ui" } },
-            { title = "Outfit", wide = true, keys = { "_title:X-Suits, Forest Elf, Mummy & Iconic Gear", "SkinSuit", "SkinBag", "SkinHelmet", "SkinParachute", "SkinGlider" } },
-            { title = "Cars",   cols = 2, keys = { "_title:Supercars, Collabs & KillBox Vehicles", "SkinCoupe", "SkinDacia", "SkinUAZ", "SkinUAZOpen", "SkinMirado", "SkinBuggy", "SkinMoto", "SkinSidecar", "SkinRoadster", "SkinMonster" } },
-            { title = "AR",     cols = 2, keys = { "_title:Upgradable Assault Rifles (Gun Lab)", "SkinM416", "SkinAKM", "SkinSCAR", "SkinM762", "SkinAUG", "SkinGroza", "SkinQBZ", "SkinACE32", "SkinM16A4", "SkinHoney", "SkinFAMAS", "SkinMk47", "SkinG36C", "SkinASM" } },
-            { title = "SMG",    cols = 2, keys = { "_title:Upgradable SMGs & Shotguns", "SkinUMP", "SkinUZI", "SkinVector", "SkinPP19", "SkinThompson", "SkinP90", "SkinMP5K", "SkinDBS", "SkinS12K", "SkinS1897", "SkinS686", "SkinNS2000" } },
-            { title = "SR/DMR", cols = 2, keys = { "_title:Upgradable Snipers & DMRs", "SkinAWM", "SkinKar98k", "SkinM24", "SkinAMR", "SkinDSR", "SkinMini14", "SkinSKS", "SkinMk14", "SkinSLR", "SkinVSS", "SkinMk12", "SkinM1Garand" } },
-            { title = "Other",  cols = 2, keys = { "_title:Upgradable LMG, Melee & Sidearms", "SkinM249", "SkinDP28", "SkinMG3", "SkinPan", "SkinMachete", "SkinDagger", "SkinCrowbar", "SkinSkorpion", "SkinDualMP7", "SkinCrossbow", "SkinMGL" } },
+        { name = "Mod Skin", icon = "ic_memory", tabs = {
+            { title = "Cài Đặt",  rowH = 38, keys = { "_title:Cài Đặt Mod Skin", "ModSkin", "SkinDeadBox", "SkinKillFeed", "SkinKillCounter", "SkinAttachments", "_title:Truy Cập Nhanh", "_btn_skin:find|Tìm Skin Theo Tên::clear|Xóa Toàn Bộ Skin Đã Mặc" } },
+            { title = "Tìm Kiếm",   keys = { "_skin_finder:ui" } },
+            { title = "Trang Phục", wide = true, keys = { "_title:Giáp X-Suit, Xác Ướp & Trang Bị VIP", "SkinSuit", "SkinBag", "SkinHelmet", "SkinParachute", "SkinGlider" } },
+            { title = "Xe",   cols = 2, keys = { "_title:Siêu Xe, Hợp Tác & Xe Hiệu Ứng", "SkinCoupe", "SkinDacia", "SkinUAZ", "SkinUAZOpen", "SkinMirado", "SkinBuggy", "SkinMoto", "SkinSidecar", "SkinRoadster", "SkinMonster" } },
+            { title = "AR",     cols = 2, keys = { "_title:Súng Trường Nâng Cấp (Gun Lab)", "SkinM416", "SkinAKM", "SkinSCAR", "SkinM762", "SkinAUG", "SkinGroza", "SkinQBZ", "SkinACE32", "SkinM16A4", "SkinHoney", "SkinFAMAS", "SkinMk47", "SkinG36C", "SkinASM" } },
+            { title = "SMG",    cols = 2, keys = { "_title:Tiểu Liên (SMG) & Shotgun Nâng Cấp", "SkinUMP", "SkinUZI", "SkinVector", "SkinPP19", "SkinThompson", "SkinP90", "SkinMP5K", "SkinDBS", "SkinS12K", "SkinS1897", "SkinS686", "SkinNS2000" } },
+            { title = "SR/DMR", cols = 2, keys = { "_title:Súng Ngắm (SR) & DMR Nâng Cấp", "SkinAWM", "SkinKar98k", "SkinM24", "SkinAMR", "SkinDSR", "SkinMini14", "SkinSKS", "SkinMk14", "SkinSLR", "SkinVSS", "SkinMk12", "SkinM1Garand" } },
+            { title = "Khác",  cols = 2, keys = { "_title:Súng Máy (LMG), Cận Chiến & Súng Lục", "SkinM249", "SkinDP28", "SkinMG3", "SkinPan", "SkinMachete", "SkinDagger", "SkinCrowbar", "SkinSkorpion", "SkinDualMP7", "SkinCrossbow", "SkinMGL" } },
         } },
-        { name = "Optimizer", icon = "ic_optimizer", tabs = {
-            { title = "Optimizer", keys = { "_title:FPS & Lag Fix", "MaxFPSEnabled", "FpsCap", "FPSStabilizerEnabled", "_title:Low-End Optimization", "PotatoGraphicsEnabled" } },
+        { name = "Tối Ưu", icon = "ic_optimizer", tabs = {
+            { title = "Tối Ưu", keys = { "_title:Mở Khóa FPS & Giảm Giật Lag", "MaxFPSEnabled", "FpsCap", "FPSStabilizerEnabled", "_title:Tối Ưu Máy Yếu", "PotatoGraphicsEnabled" } },
         } },
-        { name = "Rules", icon = "ic_configs", tabs = {
-            { title = "Rules & Regs", keys = { "_title:Rules & Regulations — Anti-Flag Guide", "_rules:guide", "_btn_pair:save|Save Settings::reset|Reset Settings" } },
+        { name = "Quy Tắc", icon = "ic_configs", tabs = {
+            { title = "Quy Tắc & Lưu", keys = { "_title:Quy Tắc An Toàn — Tránh Báo Cáo", "_rules:guide", "_btn_pair:save|Lưu Cài Đặt::reset|Đặt Lại Mặc Định" } },
         } },
     }
 
@@ -15035,14 +15035,14 @@ do
     LM.RuleRowH = 44
 
     LM.Rules = {
-        { "Play Natural", "Avoid dominating every lobby; miss shots & fight like a normal player." },
-        { "No Reports",   "Do NOT report any enemy; drawing attention triggers inspection." },
-        { "No 6h Fixer",  "Avoid using '6 Hour Fixer' tools — they create unnatural activity." },
-        { "Safe Mode",    "Stick to low-power features on your main ID; avoid heavy stacks." },
-        { "Take Breaks",  "Do not play continuous high-kill matches; rest between lobbies." },
-        { "ESP Habit",    "Never track or pre-aim through walls; peek corners naturally." },
-        { "Thermals",     "Match FPS to display refresh rate; keep Lag Fix ON for cool pacing." },
-        { "Privacy",      "Device telemetry is removed; tap Save Settings after tuning." },
+        { "Chơi Tự Nhiên", "Tránh bắn quá gắt mọi ván; hãy bắn trượt vài viên như người chơi thường." },
+        { "Không Tố Cáo", "Không tố cáo người khác để tránh hệ thống kiểm tra chéo." },
+        { "Tránh Tool Lạ", "Không dùng tool fix 6h vì dễ tạo log bất thường." },
+        { "Chơi An Toàn", "Dùng vừa phải trên acc chính, tránh bật dồn quá nhiều tính năng." },
+        { "Nghỉ Giữa Trận", "Không cày liên tục nhiều trận kill cao; hãy nghỉ xen kẽ." },
+        { "Thói Quen ESP", "Không kê tâm xuyên tường lộ liễu; hãy check góc tự nhiên." },
+        { "Giữ Nhiệt Độ", "Đặt FPS khớp màn hình và bật Giảm Giật Lag để máy mát." },
+        { "Lưu Cấu Hình", "Đã chặn telemetry thiết bị; bấm Lưu Cài Đặt sau khi chỉnh." },
     }
 
     function LM.RenderRules(x, y, f)
@@ -15451,7 +15451,7 @@ do
                             row.stBg.w:SetWidgetVisibility(VIS.HitTestInvisible)
                         end
                         if row.stTxt and row.stTxt.w and Valid(row.stTxt.w) then
-                            row.stTxt.w:SetText(equipped and "EQUIPPED" or "EQUIP")
+                            row.stTxt.w:SetText(equipped and "ĐANG MẶC" or "TRANG BỊ")
                             row.stTxt.w:SetColorAndOpacity(LMslate(equipped and LM.C.side or LM.C.tabText))
                             row.stTxt.w:SetWidgetVisibility(VIS.HitTestInvisible)
                         end
@@ -15778,7 +15778,7 @@ do
             LM.Button(px, py, pw, rh, 10, LM.content, function()
                 if id == "save" then
                     MarkDirty(true)
-                    if lbl and lbl.w and Valid(lbl.w) then pcall(function() lbl.w:SetText("Saved!") end) end
+                    if lbl and lbl.w and Valid(lbl.w) then pcall(function() lbl.w:SetText("Đã Lưu!") end) end
                 elseif id == "reset" then
                     pcall(_G.MWResetSettings)
                     pcall(function() LM.BuildTabs(); LM.BuildContent() end)
@@ -15822,7 +15822,7 @@ do
                     local by = y + (rh - ph) * 0.5
                     LM.Rect(x, by, pw, ph, LM.C.navOn, 5, LM.content)
                     LM.Rect(x, by, 3 * f, ph, LM.C.cyan, 6, LM.content)
-                    LM.Text(llbl or "Search Skin by Name", x + pw * 0.5, y + rh * 0.5, 17 * f, LM.C.white, 0.5, 0.5, 7, LM.content)
+                    LM.Text(llbl or "Tìm Skin Theo Tên", x + pw * 0.5, y + rh * 0.5, 17 * f, LM.C.white, 0.5, 0.5, 7, LM.content)
                     LM.Button(x, by, pw, ph, 10, LM.content, function()
                         LM.tab = 2
                         LM.BuildTabs()
@@ -15831,7 +15831,7 @@ do
                     local rx = x + pw + 23 * f
                     LM.Rect(rx, by, pw, ph, {26/255, 35/255, 43/255, 0.96}, 5, LM.content)
                     LM.Rect(rx, by, 3 * f, ph, {82/255, 102/255, 116/255, 0.90}, 6, LM.content)
-                    LM.Text(rlbl or "Reset All Equipped Skins", rx + pw * 0.5, y + rh * 0.5, 17 * f, LM.C.rowText, 0.5, 0.5, 7, LM.content)
+                    LM.Text(rlbl or "Xóa Toàn Bộ Skin Đã Mặc", rx + pw * 0.5, y + rh * 0.5, 17 * f, LM.C.rowText, 0.5, 0.5, 7, LM.content)
                     LM.Button(rx, by, pw, ph, 10, LM.content, function()
                         local ctd = _G._SXEnsureSkinDefaults and _G._SXEnsureSkinDefaults() or nil
                         if ctd then for k in pairs(ctd) do ctd[k] = 1 end end
@@ -16134,8 +16134,8 @@ do
         wRect(0, 88, 760, 2, LM.C.navOn, 4)
 
         wImg("ui_logo", 24, 16, 56, 56, nil, 5)
-        wText("WELCOME TO VICTORY VIP", 94, 24, 24, LM.C.cyan, 0, 0, 6, true)
-        wText("RULES, REGULATIONS & MENU GUIDE", 94, 54, 14, LM.C.tabText, 0, 0, 6)
+        wText("CHÀO MỪNG ĐẾN VICTORY VIP", 94, 24, 24, LM.C.cyan, 0, 0, 6, true)
+        wText("QUY TẮC AN TOÀN & HƯỚNG DẪN MENU", 94, 54, 14, LM.C.tabText, 0, 0, 6)
 
         -- Top-right close icon
         do
@@ -16150,13 +16150,13 @@ do
         end
 
         -- Section 1: Rules & Regulations
-        wText("RULES & REGULATIONS (ANTI-REPORT SAFETY)", 26, 102, 16, LM.C.cyan, 0, 0, 6)
+        wText("QUY TẮC AN TOÀN (TRÁNH BÁO CÁO)", 26, 102, 16, LM.C.cyan, 0, 0, 6)
         wRound(24, 128, 712, 158, 10, boxCol, 4)
         local rules = {
-            "DO NOT PLAY AGGRESSIVELY",
-            "BE DEFENSIVE & STAY STEALTHY AT ALL TIMES",
-            "DO NOT RUSH ON CAMPERS - HOLD SMART ANGLES",
-            "PLAY NATURAL & AVOID REPORTS",
+            "KHÔNG BẮN QUÁ GẮT HOẶC LỘ LIỄU",
+            "GIỮ LỐI CHƠI KÍN ĐÁO VÀ TỰ NHIÊN",
+            "KHÔNG ĐẨY THẲNG XUYÊN TƯỜNG - KÊ GÓC HỢP LÝ",
+            "CHƠI TỰ NHIÊN ĐỂ TRÁNH BỊ TỐ CÁO",
         }
         for i, line in ipairs(rules) do
             local ly = 148 + (i - 1) * 34
@@ -16165,12 +16165,12 @@ do
         end
 
         -- Section 2: Where is the Menu & Counter Guide
-        wText("WHERE IS THE MOD MENU & ENEMY COUNTER?", 26, 302, 16, LM.C.cyan, 0, 0, 6)
+        wText("VỊ TRÍ MENU & THANH ĐẾM ĐỊCH", 26, 302, 16, LM.C.cyan, 0, 0, 6)
         wRound(24, 328, 712, 114, 10, boxCol, 4)
         local guides = {
-            "LOCATION: MIDDLE-TOP OF SCREEN (BELOW COMPASS)",
-            "OPEN / CLOSE: TAP THE \"VICTORY VIP\" PILL BUTTON ANYTIME",
-            "LIVE COUNTER: IN-MATCH SAME PILL SHOWS PLAYER | BOT OR CLEAR",
+            "VỊ TRÍ: GIỮA TRÊN MÀN HÌNH (DƯỚI LA BÀN)",
+            "ĐÓNG / MỞ: CHẠM VÀO NÚT \"VICTORY VIP\" BẤT KỲ LÚC NÀO",
+            "ĐẾM ĐỊCH: TRONG TRẬN HIỆN SỐ NGƯỜI | BOT HOẶC AN TOÀN",
         }
         for i, line in ipairs(guides) do
             local ly = 350 + (i - 1) * 32
@@ -16179,12 +16179,12 @@ do
         end
 
         -- Footer + Glossy "I UNDERSTAND" Button
-        wText("Follow rules for safe & smooth gameplay", 28, 478, 15, LM.C.tabText, 0, 0.5, 6)
+        wText("Tuân thủ quy tắc để chơi mượt & an toàn", 28, 478, 15, LM.C.tabText, 0, 0.5, 6)
         do
             local pw, ph = 248, 38
             local bx, by = 760 - 24 - pw, 459
             local pill = wImg("ui_pill", bx, by, pw, ph, nil, 5)
-            local lbl = wText("I UNDERSTAND", bx + pw * 0.5, by + ph * 0.5, 19, LM.C.pillText, 0.5, 0.5, 6)
+            local lbl = wText("ĐÃ HIỂU", bx + pw * 0.5, by + ph * 0.5, 19, LM.C.pillText, 0.5, 0.5, 6)
             local function setP(p)
                 local sc = p and 0.93 or 1.0
                 pcall(function()
