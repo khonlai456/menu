@@ -405,6 +405,13 @@ _G.LexusConfig = _G.LexusConfig or {
     NoFogEnabled = false,
     AimAssistEnabled = false,
     AimMode = 1,
+    AimbotTriggerMode = 3,
+    AimbotPartMode = 1,
+    AimbotFOV = 180,
+    AimbotSmooth = 35,
+    AimbotMaxDist = 350,
+    AimbotVisCheck = true,
+    AimbotPredict = true,
     IgnoreKnocked = true,
     IgnoreBots = false,
     VehicleScreenESPEnabled = false,
@@ -446,6 +453,13 @@ for _, key in ipairs({
 }) do
     if _G.LexusConfig[key] == nil then _G.LexusConfig[key] = false end
 end
+if _G.LexusConfig.AimbotTriggerMode == nil then _G.LexusConfig.AimbotTriggerMode = 3 end
+if _G.LexusConfig.AimbotPartMode == nil then _G.LexusConfig.AimbotPartMode = 1 end
+if _G.LexusConfig.AimbotFOV == nil then _G.LexusConfig.AimbotFOV = 180 end
+if _G.LexusConfig.AimbotSmooth == nil then _G.LexusConfig.AimbotSmooth = 35 end
+if _G.LexusConfig.AimbotMaxDist == nil then _G.LexusConfig.AimbotMaxDist = 350 end
+if _G.LexusConfig.AimbotVisCheck == nil then _G.LexusConfig.AimbotVisCheck = true end
+if _G.LexusConfig.AimbotPredict == nil then _G.LexusConfig.AimbotPredict = true end
 if _G.LexusConfig.ColorEnemyWHVis == nil then _G.LexusConfig.ColorEnemyWHVis = 2 end
 if _G.LexusConfig.ColorEnemyWHOcc == nil then _G.LexusConfig.ColorEnemyWHOcc = 0 end
 _G.LexusConfig.ColorBotWHVis = nil
@@ -1431,9 +1445,321 @@ local function SetAimMode(value)
     if _G.LexusConfig.AimAssistEnabled then
         ApplyBotGuard()
     end
+    if _G.SyncNativeESPRuntime then pcall(_G.SyncNativeESPRuntime) end
     return true
 end
 _G.SetAimMode = SetAimMode
+
+-- Active Aimbot Engine (Dolphins.mm silenceAimbot port: 4 trigger modes, bone priority + VisCheck, velocity prediction, smooth delta)
+do
+    local AIM_BONES_HEAD_FIRST = { "Head", "neck_01", "spine_03", "spine_02", "spine_01", "pelvis" }
+    local AIM_BONES_BODY_FIRST = { "spine_03", "spine_02", "spine_01", "pelvis", "neck_01", "Head" }
+    local AIM_BONES_HEAD_ONLY  = { "Head" }
+    local AIM_BONES_BODY_ONLY  = { "spine_03", "spine_02", "spine_01", "pelvis" }
+
+    local function NormalizeAimAngle(a)
+        a = (a or 0) % 360
+        if a > 180 then a = a - 360 end
+        return a
+    end
+
+    local function ClampVal(v, mn, mx)
+        if v < mn then return mn end
+        if v > mx then return mx end
+        return v
+    end
+
+    local function GetAimBonePos(pawn, boneName)
+        if not Valid(pawn) then return nil end
+        local mesh = pawn.Mesh
+        if Valid(mesh) then
+            if type(mesh.GetSocketLocation) == "function" then
+                local ok, pos = pcall(mesh.GetSocketLocation, mesh, boneName)
+                if ok and pos and type(pos.X) == "number" and (pos.X ~= 0 or pos.Y ~= 0 or pos.Z ~= 0) then
+                    return pos
+                end
+            end
+            if type(mesh.GetBoneLocation) == "function" then
+                local ok, pos = pcall(mesh.GetBoneLocation, mesh, boneName, 0)
+                if ok and pos and type(pos.X) == "number" and (pos.X ~= 0 or pos.Y ~= 0 or pos.Z ~= 0) then
+                    return pos
+                end
+            end
+        end
+        if type(pawn.GetBonePos) == "function" then
+            local ok, pos = pcall(pawn.GetBonePos, pawn, boneName, UE4 and UE4.FVector and UE4.FVector(0, 0, 0) or nil)
+            if ok and pos and type(pos.X) == "number" and (pos.X ~= 0 or pos.Y ~= 0 or pos.Z ~= 0) then
+                return pos
+            end
+        end
+        return nil
+    end
+
+    local function CheckEnemyVisible(pc, enemy, camLoc)
+        if not Valid(pc) or not Valid(enemy) then return false end
+        if type(pc.LineOfSightTo) ~= "function" then return true end
+        if camLoc then
+            local ok, vis = pcall(pc.LineOfSightTo, pc, enemy, camLoc, false)
+            if ok then return vis == true end
+        end
+        local ok2, vis2 = pcall(pc.LineOfSightTo, pc, enemy)
+        if ok2 then return vis2 == true end
+        return true
+    end
+
+    local function IsTriggerActive(lp, pc, curW, triggerMode)
+        local isADS = (lp.bIsGunADS == true)
+            or (type(lp.GetIsGunADS) == "function" and lp:GetIsGunADS() == true)
+        if not isADS and pc and Valid(pc.PlayerCameraManager) and type(pc.PlayerCameraManager.GetFOVAngle) == "function" then
+            local okF, fov = pcall(pc.PlayerCameraManager.GetFOVAngle, pc.PlayerCameraManager)
+            if okF and type(fov) == "number" and fov > 5 and fov < 70 then
+                isADS = true
+            end
+        end
+        local isFiring = (lp.bIsFiring == true)
+            or (type(lp.GetIsFiring) == "function" and lp:GetIsFiring() == true)
+            or (lp.bIsPressingFireBtn == true)
+
+        if triggerMode == 1 then
+            return isADS, isFiring
+        elseif triggerMode == 2 then
+            return isFiring, isFiring
+        elseif triggerMode == 4 then
+            local shootMode = nil
+            if Valid(curW) then
+                shootMode = curW.ShootMode
+                if shootMode == nil and type(curW.GetCurrentShootMode) == "function" then
+                    local okM, m = pcall(curW.GetCurrentShootMode, curW)
+                    if okM then shootMode = m end
+                end
+            end
+            if shootMode == 2 or shootMode == 3 then
+                return isFiring, isFiring
+            end
+            return isADS, isFiring
+        end
+        return (isADS or isFiring), isFiring
+    end
+
+    local function ResolveBonePriorityList(partMode, curW)
+        if partMode == 2 then
+            return AIM_BONES_BODY_FIRST
+        elseif partMode == 3 then
+            local shootMode = nil
+            if Valid(curW) then
+                shootMode = curW.ShootMode
+                if shootMode == nil and type(curW.GetCurrentShootMode) == "function" then
+                    local okM, m = pcall(curW.GetCurrentShootMode, curW)
+                    if okM then shootMode = m end
+                end
+            end
+            if shootMode == 2 or shootMode == 3 then
+                return AIM_BONES_BODY_FIRST
+            end
+            return AIM_BONES_HEAD_FIRST
+        elseif partMode == 4 then
+            return AIM_BONES_HEAD_ONLY
+        elseif partMode == 5 then
+            return AIM_BONES_BODY_ONLY
+        end
+        return AIM_BONES_HEAD_FIRST
+    end
+
+    local _aimSp = nil
+    local _aimRotOut = nil
+
+    function _G.Aimbot_Tick()
+        local cfg = _G.LexusConfig
+        if not (cfg and cfg.AimAssistEnabled == true) then return end
+
+        local pc = GetActivePlayerController()
+        local lp = GetLocalPlayer(pc)
+        if not Valid(pc) or not Valid(lp) then return end
+        if lp.bDead == true or (type(lp.Health) == "number" and lp.Health <= 0) then return end
+
+        local wm = lp.WeaponManagerComponent or (type(lp.GetWeaponManager) == "function" and lp:GetWeaponManager())
+        local curW = Valid(wm) and ((type(wm.GetCurrentUsingWeapon) == "function" and wm:GetCurrentUsingWeapon()) or wm.CurrentWeaponReplicated) or nil
+        if not Valid(curW) and type(lp.GetCurrentWeapon) == "function" then
+            curW = lp:GetCurrentWeapon()
+        end
+
+        local triggerMode = math.floor(tonumber(cfg.AimbotTriggerMode) or 3)
+        local active, isFiring = IsTriggerActive(lp, pc, curW, triggerMode)
+        if not active then return end
+
+        local cm = pc.PlayerCameraManager
+        local camLoc, camRot = nil, nil
+        if Valid(cm) then
+            if type(cm.GetCameraLocation) == "function" then
+                local okL, l = pcall(cm.GetCameraLocation, cm)
+                if okL then camLoc = l end
+            end
+            if type(cm.GetCameraRotation) == "function" then
+                local okR, r = pcall(cm.GetCameraRotation, cm)
+                if okR then camRot = r end
+            end
+        end
+        if not camLoc and type(lp.K2_GetActorLocation) == "function" then
+            local okL, l = pcall(lp.K2_GetActorLocation, lp)
+            if okL then camLoc = l end
+        end
+        local ctrlRot = type(pc.GetControlRotation) == "function" and pc:GetControlRotation() or pc.ControlRotation
+        if not camLoc or not ctrlRot then return end
+
+        local vpW, vpH = 0, 0
+        if _G.MWHud and _G.MWHud.GetViewportSize then
+            vpW, vpH = _G.MWHud.GetViewportSize(pc)
+        end
+        if not vpW or vpW <= 0 or not vpH or vpH <= 0 then
+            vpW, vpH = 1920, 1080
+        end
+        local cx, cy = vpW * 0.5, vpH * 0.5
+
+        if not _aimSp and UE4 and UE4.FVector2D then
+            _aimSp = UE4.FVector2D(0, 0)
+        end
+        if not _aimSp then return end
+
+        local fovLimit = ClampVal(tonumber(cfg.AimbotFOV) or 180, 15, 600)
+        local maxDistM = ClampVal(tonumber(cfg.AimbotMaxDist) or 350, 20, 450)
+        local ignoreKnocked = (cfg.IgnoreKnocked ~= false)
+        local ignoreBots = (cfg.IgnoreBots == true)
+        local visCheck = (cfg.AimbotVisCheck ~= false)
+        local partMode = math.floor(tonumber(cfg.AimbotPartMode) or 1)
+        local boneList = ResolveBonePriorityList(partMode, curW)
+
+        local enemies = GetAllEnemies(lp)
+        if not enemies then return end
+
+        local bestEnemy, bestBonePos, bestScreenDist = nil, nil, fovLimit
+        for i = 1, #enemies do
+            local enemy = enemies[i]
+            if Valid(enemy) and enemy ~= lp and enemy.bDead ~= true then
+                local hp = tonumber(enemy.Health)
+                local isKnocked = (hp ~= nil and hp <= 0) or (enemy.bIsKnocked == true) or (type(enemy.IsKnocked) == "function" and enemy:IsKnocked() == true)
+                if not (ignoreKnocked and isKnocked) then
+                    if not (ignoreBots and SecureXIsBotPawn(enemy)) then
+                        local okE, eLoc = pcall(enemy.K2_GetActorLocation, enemy)
+                        if okE and eLoc then
+                            local dx = eLoc.X - camLoc.X
+                            local dy = eLoc.Y - camLoc.Y
+                            local dz = eLoc.Z - camLoc.Z
+                            local distM = math.sqrt(dx * dx + dy * dy + dz * dz) * 0.01
+                            if distM > 0.5 and distM <= maxDistM then
+                                if not visCheck or CheckEnemyVisible(pc, enemy, camLoc) then
+                                    local chosenPos, chosenSD = nil, nil
+                                    for b = 1, #boneList do
+                                        local bPos = GetAimBonePos(enemy, boneList[b])
+                                        if bPos then
+                                            local okP, proj = pcall(pc.ProjectWorldLocationToScreen, pc, bPos, _aimSp, true)
+                                            if okP and (proj == true or proj == 1) then
+                                                local sx, sy = _aimSp.X, _aimSp.Y
+                                                local sd = math.sqrt((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy))
+                                                if sd <= bestScreenDist then
+                                                    chosenPos = bPos
+                                                    chosenSD = sd
+                                                    break
+                                                end
+                                            end
+                                        end
+                                    end
+                                    if not chosenPos and partMode ~= 4 then
+                                        -- Fallback to root/chest offset if bone lookup unavailable
+                                        local fallbackZ = (eLoc.Z or 0) + (partMode == 1 and 60 or 25)
+                                        local fbPos = UE4 and UE4.FVector and UE4.FVector(eLoc.X, eLoc.Y, fallbackZ) or { X = eLoc.X, Y = eLoc.Y, Z = fallbackZ }
+                                        local okP, proj = pcall(pc.ProjectWorldLocationToScreen, pc, fbPos, _aimSp, true)
+                                        if okP and (proj == true or proj == 1) then
+                                            local sd = math.sqrt((_aimSp.X - cx) * (_aimSp.X - cx) + (_aimSp.Y - cy) * (_aimSp.Y - cy))
+                                            if sd <= bestScreenDist then
+                                                chosenPos = fbPos
+                                                chosenSD = sd
+                                            end
+                                        end
+                                    end
+                                    if chosenPos and chosenSD and chosenSD < bestScreenDist then
+                                        bestEnemy = enemy
+                                        bestBonePos = chosenPos
+                                        bestScreenDist = chosenSD
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        if not bestEnemy or not bestBonePos then return end
+
+        local aimX, aimY, aimZ = bestBonePos.X, bestBonePos.Y, bestBonePos.Z
+        if cfg.AimbotPredict ~= false and Valid(curW) then
+            local bulletSpeed = tonumber(curW.BulletSpeed)
+                or (curW.WeaponAttr and tonumber(curW.WeaponAttr.BulletSpeed))
+                or (type(curW.GetBulletSpeed) == "function" and tonumber(curW:GetBulletSpeed()))
+                or 80000
+            if bulletSpeed and bulletSpeed > 1000 and bulletSpeed ~= 1800000 then
+                local dx = aimX - camLoc.X
+                local dy = aimY - camLoc.Y
+                local dz = aimZ - camLoc.Z
+                local dist3D = math.sqrt(dx * dx + dy * dy + dz * dz)
+                local flyTime = (dist3D / bulletSpeed) * 1.2
+                local vel = nil
+                local veh = bestEnemy.CurrentVehicle
+                if Valid(veh) and type(veh.GetVelocity) == "function" then
+                    local okV, v = pcall(veh.GetVelocity, veh)
+                    if okV and v then vel = v end
+                elseif type(bestEnemy.GetVelocity) == "function" then
+                    local okV, v = pcall(bestEnemy.GetVelocity, bestEnemy)
+                    if okV and v then vel = v end
+                end
+                if vel and type(vel.X) == "number" then
+                    aimX = aimX + vel.X * flyTime
+                    aimY = aimY + vel.Y * flyTime
+                    aimZ = aimZ + vel.Z * flyTime
+                end
+            end
+        end
+
+        local targetPitch, targetYaw = nil, nil
+        if KismetMathLibrary and type(KismetMathLibrary.FindLookAtRotation) == "function" and UE4 and UE4.FVector then
+            local okR, lookRot = pcall(KismetMathLibrary.FindLookAtRotation, KismetMathLibrary, camLoc, UE4.FVector(aimX, aimY, aimZ))
+            if okR and lookRot then
+                targetPitch = tonumber(lookRot.Pitch)
+                targetYaw = tonumber(lookRot.Yaw)
+            end
+        end
+        if not targetPitch or not targetYaw then
+            local dx = aimX - camLoc.X
+            local dy = aimY - camLoc.Y
+            local dz = aimZ - camLoc.Z
+            local horiz = math.sqrt(dx * dx + dy * dy)
+            if horiz < 0.001 and math.abs(dz) < 0.001 then return end
+            targetYaw = math.deg(math.atan(dy, dx))
+            targetPitch = math.deg(math.atan(dz, horiz))
+        end
+
+        local baseRot = camRot or ctrlRot
+        local dPitch = NormalizeAimAngle(targetPitch - (tonumber(baseRot.Pitch) or 0))
+        local dYaw = NormalizeAimAngle(targetYaw - (tonumber(baseRot.Yaw) or 0))
+        local intensity = ClampVal((tonumber(cfg.AimbotSmooth) or 35) / 100, 0.05, 1.0)
+
+        local newPitch = ClampVal(NormalizeAimAngle((tonumber(ctrlRot.Pitch) or 0) + dPitch * intensity), -89.0, 89.0)
+        local newYaw = NormalizeAimAngle((tonumber(ctrlRot.Yaw) or 0) + dYaw * intensity)
+
+        if not _aimRotOut and UE4 and UE4.FRotator then
+            _aimRotOut = UE4.FRotator(0, 0, 0)
+        end
+        if _aimRotOut and type(pc.SetControlRotation) == "function" then
+            _aimRotOut.Pitch = newPitch
+            _aimRotOut.Yaw = newYaw
+            _aimRotOut.Roll = tonumber(ctrlRot.Roll) or 0
+            local okS = pcall(pc.SetControlRotation, pc, _aimRotOut, "AimTouch")
+            if not okS then
+                pcall(pc.SetControlRotation, pc, _aimRotOut)
+            end
+        end
+    end
+end
 
 _G._SXRecoilStockCache = _G._SXRecoilStockCache or {
     byEntity = {},
@@ -5298,6 +5624,7 @@ do
                 local hud = package.loaded["game_frontend_hud"] or require("game_frontend_hud")
                 if hud and type(hud.SetSluaTickListener) == "function" then
                     hud.SetSluaTickListener(function(dt)
+                        if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick) end
                         if _G._NativeESPTimerOwner and _G._NativeESPTickDispatch then pcall(_G._NativeESPTickDispatch) end
                     end)
                     _G._SXTickListenerHooked = true
@@ -5313,11 +5640,17 @@ do
 
         if not listenerReady then
             local okFrame, frameId = pcall(pc.AddGameTimer, pc, 0.02, true, function()
-                if NX.timerOwner == pc and _G.ESP_Tick then pcall(_G.ESP_Tick) end
+                if NX.timerOwner == pc then
+                    if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick) end
+                    if _G.ESP_Tick then pcall(_G.ESP_Tick) end
+                end
             end)
             if (not okFrame or not frameId) then
                 okFrame, frameId = pcall(pc.AddGameTimer, pc, 0.033, true, function()
-                    if NX.timerOwner == pc and _G.ESP_Tick then pcall(_G.ESP_Tick) end
+                    if NX.timerOwner == pc then
+                        if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick) end
+                        if _G.ESP_Tick then pcall(_G.ESP_Tick) end
+                    end
                 end)
             end
             if okFrame and frameId then NX.frameTimer = frameId end
@@ -5368,7 +5701,7 @@ do
             cfg.Loot_Cat_LuckyEgg == true,
             cfg.VehicleScreenESPEnabled == true
         )
-        local shouldRun = cfg.SnapLineEnabled == true or cfg.Loot_Cat_LuckyEgg == true or cfg.VehicleScreenESPEnabled == true or (masterEnabled and (
+        local shouldRun = cfg.AimAssistEnabled == true or cfg.SnapLineEnabled == true or cfg.Loot_Cat_LuckyEgg == true or cfg.VehicleScreenESPEnabled == true or (masterEnabled and (
             cfg.PlayerNameESPEnabled == true or
             cfg.PlayerDistanceESPEnabled == true or
             cfg.PlayerWeaponESPEnabled == true or
@@ -14374,10 +14707,16 @@ do
             "VehicleESP_Roadster_Enabled", "VehicleESP_Other_Enabled",
             "PlayerHealthBarEnabled", "PlayerNameESPEnabled", "PlayerDistanceESPEnabled",
             "PlayerWeaponESPEnabled", "WallHackGlowEnabled", "MaxFPSEnabled", "FPSStabilizerEnabled",
-            "IgnoreKnocked",
+            "IgnoreKnocked", "AimbotVisCheck", "AimbotPredict",
             "SkinDeadBox", "SkinKillFeed", "SkinKillCounter", "SkinAttachments"
         }) do
             cfg[key] = true
+        end
+        cfg.AimbotTriggerMode = 3
+        cfg.AimbotPartMode = 1
+        cfg.AimbotFOV = 180
+        cfg.AimbotSmooth = 35
+        cfg.AimbotMaxDist = 350
         end
         cfg.SnapLineWallVisionEnabled = nil
         cfg.ColorEnemyWHVis = 2
@@ -14987,7 +15326,7 @@ do
             end
         )
 
-        tog("AimAssistEnabled", "Hỗ Trợ Ngắm (Bật/Tắt)",
+        tog("AimAssistEnabled", "Bật Tự Ngắm (Aimbot)",
             function() return _G.LexusConfig.AimAssistEnabled == true end,
             function(val)
                 if _G.SetAimMode then
@@ -14999,7 +15338,64 @@ do
                     _G._SXBotGuardPausedAim = nil
                     ApplyAimAssist(true)
                     ApplyBotGuard()
+                    if _G.SyncNativeESPRuntime then pcall(_G.SyncNativeESPRuntime) end
                 end
+                MarkDirty(false)
+            end
+        )
+        drop("AimbotTriggerMode", "Điều Kiện Khóa",
+            { "Mở Ngắm (ADS)", "Khi Bắn (Fire)", "Ngắm / Bắn", "Tự Động Theo Súng" },
+            { 1, 2, 3, 4 },
+            function() return math.floor(tonumber(_G.LexusConfig.AimbotTriggerMode) or 3) end,
+            function(val)
+                _G.LexusConfig.AimbotTriggerMode = math.floor(tonumber(val) or 3)
+                MarkDirty(false)
+            end
+        )
+        drop("AimbotPartMode", "Vị Trí Ngắm",
+            { "Ưu Tiên Đầu", "Ưu Tiên Thân", "Theo Chế Độ Bắn", "Chỉ Đầu (Head)", "Chỉ Thân (Body)" },
+            { 1, 2, 3, 4, 5 },
+            function() return math.floor(tonumber(_G.LexusConfig.AimbotPartMode) or 1) end,
+            function(val)
+                _G.LexusConfig.AimbotPartMode = math.floor(tonumber(val) or 1)
+                MarkDirty(false)
+            end
+        )
+        sld("AimbotFOV", "Phạm Vi Ngắm (FOV)", 30, 450,
+            function(v) return tostring(math.floor(tonumber(v) or 180)) .. " px" end,
+            function() return tonumber(_G.LexusConfig.AimbotFOV) or 180 end,
+            function(v)
+                _G.LexusConfig.AimbotFOV = math.floor(tonumber(v) or 180)
+                MarkDirty(false)
+            end
+        )
+        sld("AimbotSmooth", "Độ Mượt (Smooth)", 10, 100,
+            function(v) return tostring(math.floor(tonumber(v) or 35)) .. "%" end,
+            function() return tonumber(_G.LexusConfig.AimbotSmooth) or 35 end,
+            function(v)
+                _G.LexusConfig.AimbotSmooth = math.floor(tonumber(v) or 35)
+                MarkDirty(false)
+            end
+        )
+        sld("AimbotMaxDist", "Khoảng Cách Tối Đa", 50, 450,
+            function(v) return tostring(math.floor(tonumber(v) or 350)) .. " m" end,
+            function() return tonumber(_G.LexusConfig.AimbotMaxDist) or 350 end,
+            function(v)
+                _G.LexusConfig.AimbotMaxDist = math.floor(tonumber(v) or 350)
+                MarkDirty(false)
+            end
+        )
+        tog("AimbotVisCheck", "Kiểm Tra Vật Cản (VisCheck)",
+            function() return _G.LexusConfig.AimbotVisCheck ~= false end,
+            function(val)
+                _G.LexusConfig.AimbotVisCheck = val
+                MarkDirty(false)
+            end
+        )
+        tog("AimbotPredict", "Đoán Hướng Đạn & Di Chuyển",
+            function() return _G.LexusConfig.AimbotPredict ~= false end,
+            function(val)
+                _G.LexusConfig.AimbotPredict = val
                 MarkDirty(false)
             end
         )
@@ -15136,7 +15532,7 @@ do
             { title = "Vật Phẩm",    keys = { "_title:Phạm Vi Quét Vật Phẩm", "LootDistance", "_title:Danh Mục Vật Phẩm", "Loot_Cat_AirDrop", "Loot_Cat_AR", "Loot_Cat_Snipers", "Loot_Cat_SMG", "Loot_Cat_Shotguns", "Loot_Cat_Gear", "Loot_Cat_Scopes", "Loot_Cat_Throwables", "_title:ESP Trứng May Mắn", "Loot_Cat_LuckyEgg", "LuckyEggDistance" } },
         } },
         { name = "Tự Ngắm", icon = "ic_aimbot", tabs = {
-            { title = "Tự Ngắm", keys = { "_title:Hỗ Trợ Ngắm", "AimAssistEnabled", "IgnoreKnocked", "IgnoreBots", "_title:Giảm Giật", "NoRecoilEnabled" } },
+            { title = "Tự Ngắm", keys = { "_title:Aimbot Chính", "AimAssistEnabled", "AimbotTriggerMode", "AimbotPartMode", "AimbotFOV", "AimbotSmooth", "AimbotMaxDist", "_title:Bộ Lọc & Dự Đoán", "AimbotVisCheck", "AimbotPredict", "IgnoreKnocked", "IgnoreBots", "_title:Giảm Giật", "NoRecoilEnabled" } },
         } },
         { name = "Mod Skin", icon = "ic_memory", tabs = {
             { title = "Cài Đặt",  rowH = 38, keys = { "_title:Cài Đặt Mod Skin", "ModSkin", "WardrobeUnlockEnabled", "SkinDeadBox", "SkinKillFeed", "SkinKillCounter", "SkinAttachments", "_title:Truy Cập Nhanh", "_btn_skin:find|Tìm Skin Theo Tên::clear|Xóa Toàn Bộ Skin Đã Mặc" } },
