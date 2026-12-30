@@ -14718,7 +14718,6 @@ do
         cfg.AimbotFOV = 180
         cfg.AimbotSmooth = 35
         cfg.AimbotMaxDist = 350
-        end
         cfg.SnapLineWallVisionEnabled = nil
         cfg.ColorEnemyWHVis = 2
         cfg.ColorEnemyWHOcc = 0
