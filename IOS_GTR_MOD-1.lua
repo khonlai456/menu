@@ -1324,9 +1324,9 @@ do
     -- Lowercase "head" matches pawn:GetBonePos("head", zeroVec) (victory_elite.lua:3089);
     -- "Head" kept as secondary alias for GetSocketLocation/GetBoneLocation.
     local AIM_BONES_HEAD_FIRST = { "head", "Head", "neck_01", "spine_03", "spine_02", "spine_01", "pelvis" }
-    local AIM_BONES_BODY_FIRST = { "spine_02", "Spine_02", "spine_01", "Spine_01", "spine_03", "Spine_03", "pelvis", "Pelvis" }
+    local AIM_BONES_BODY_FIRST = { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01", "pelvis", "Pelvis" }
     local AIM_BONES_HEAD_ONLY  = { "head", "Head" }
-    local AIM_BONES_BODY_ONLY  = { "spine_02", "Spine_02", "spine_01", "Spine_01", "spine_03", "Spine_03", "pelvis", "Pelvis" }
+    local AIM_BONES_BODY_ONLY  = { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01", "pelvis", "Pelvis" }
 
     local _aimV2Ctor, _aimV3Ctor, _aimRotCtor = nil, nil, nil
     local function AimV2(x, y)
@@ -1403,16 +1403,26 @@ do
                     compLoc = mesh:K2_GetComponentLocation()
                 end
             end)
-            if type(mesh.GetSocketLocation) == "function" then
-                local ok, loc = pcall(mesh.GetSocketLocation, mesh, boneName)
-                if ok and IsValidAimVec(loc, compLoc) then
-                    return { X = loc.X, Y = loc.Y, Z = loc.Z }
+            local exists = true
+            pcall(function()
+                if type(mesh.DoesSocketExist) == "function" then
+                    exists = mesh:DoesSocketExist(boneName)
+                elseif type(mesh.GetBoneIndex) == "function" then
+                    exists = (tonumber(mesh:GetBoneIndex(boneName)) or -1) >= 0
                 end
-            end
-            if type(mesh.GetBoneLocation) == "function" then
-                local ok, loc = pcall(mesh.GetBoneLocation, mesh, boneName, 0)
-                if ok and IsValidAimVec(loc, compLoc) then
-                    return { X = loc.X, Y = loc.Y, Z = loc.Z }
+            end)
+            if exists ~= false then
+                if type(mesh.GetSocketLocation) == "function" then
+                    local ok, loc = pcall(mesh.GetSocketLocation, mesh, boneName)
+                    if ok and IsValidAimVec(loc, compLoc) then
+                        return { X = loc.X, Y = loc.Y, Z = loc.Z }
+                    end
+                end
+                if type(mesh.GetBoneLocation) == "function" then
+                    local ok, loc = pcall(mesh.GetBoneLocation, mesh, boneName, 0)
+                    if ok and IsValidAimVec(loc, compLoc) then
+                        return { X = loc.X, Y = loc.Y, Z = loc.Z }
+                    end
                 end
             end
         end
@@ -1581,6 +1591,15 @@ do
         local active, isFiring, isADS = IsTriggerActive(lp, pc, curW, triggerMode)
         if not active then return end
 
+        pcall(function()
+            local aac = lp.AutoAimComp or lp.BP_AutoAimingComponent
+            if Valid(aac) and (aac.bEnableAutoAim or aac.bAutoAim) then
+                aac.bEnableAutoAim = false
+                aac.bAutoAim = false
+                aac.bModifyCrossHair = false
+            end
+        end)
+
         local cm = pc.PlayerCameraManager
         local camLoc, camRot = nil, nil
         if Valid(cm) then
@@ -1648,8 +1667,23 @@ do
                                             break -- do not silently drop from head to chest/pelvis
                                         end
                                     end
+                                    if not chosenPos and (partMode == 2 or partMode == 5) then
+                                        local hp = GetAimBonePos(enemy, "head") or GetAimBonePos(enemy, "Head")
+                                        local pp = GetAimBonePos(enemy, "pelvis") or GetAimBonePos(enemy, "Pelvis")
+                                        if hp and pp then
+                                            local interp = { X = pp.X + (hp.X - pp.X) * 0.55, Y = pp.Y + (hp.Y - pp.Y) * 0.55, Z = pp.Z + (hp.Z - pp.Z) * 0.55 }
+                                            local okProj, sx, sy = AimProjectScreen(pc, interp, vpW, vpH)
+                                            if okProj then
+                                                local sd = math.sqrt((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy))
+                                                if sd <= bestScreenDist then
+                                                    chosenPos = interp
+                                                    chosenSD = sd
+                                                end
+                                            end
+                                        end
+                                    end
                                     if not chosenPos and partMode ~= 4 then
-                                        local zOff = (partMode == 1 and 58) or 18
+                                        local zOff = (partMode == 1 and 58) or 0
                                         if enemy.bIsProne == true then zOff = (partMode == 1 and 8) or 0
                                         elseif enemy.bIsCrouched == true then zOff = zOff * 0.6 end
                                         local fbPos = { X = eLoc.X, Y = eLoc.Y, Z = (eLoc.Z or 0) + zOff }
@@ -1708,21 +1742,8 @@ do
             end
         end
 
-        -- TPS parallax origin: use muzzle at close/mid hipfire (< 25m) or camLoc when ADS
+        -- Always compute look-at from camLoc since SetControlRotation rotates the camera, not the muzzle
         local aimOrigin = camLoc
-        if not isADS and Valid(curW) and type(curW.GetMuzzleTransform) == "function" then
-            local okM, mTf = pcall(curW.GetMuzzleTransform, curW)
-            if okM and mTf and type(mTf.GetLocation) == "function" then
-                local okML, mLoc = pcall(mTf.GetLocation, mTf)
-                if okML and mLoc and (mLoc.X ~= 0 or mLoc.Y ~= 0 or mLoc.Z ~= 0) then
-                    local dxM, dyM, dzM = aimX - mLoc.X, aimY - mLoc.Y, aimZ - mLoc.Z
-                    local distM = math.sqrt(dxM * dxM + dyM * dyM + dzM * dzM) * 0.01
-                    if distM > 0.5 and distM < 25.0 then
-                        aimOrigin = mLoc
-                    end
-                end
-            end
-        end
 
         -- Active recoil compensation while firing
         local dxO, dyO, dzO = aimX - aimOrigin.X, aimY - aimOrigin.Y, aimZ - aimOrigin.Z
@@ -3315,12 +3336,15 @@ do
                 end
             end)
         end
-        local y = camRot and RD.Yaw(camRot) or nil
-        local p = camRot and RD.Pitch(camRot) or nil
+        local okY, y = pcall(function() return camRot and RD.Yaw(camRot) or nil end)
+        local okP, p = pcall(function() return camRot and RD.Pitch(camRot) or nil end)
+        y = (okY and type(y) == "number" and y == y) and y or nil
+        p = (okP and type(p) == "number" and p == p) and p or 0
         if not y then y, p = exReadControlYawPitch(pc) end
-        if not y then return camLoc, nil, nil, nil end
+        if type(y) ~= "number" or y ~= y then return camLoc, nil, nil, nil end
+        p = (type(p) == "number" and p == p) and p or 0
         local ry = y * 0.017453292519943295
-        local rp = (p or 0) * 0.017453292519943295
+        local rp = p * 0.017453292519943295
         local cp = math.cos(rp)
         return camLoc, cp * math.cos(ry), cp * math.sin(ry), math.sin(rp)
     end
@@ -3405,9 +3429,12 @@ do
     end
 
     local function exToCanvas(pc, geo, sx, sy)
-        if not NX.xformOK or not NX.sx or NX.sx <= 0 then return false, 0, 0 end
+        if not NX.xformOK or type(NX.sx) ~= "number" or NX.sx <= 0 then return false, 0, 0 end
+        if type(sx) ~= "number" or type(sy) ~= "number" or sx ~= sx or sy ~= sy then return false, 0, 0 end
         local ax, ay = NX.absX or 0, NX.absY or 0
-        return true, (sx - ax) * NX.sx, (sy - ay) * NX.sy
+        local cx, cy = (sx - ax) * NX.sx, (sy - ay) * (NX.sy or NX.sx)
+        if cx ~= cx or cy ~= cy then return false, 0, 0 end
+        return true, cx, cy
     end
 
     local function exUpdateTransform(pc, canvas, now)
@@ -3590,6 +3617,11 @@ do
 
     local function exUpdateLine(line, x1, y1, x2, y2, color, opacity)
         if not (line and line.w and Valid(line.w)) then return end
+        if type(x1) ~= "number" or type(y1) ~= "number" or type(x2) ~= "number" or type(y2) ~= "number"
+            or x1 ~= x1 or y1 ~= y1 or x2 ~= x2 or y2 ~= y2 then
+            if line.vis ~= false then line.vis = false; pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF) end
+            return
+        end
         local dx, dy = x2 - x1, y2 - y1
         local len = math.sqrt(dx * dx + dy * dy)
         if not len or len < 1 then
@@ -4020,13 +4052,18 @@ do
 
     local function exStartPoint(pc, geo, now)
         local t = now or exNow()
-        if NX.fromT and (t - NX.fromT) < 0.25 then return true, NX.fromX, NX.fromY end
-        NX.fromT = t
-        local x, y = nil, nil
-        local ok, cx, cy = exToCanvas(pc, geo, NX.vpW * 0.5, NX.originY)
-        if ok then x, y = cx, cy end
-        if x then NX.fromX, NX.fromY = x, y end
-        return x ~= nil, NX.fromX, NX.fromY
+        if NX.fromT and (t - NX.fromT) < 0.25 and type(NX.fromX) == "number" and type(NX.fromY) == "number" then
+            return true, NX.fromX, NX.fromY
+        end
+        local vw = tonumber(NX.vpW) or tonumber(NX.localW) or 1920
+        local oy = tonumber(NX.originY) or 0
+        local ok, cx, cy = exToCanvas(pc, geo, vw * 0.5, oy)
+        if ok and type(cx) == "number" and type(cy) == "number" then
+            NX.fromT, NX.fromX, NX.fromY = t, cx, cy
+            return true, cx, cy
+        end
+        NX.fromT = nil
+        return false, 0, 0
     end
 
     local function exGone(pawn)
@@ -4784,7 +4821,10 @@ do
         local weaponId = data and data.weaponId
         if showWpn and ((type(weaponText) == "string" and weaponText ~= "") or (tonumber(weaponId) and tonumber(weaponId) > 0)) then
             local slotIdx = exTYPWeaponSlot(weaponId)
-            local wtex = _G.MWIconTexture and _G.MWIconTexture("typ_w_" .. tostring(slotIdx)) or nil
+            local okWT, wtex = pcall(function()
+                return _G.MWIconTexture and _G.MWIconTexture("typ_w_" .. tostring(slotIdx)) or nil
+            end)
+            if not okWT then wtex = nil end
             if wtex and Valid(wtex) then
                 if label.weaponImg and (label.weaponImg.canvas ~= canvas or not Valid(label.weaponImg.w) or not Valid(label.weaponImg.slot)) then
                     exRemoveImgWidget(label.weaponImg); label.weaponImg = nil
@@ -4857,7 +4897,10 @@ do
             local path = data.nationPath or "/Game/UMG/Texture/Atlas/NationalflagUI/Frames/T_icon_flag_iland_png.T_icon_flag_iland_png"
             local ftex = data.nationTex
             if not (ftex and Valid(ftex)) then
-                ftex = _G.MWIconTexture and _G.MWIconTexture("flag_" .. code:sub(1, 2)) or nil
+                local okFT, ftexRes = pcall(function()
+                    return _G.MWIconTexture and _G.MWIconTexture("flag_" .. code:sub(1, 2)) or nil
+                end)
+                ftex = okFT and ftexRes or nil
                 if not (ftex and Valid(ftex)) then
                     pcall(function()
                         if type(LoadObject) == "function" then ftex = LoadObject(path) end
@@ -4968,6 +5011,8 @@ do
         exClearHealthBars(true)
         exClearLuckyEggLabelWidgets(true)
         exClearVehicleLabelWidgets(true)
+        for k, iw in pairs(NX.lootIcons) do exRemoveImgWidget(iw); NX.lootIcons[k] = nil end
+        for k, iw in pairs(NX.throwableIcons) do exRemoveImgWidget(iw); NX.throwableIcons[k] = nil end
         exDrainWidgetPools()
     end
     _G.NativeESP_Clear = _G.ESP_Clear
@@ -5943,7 +5988,7 @@ do
                             end
                         elseif line and line.vis ~= false then
                             line.vis = false
-                            pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF)
+                            if line.w and Valid(line.w) then pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF) end
                         end
                     end
 
@@ -6005,7 +6050,8 @@ do
 
                     if useSkeleton then
                         if alive and inFront then
-                            local mesh = pawn.Mesh
+                            local okM, mesh = pcall(function() return pawn.Mesh end)
+                            mesh = okM and mesh or nil
                             local joints = NX.skelJoints
                             for i = 1, #SKEL_JOINTS do
                                 local jid = SKEL_JOINTS[i]
@@ -6039,7 +6085,7 @@ do
                                     if line then exUpdateLine(line, a.x, a.y, b.x, b.y, color, skelOp) end
                                 elseif line and line.vis ~= false then
                                     line.vis = false
-                                    pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF)
+                                    if line.w and Valid(line.w) then pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF) end
                                 end
                             end
                             NX.lineThick = oldThick
@@ -6076,7 +6122,10 @@ do
                                     if not iw then iw = exCreateImgWidget(canvas); NX.lootIcons[used] = iw end
                                     if iw then
                                         local wid = def.itemIds and def.itemIds[1]
-                                        local wtex = wid and _G.MWIconTexture and _G.MWIconTexture("typ_w_" .. tostring(exTYPWeaponSlot(wid))) or nil
+                                        local okWT, wtex = pcall(function()
+                                            return wid and _G.MWIconTexture and _G.MWIconTexture("typ_w_" .. tostring(exTYPWeaponSlot(wid))) or nil
+                                        end)
+                                        if not okWT then wtex = nil end
                                         if not exPlaceImgPath(iw, wtex, def.icon, cx - 12.0, cy - 12.0, 24.0, 24.0, exCol(1, 1, 1, 1), "LOOT_" .. tostring(def.id or "")) then
                                             exHideImgWidget(iw)
                                         end
@@ -6170,25 +6219,20 @@ do
         if okHeavy and heavyId then NX.heavyTimer = heavyId end
 
         _G._NativeESPTickDispatch = _G.ESP_Tick
-        local listenerReady = (_G._SXTickListenerHooked == true) or (NX.frameListenerRegistered == true)
-        if not listenerReady then
-            local okListener = pcall(function()
-                local hud = package.loaded["game_frontend_hud"] or require("game_frontend_hud")
-                if hud and type(hud.SetSluaTickListener) == "function" then
-                    hud.SetSluaTickListener(function(dt)
-                        if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick) end
-                        if _G._NativeESPTimerOwner and _G._NativeESPTickDispatch then pcall(_G._NativeESPTickDispatch) end
-                    end)
-                    _G._SXTickListenerHooked = true
-                    NX.frameListenerRegistered = true
-                    listenerReady = true
-                end
-            end)
-            if not okListener then listenerReady = false end
-        else
-            NX.frameListenerRegistered = true
-            listenerReady = true
-        end
+        local listenerReady = false
+        local okListener = pcall(function()
+            local hud = package.loaded["game_frontend_hud"] or require("game_frontend_hud")
+            if hud and type(hud.SetSluaTickListener) == "function" then
+                hud.SetSluaTickListener(function(dt)
+                    if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick) end
+                    if _G._NativeESPTimerOwner and _G._NativeESPTickDispatch then pcall(_G._NativeESPTickDispatch) end
+                end)
+                _G._SXTickListenerHooked = true
+                NX.frameListenerRegistered = true
+                listenerReady = true
+            end
+        end)
+        if not okListener then listenerReady = false end
 
         if not listenerReady then
             local okFrame, frameId = pcall(pc.AddGameTimer, pc, 0.02, true, function()
@@ -10930,6 +10974,12 @@ function _G.SecureXMatchReset()
     pcall(function() if _G.SecureXClearGrenadeMarks then _G.SecureXClearGrenadeMarks() end end)
     pcall(function() if _G.ClearAllWallhackState then _G.ClearAllWallhackState() end end)
     pcall(function() if _G.NativeESP_Reset then _G.NativeESP_Reset() end end)
+    _G._SXTickListenerHooked = false
+    _G._SXOrigSlotOwner = nil
+    _G._SXOrigSlotItems = {}
+    _G._SXLastSeenWeaponPtr = nil
+    _G._SXLastSlotSig = nil
+    _G._SXLastThrowKey = nil
     pcall(function() if _G.MWMenu then _G.MWMenu.Reset(); _G.MWMenu.open = false end end)
     pcall(function() if _G.FpsButton then _G.FpsButton.open = false end end)
     pcall(function() if _G.MWIconResetCache then _G.MWIconResetCache() end end)
@@ -13180,7 +13230,10 @@ _G._SXSearchPage = _G._SXSearchPage or 1
     local function _SXIsLocalTarget(obj, uid)
         local lUid = _SXGetLocalUID()
         if uid ~= nil and lUid ~= nil then return tostring(uid) == lUid end
-        if type(obj) == "table" and obj.UID ~= nil and lUid ~= nil then return tostring(obj.UID) == lUid end
+        if type(obj) == "table" and lUid ~= nil then
+            local oUid = obj.UID or obj.uid or obj.player_uid
+            if oUid ~= nil then return tostring(oUid) == lUid end
+        end
         if Valid(obj) then
             local okL, isL = pcall(function()
                 if obj.IsLocalPlayerController then return obj:IsLocalPlayerController() end
@@ -13267,20 +13320,15 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         local adu = SafeRequire("GameLua.Mod.Library.GamePlay.Avatar.AvatarDataUtil")
         if type(adu) == "table" then
             WrapTargetMethod(adu, nil, "GeneratePlayerAvatarData", "sx_av", function(orig)
-                return function(playerData, ...)
-                    if _SXSkinActive() and _SXIsLocalTarget(playerData) then
-                        if type(playerData) == "table" then
-                            pcall(PatchPlayerInfoFromSnap, playerData)
-                        else
-                            local lUid = _SXGetLocalUID()
-                            if lUid and type(adu.GetPlayerInfo) == "function" then
-                                local okI, pInfo = pcall(adu.GetPlayerInfo, lUid)
-                                if okI and type(pInfo) == "table" then pcall(PatchPlayerInfoFromSnap, pInfo) end
-                            end
+                return function(a1, a2, ...)
+                    local pData = (a1 == adu and type(a2) == "table") and a2 or a1
+                    if _SXSkinActive() and _SXIsLocalTarget(pData) then
+                        if type(pData) == "table" then
+                            pcall(PatchPlayerInfoFromSnap, pData)
                         end
                     end
-                    local r = orig(playerData, ...)
-                    if _SXSkinActive() and _SXIsLocalTarget(playerData) then
+                    local r = orig(a1, a2, ...)
+                    if _SXSkinActive() and _SXIsLocalTarget(pData) then
                         local lUid = _SXGetLocalUID()
                         if lUid and type(adu.GetPlayerInfo) == "function" then
                             local okI, pInfo = pcall(adu.GetPlayerInfo, lUid)
@@ -13427,7 +13475,9 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             end
             if not newSd and SlotSyncData.Num and numSlots > 0 then
                 local sample = SlotSyncData:Get(0)
-                if sample then newSd = (sample.clone and sample:clone()) or sample end
+                if sample and type(sample.clone) == "function" then
+                    newSd = sample:clone()
+                end
             end
             if newSd then
                 pcall(function() newSd.SlotID = slotId; newSd.ItemID = 0; newSd.ItemId = 0; newSd.OperationType = 0; newSd.FakeItemID = 0 end)
@@ -18901,7 +18951,7 @@ local function MainLoop()
         _G.LexusState.InMatch = inMatch
     end
 
-    if not _G.LexusState.MatchStarted and inMatch ~= false then
+    if not _G.LexusState.MatchStarted and inMatch == true then
         _G.LexusState.MatchStarted = true
         _G.LexusState.CurrentPawn = localPlayer
         _G._SXSkinAvatarCache = {}
@@ -19003,7 +19053,7 @@ local function MainLoop()
     local vehicleTextEnabled = (_G.LexusConfig.VehicleScreenESPEnabled == true) and (inMatch ~= false or holdActive)
     local lootAnyEnabled = (_G.LootAnyCategoryEnabled and _G.LootAnyCategoryEnabled() == true) and (inMatch ~= false or holdActive)
     local throwableAlertEnabled = (_G.LexusConfig.GrenadeAlertEnabled == true or _G.LexusConfig.MolotovAlertEnabled == true) and (inMatch ~= false or holdActive)
-    local nativePlayerESPEnabled = (_G.LexusConfig.SnapLineEnabled == true) or
+    local nativePlayerESPEnabled = (inMatch == true or holdActive) and ((_G.LexusConfig.SnapLineEnabled == true) or
         (_G.LexusConfig.ESP_All and (
             _G.LexusConfig.PlayerNameESPEnabled or
             _G.LexusConfig.PlayerDistanceESPEnabled or
@@ -19011,7 +19061,7 @@ local function MainLoop()
             _G.LexusConfig.PlayerHealthBarEnabled or
             _G.LexusConfig.SkeletonESPEnabled or
             (_G.LexusConfig.PlayerNationESPEnabled ~= false)
-        )) or luckyEggEnabled or vehicleTextEnabled or lootAnyEnabled or throwableAlertEnabled
+        )) or luckyEggEnabled or vehicleTextEnabled or lootAnyEnabled or throwableAlertEnabled)
     local nativeRuntimeNeeded = nativePlayerESPEnabled or (_G.LexusConfig.AimAssistEnabled == true)
     if nativeRuntimeNeeded then
         if _G._NativeESPTimerOwner ~= pc then
