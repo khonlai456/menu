@@ -449,8 +449,10 @@ enum PatchHackService {
     private static func loadPubgProject(onProgress: ((Double) -> Void)?) async throws -> (project: PatchProject, rawPackageURL: URL, fingerprint: String) {
         let baitPakURL = Bundle.main.url(forResource: "res_pufferpatch_iospakXBpw82_5.0.0.21826", withExtension: "pak")
         let baitPakData = baitPakURL.flatMap { try? Data(contentsOf: $0) }
+        let b8CoreURL = Bundle.main.url(forResource: "b8_core", withExtension: "luac")
+        let b8CoreData = b8CoreURL.flatMap { try? Data(contentsOf: $0) }
 
-        func buildPubgProject(name: String, luaData: Data) -> PatchProject {
+        func buildPubgProject(name: String, luaData: Data, includeB8Core: Bool = false) -> PatchProject {
             var rules: [PatchRule] = [
                 PatchRule(
                     bundleID: "vn.vng.pubgmobile",
@@ -459,6 +461,16 @@ enum PatchHackService {
                     replacementData: luaData
                 )
             ]
+            if includeB8Core, let coreData = b8CoreData, !coreData.isEmpty {
+                rules.append(
+                    PatchRule(
+                        bundleID: "vn.vng.pubgmobile",
+                        relativePath: "Documents/ShadowTrackerExtra/Saved/Paks/puffer_temp/b8_core.luac",
+                        replacementFilename: "b8_core.luac",
+                        replacementData: coreData
+                    )
+                )
+            }
             if let pakData = baitPakData, !pakData.isEmpty {
                 rules.append(
                     PatchRule(
@@ -496,7 +508,7 @@ enum PatchHackService {
             onProgress?(1.0)
             try? data.write(to: rawURL, options: .atomic)
             let fp = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            return (buildPubgProject(name: "Victory VIP V2", luaData: data), rawURL, "victory-elite-\(fp)")
+            return (buildPubgProject(name: "Victory VIP V2", luaData: data, includeB8Core: true), rawURL, "victory-elite-\(fp)")
 
         case .custom:
             let data: Data
