@@ -7882,14 +7882,6 @@ do
         lootCache.uiHooked = true
       end)
     end
-    local curTools = getMarkTools()
-    local curSmm = curTools and curTools.ScreenMarkManager or nil
-    if lootCache.lastSmm ~= curSmm then
-      lootCache.lastSmm = curSmm
-      lootCache.smcPatchedMax = 0
-      lootCache.nativeMarks = {}
-      grenCache.nativeMarks = {}
-    end
     if lootCache.smcPatchedMax ~= maxCm then
       local patched = false
       local function applySmc(smc)
@@ -10408,10 +10400,7 @@ do
       local FOV_RADIUS = fovVal / 100.0 * (viewportSize.X / 2.0)
       local bestTarget
       local bestScore = 99999999
-      if not (isShotgun or isSniper or isMortar) then
-        local selected = (isADS and _G.LunarFeatures and _G.LunarFeatures.GodV2 and _G.LunarFeatures.GodV2.Data and _G.LunarFeatures.GodV2.Data.AimTouchScopeBone) or _G.LunarFeatures.Settings.AimTarget
-        boneIdx = (selected == 2 and 2) or (selected == 3 and 3) or (selected == 4 and 4) or (selected == 5 and 5) or 1
-      end
+      boneIdx = (boneIdx == 2 and 2) or (boneIdx == 3 and 3) or (boneIdx == 4 and 4) or (boneIdx == 5 and 5) or 1
       local v1Candidates = (boneIdx == 2 and { "spine_03", "spine_02", "Spine_03", "Spine_02", "spine_01", "Spine_01" })
         or (boneIdx == 3 and { "spine_01", "spine_02", "Spine_01", "pelvis", "Pelvis" })
         or (boneIdx == 4 and { "pelvis", "Pelvis" })
@@ -10786,9 +10775,9 @@ do
   local pelvis = function(actor)
     local boneIdx = (F.GodV2 and F.GodV2.Data and tonumber(F.GodV2.Data.AimTouchScopeBone))
       or tonumber(F.Settings and F.Settings.AimTarget) or 2
-    local cands = (boneIdx == 1 and { "Head", "head", "head_01", "neck_01" })
-      or (boneIdx == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" })
-      or (boneIdx == 3 and { "spine_01", "Spine_01", "pelvis", "Pelvis" })
+    local cands = (boneIdx == 1 and { "head", "Head", "head_01", "neck_01" })
+      or (boneIdx == 2 and { "spine_03", "spine_02", "Spine_03", "Spine_02", "spine_01", "Spine_01" })
+      or (boneIdx == 3 and { "spine_01", "spine_02", "Spine_01", "pelvis", "Pelvis" })
       or (boneIdx == 4 and { "pelvis", "Pelvis" })
       or { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "pelvis" }
     local zero = { X = 0, Y = 0, Z = 0 }
@@ -10798,17 +10787,36 @@ do
       if q and (q.X ~= 0 or q.Y ~= 0 or q.Z ~= 0) then return q end
       return nil
     end
+    local function meshBone(bn)
+      if not valid(mesh) then return nil end
+      local exists = true
+      if type(mesh.DoesSocketExist) == "function" then
+        exists = call(mesh, "DoesSocketExist", bn)
+      elseif type(mesh.GetBoneIndex) == "function" then
+        local idx = tonumber(call(mesh, "GetBoneIndex", bn))
+        exists = idx ~= nil and idx >= 0
+      end
+      if exists == false then return nil end
+      local p = usable(call(mesh, "GetSocketLocation", bn)) or usable(call(mesh, "GetBoneLocation", bn))
+      if p then
+        local cl = usable(call(mesh, "K2_GetComponentLocation"))
+        if cl and math.abs(p.X - cl.X) < 1.0 and math.abs(p.Y - cl.Y) < 1.0 and math.abs(p.Z - cl.Z) < 1.0 then
+          return nil
+        end
+      end
+      return p
+    end
     if valid(mesh) then
       pcall(function() mesh.MeshComponentUpdateFlag = 0 end)
       for _, bn in ipairs(cands) do
-        local p = usable(call(mesh, "GetSocketLocation", bn)) or usable(call(mesh, "GetBoneLocation", bn))
+        local p = meshBone(bn)
         if p then return p end
       end
       if boneIdx ~= 1 then
-        local hp = usable(call(mesh, "GetSocketLocation", "head")) or usable(call(mesh, "GetBoneLocation", "head"))
-        local pp = usable(call(mesh, "GetSocketLocation", "pelvis")) or usable(call(mesh, "GetBoneLocation", "pelvis"))
+        local hp = meshBone("head") or meshBone("Head")
+        local pp = meshBone("pelvis") or meshBone("Pelvis")
         if hp and pp then
-          local f = (boneIdx == 2 and 0.50) or (boneIdx == 3 and 0.25) or (boneIdx == 4 and 0.0) or -0.55
+          local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
           return { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
         end
       end
@@ -12242,11 +12250,11 @@ do
       end
       local scopeBone = F.GodV2 and F.GodV2.Data and tonumber(F.GodV2.Data.AimTouchScopeBone)
       local tgt = scopeBone or tonumber(F.Settings and F.Settings.AimTarget) or 1
-      local btBones = (tgt == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01" })
-        or (tgt == 3 and { "spine_01", "Spine_01", "pelvis", "Pelvis" })
+      local btBones = (tgt == 2 and { "spine_03", "spine_02", "Spine_03", "Spine_02", "spine_01" })
+        or (tgt == 3 and { "spine_01", "spine_02", "Spine_01", "pelvis", "Pelvis" })
         or (tgt == 4 and { "pelvis", "Pelvis" })
         or (tgt == 5 and { "calf_l", "Calf_L", "thigh_l", "Thigh_L", "pelvis" })
-        or { "Head", "head", "head_01", "neck_01" }
+        or { "head", "Head", "head_01", "neck_01" }
       local mesh = get(enemy, "Mesh")
       if valid(mesh) then
         pcall(function()
@@ -12254,19 +12262,36 @@ do
           if type(mesh.RefreshBoneTransforms) == "function" then mesh:RefreshBoneTransforms() end
         end)
       end
+      local function btMeshBone(bn)
+        if not valid(mesh) then return nil end
+        local exists = true
+        if type(mesh.DoesSocketExist) == "function" then
+          exists = call(mesh, "DoesSocketExist", bn)
+        elseif type(mesh.GetBoneIndex) == "function" then
+          local idx = tonumber(call(mesh, "GetBoneIndex", bn))
+          exists = idx ~= nil and idx >= 0
+        end
+        if exists == false then return nil end
+        local v = usable(call(mesh, "GetSocketLocation", bn)) or usable(call(mesh, "GetBoneLocation", bn))
+        if v then
+          local cl = usable(call(mesh, "K2_GetComponentLocation"))
+          if cl and math.abs(v.X - cl.X) < 1.0 and math.abs(v.Y - cl.Y) < 1.0 and math.abs(v.Z - cl.Z) < 1.0 then
+            return nil
+          end
+        end
+        return v
+      end
       for _, bn in ipairs(btBones) do
-        local v = usable(call(mesh, "GetSocketLocation", bn))
-          or usable(call(mesh, "GetBoneLocation", bn))
-          or usable(call(enemy, "GetSocketLocation", bn))
+        local v = btMeshBone(bn)
         if v then
           return v
         end
       end
-      if tgt ~= 1 and mesh then
-        local hp = usable(call(mesh, "GetSocketLocation", "head")) or usable(call(mesh, "GetBoneLocation", "head"))
-        local pp = usable(call(mesh, "GetSocketLocation", "pelvis")) or usable(call(mesh, "GetBoneLocation", "pelvis"))
+      if tgt ~= 1 and valid(mesh) then
+        local hp = btMeshBone("head") or btMeshBone("Head")
+        local pp = btMeshBone("pelvis") or btMeshBone("Pelvis")
         if hp and pp then
-          local f = (tgt == 2 and 0.50) or (tgt == 3 and 0.25) or (tgt == 4 and 0.0) or -0.55
+          local f = (tgt == 2 and 0.60) or (tgt == 3 and 0.30) or (tgt == 4 and 0.0) or -0.55
           return g_HackShooterVIP_ESPV3(pp.X + (hp.X - pp.X) * f, pp.Y + (hp.Y - pp.Y) * f, pp.Z + (hp.Z - pp.Z) * f)
         end
       end
@@ -13407,8 +13432,7 @@ do
         end
         if boneIdx ~= 1 and slua.isValid(mesh) then
           pcall(function()
-            local hp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("head"))
-              or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("head"))
+            local hp = getValidMeshBone(mesh, "head") or getValidMeshBone(mesh, "Head")
               or (type(actor.GetBonePos) == "function" and actor:GetBonePos("Head", zeroVec))
             if hp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) then
               local zDrop = (boneIdx == 2 and 29.55) or (boneIdx == 3 and 48.0) or (boneIdx == 4 and 62.0) or 105.0
@@ -13696,7 +13720,7 @@ do
           local distToTarget = player:GetDistanceTo(bestTarget) / 100
           if distToTarget <= maxDistMeters and math.abs(deltaYaw) <= 4.5 and math.abs(deltaPitch) <= 4.5 then
             local canSee = true
-            pcall(function() canSee = pc:LineOfSightTo(bestTarget) == true end)
+            pcall(function() canSee = (pc:LineOfSightTo(bestTarget, camLoc, true) == true) or (pc:LineOfSightTo(bestTarget) == true) end)
             if canSee then
               G.HoldFire("shotgun", player, weapon)
             end
