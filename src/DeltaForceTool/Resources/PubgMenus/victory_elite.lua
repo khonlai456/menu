@@ -15096,6 +15096,14 @@ do
                 MarkDirty(false)
             end
         )
+        tog("WardrobeUnlockEnabled", "Hiện & Mở Khóa Toàn Bộ Skin Kho Đồ",
+            function() return _G.LexusConfig.WardrobeUnlockEnabled ~= false end,
+            function(val)
+                _G.LexusConfig.WardrobeUnlockEnabled = val
+                if val and _G._VictoryWardrobeUnlock then pcall(_G._VictoryWardrobeUnlock) end
+                MarkDirty(false)
+            end
+        )
         for _, def in ipairs(_G._SXSkinSliderDefs or {}) do
             local key = def.key
             local tbl = _G._SXGetSkinSliderList and _G._SXGetSkinSliderList(def) or nil
@@ -15131,7 +15139,7 @@ do
             { title = "Tự Ngắm", keys = { "_title:Hỗ Trợ Ngắm", "AimAssistEnabled", "IgnoreKnocked", "IgnoreBots", "_title:Giảm Giật", "NoRecoilEnabled" } },
         } },
         { name = "Mod Skin", icon = "ic_memory", tabs = {
-            { title = "Cài Đặt",  rowH = 38, keys = { "_title:Cài Đặt Mod Skin", "ModSkin", "SkinDeadBox", "SkinKillFeed", "SkinKillCounter", "SkinAttachments", "_title:Truy Cập Nhanh", "_btn_skin:find|Tìm Skin Theo Tên::clear|Xóa Toàn Bộ Skin Đã Mặc" } },
+            { title = "Cài Đặt",  rowH = 38, keys = { "_title:Cài Đặt Mod Skin", "ModSkin", "WardrobeUnlockEnabled", "SkinDeadBox", "SkinKillFeed", "SkinKillCounter", "SkinAttachments", "_title:Truy Cập Nhanh", "_btn_skin:find|Tìm Skin Theo Tên::clear|Xóa Toàn Bộ Skin Đã Mặc" } },
             { title = "Tìm Kiếm",   keys = { "_skin_finder:ui" } },
             { title = "Trang Phục", wide = true, keys = { "_title:Giáp X-Suit, Xác Ướp & Trang Bị VIP", "SkinSuit", "SkinBag", "SkinHelmet", "SkinParachute", "SkinGlider" } },
             { title = "Xe",   cols = 2, keys = { "_title:Siêu Xe, Hợp Tác & Xe Hiệu Ứng", "SkinCoupe", "SkinDacia", "SkinUAZ", "SkinUAZOpen", "SkinMirado", "SkinBuggy", "SkinMoto", "SkinSidecar", "SkinRoadster", "SkinMonster" } },
@@ -17321,7 +17329,134 @@ pcall(function()
     end)
   end
 
+  -- 4. Wardrobe All-Skin Unlock (from CustomStateBase: appearance, upgrade, xsuit, subtab_avatar/suit)
+  local function applyWardrobeUnlock()
+    if _G.LexusConfig and _G.LexusConfig.WardrobeUnlockEnabled == false then return end
+    local function reqSafe(modName)
+      local m = package.loaded and package.loaded[modName]
+      if m ~= nil then return m end
+      local ok, res = pcall(require, modName)
+      return ok and res or nil
+    end
+    local function hookOnce(tbl, fnName, tag, wrapper)
+      if type(tbl) ~= "table" or type(tbl[fnName]) ~= "function" then return false end
+      local mark = "__v_wu_" .. tag
+      if tbl[mark] then return true end
+      local orig = tbl[fnName]
+      tbl[fnName] = function(...)
+        if _G.LexusConfig and _G.LexusConfig.WardrobeUnlockEnabled == false then
+          return orig(...)
+        end
+        return wrapper(orig, ...)
+      end
+      tbl[mark] = true
+      return true
+    end
+
+    -- (a) logic_wardrobe_appearance: Owned = true + PutAvatar direct apply
+    pcall(function()
+      local app = reqSafe("client.slua.logic.wardrobe.logic_wardrobe_appearance")
+      if type(app) == "table" then
+        hookOnce(app, "GenerateAvatarData", "gen", function(orig, self, id, ...)
+          local res = orig(self, id, ...)
+          if type(res) == "table" then
+            res.Owned = true
+            local rt = tonumber(res.RemainTime)
+            if rt == nil or rt < 0 then res.RemainTime = 0 end
+          end
+          return res
+        end)
+        hookOnce(app, "PutAvatar", "put", function(orig, self, itemId, slotIdx, allowMod)
+          if self ~= nil and slotIdx ~= nil and allowMod ~= false and type(self.GetAvatarDataById) == "function" then
+            local okD, data = pcall(self.GetAvatarDataById, self, itemId)
+            if okD and type(data) == "table" then
+              pcall(function() self:RestoreToOrigin() end)
+              pcall(function() self:ModifyAvatar(slotIdx, data, false) end)
+              return true
+            end
+          end
+          return orig(self, itemId, slotIdx, allowMod)
+        end)
+      end
+    end)
+
+    -- (b) ItemUpgradeModule + ItemUpGradeHandler: Gun Lab max level & refit unlock
+    pcall(function()
+      local mm = reqSafe("client.module_framework.ModuleManager")
+      local upg = nil
+      if type(mm) == "table" and type(mm.GetModule) == "function" then
+        local cfg = mm.CommonModuleConfig
+        if type(cfg) == "table" and cfg.ItemUpgradeModule ~= nil then
+          local okU, u = pcall(mm.GetModule, cfg.ItemUpgradeModule)
+          if okU and type(u) == "table" then upg = u end
+        end
+        if not upg then
+          local okU, u = pcall(mm.GetModule, mm, "ItemUpgradeModule")
+          if okU and type(u) == "table" then upg = u end
+        end
+      end
+      if type(upg) == "table" then
+        local function maxLv(self, gid)
+          local okG, arr = pcall(function() return self:GetUpgradeGroupByID(gid) end)
+          return (okG and type(arr) == "table" and #arr > 0) and #arr or 0
+        end
+        hookOnce(upg, "IsUnlockWeapon", "isuw", function() return true end)
+        hookOnce(upg, "IsRefitUnlockComplete", "r1", function() return true end)
+        hookOnce(upg, "IsRefitUnlockComplete2", "r2", function() return true end)
+        hookOnce(upg, "IsRefitUnlockComplete3", "r3", function() return true end)
+        hookOnce(upg, "IsDualFormRefitUnlocked", "df", function() return true end)
+        hookOnce(upg, "CheckIsValid", "cv", function() return true end)
+        hookOnce(upg, "GetCurLevelByGroupID", "clv", function(orig, self, gid)
+          local m = maxLv(self, gid)
+          return m > 0 and m or orig(self, gid)
+        end)
+        hookOnce(upg, "GetLevelByGroupIDPure", "plv", function(orig, self, gid)
+          local m = maxLv(self, gid)
+          return m > 0 and m or orig(self, gid)
+        end)
+      end
+      local handler = reqSafe("client.network.Protocol.ItemUpGradeHandler")
+      if type(handler) == "table" then
+        hookOnce(handler, "IsUnLock", "h_ul", function() return true end)
+      end
+    end)
+
+    -- (c) logic_xsuit + subtab_avatar/suit: unlock X-Suits & branches in Wardrobe
+    pcall(function()
+      local xs = reqSafe("client.slua.logic.XSuit.logic_xsuit")
+        or reqSafe("client.slua.logic.xsuit.logic_xsuit")
+        or reqSafe("client.logic.XSuit.logic_xsuit")
+      if type(xs) == "table" then
+        hookOnce(xs, "CheckUnlockState", "xs_cs", function() return true end)
+        hookOnce(xs, "IsItemCollected", "xs_ic", function() return true end)
+        hookOnce(xs, "HasUnlockFeature", "xs_hf", function() return true end)
+        hookOnce(xs, "IsBranchUnlocked", "xs_bu", function() return true end)
+        hookOnce(xs, "IsBranchOpen", "xs_bo", function() return true end)
+      end
+      for _, tabMod in ipairs({ "client.slua.umg.Wardrobe.subtab_avatar", "client.slua.umg.Wardrobe.subtab_suit" }) do
+        local m = reqSafe(tabMod)
+        if type(m) == "table" then
+          local tgt = rawget(m, "__inner_impl") or m
+          for _, fnName in ipairs({ "FilterBranchXSuit", "FilterBranchXSuitMatchList" }) do
+            if type(tgt[fnName]) == "function" then
+              hookOnce(tgt, fnName, fnName, function(orig, self, list)
+                if type(list) == "table" then
+                  local out = {}
+                  for i = 1, #list do out[i] = list[i] end
+                  return out
+                end
+                return orig(self, list)
+              end)
+            end
+          end
+        end
+      end
+    end)
+  end
+  _G._VictoryWardrobeUnlock = applyWardrobeUnlock
+
   applyLuaBypass()
+  applyWardrobeUnlock()
   local ticker = package.loaded["common.time_ticker"] or require("common.time_ticker")
   if ticker and type(ticker.AddTimerLoop) == "function" then
     local tok = {}
@@ -17329,6 +17464,7 @@ pcall(function()
     ticker.AddTimerLoop(2.0, function()
       if _G.__GTR_BypassTicker ~= tok then return end
       applyLuaBypass()
+      applyWardrobeUnlock()
       pcall(function()
         local ct = _G._VictoryCheckTo
         if not ct then return end
