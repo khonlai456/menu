@@ -1545,7 +1545,10 @@ do
 
         local pc = GetActivePlayerController()
         local lp = GetLocalPlayer(pc)
-        if not Valid(pc) or not Valid(lp) then return end
+        if not Valid(pc) or not Valid(lp) then
+            exHideAllActiveWidgets()
+            return
+        end
         if lp.bDead == true or (type(lp.Health) == "number" and lp.Health <= 0) then return end
 
         local wm = lp.WeaponManagerComponent or (type(lp.GetWeaponManager) == "function" and lp:GetWeaponManager())
@@ -3236,13 +3239,36 @@ do
         return okY and y or nil, okP and p or nil
     end
 
-    local function exReadCameraForward(pc)
-        local y, p = exReadControlYawPitch(pc)
-        if not y then return nil, nil, nil end
+    local function exReadCameraPose(pc)
+        local cm = pc and pc.PlayerCameraManager
+        local camLoc, camRot = nil, nil
+        if Valid(cm) then
+            pcall(function()
+                if type(cm.GetCameraLocation) == "function" then camLoc = cm:GetCameraLocation() end
+                if type(cm.GetCameraRotation) == "function" then camRot = cm:GetCameraRotation() end
+                if not camLoc or not camRot then
+                    local cache = cm.CameraCachePrivate or cm.CameraCache
+                    local pov = cache and (cache.POV or cache)
+                    if pov then
+                        if not camLoc then camLoc = pov.Location end
+                        if not camRot then camRot = pov.Rotation or pov.ViewRotation end
+                    end
+                end
+            end)
+        end
+        local y = camRot and RD.Yaw(camRot) or nil
+        local p = camRot and RD.Pitch(camRot) or nil
+        if not y then y, p = exReadControlYawPitch(pc) end
+        if not y then return camLoc, nil, nil, nil end
         local ry = y * 0.017453292519943295
         local rp = (p or 0) * 0.017453292519943295
         local cp = math.cos(rp)
-        return cp * math.cos(ry), cp * math.sin(ry), math.sin(rp)
+        return camLoc, cp * math.cos(ry), cp * math.sin(ry), math.sin(rp)
+    end
+
+    local function exIsInFront(refLoc, fwdX, fwdY, fwdZ, wx, wy, wz)
+        if not (refLoc and refLoc.X and fwdX) then return false end
+        return ((wx - refLoc.X) * fwdX + (wy - refLoc.Y) * fwdY + (wz - refLoc.Z) * fwdZ) > 0
     end
 
     local function exCanvas(now)
@@ -4879,6 +4905,11 @@ do
                         end
                         exRetireLine(NX.lines[key])
                         NX.lines[key] = nil
+                        local segs = NX.skelLines[key]
+                        if type(segs) == "table" then
+                            for i = 1, #segs do exRetireSkelLine(segs[i]) end
+                        end
+                        NX.skelLines[key] = nil
                         exRemoveHealthBar(key)
                     end
                 else
@@ -4894,6 +4925,11 @@ do
                     end
                     exRetireLine(NX.lines[key])
                     NX.lines[key] = nil
+                    local segs = NX.skelLines[key]
+                    if type(segs) == "table" then
+                        for i = 1, #segs do exRetireSkelLine(segs[i]) end
+                    end
+                    NX.skelLines[key] = nil
                     exRemoveHealthBar(key)
                 end
             end
@@ -4977,7 +5013,7 @@ do
     end
     _G.RefreshLuckyEggESP = exRefreshLuckyEggCache
 
-    local function exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ)
+    local function exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
         local cfg = _G.LexusConfig or {}
         local eggMaxCm = _G.SX_LuckyEggRangeCm and _G.SX_LuckyEggRangeCm() or 10000
         local eggMaxSq = eggMaxCm * eggMaxCm
@@ -5026,8 +5062,9 @@ do
                     if d2 <= eggMaxSq then
                         local ez = loc.Z + (entry.zOffset or 36)
                         local inFront = true
-                        if fwdX then
-                            inFront = ((dx * fwdX) + (dy * fwdY) + ((ez - myLoc.Z) * fwdZ)) > 0
+                        local inFrontRef = refLoc or myLoc
+                        if fwdX and inFrontRef and inFrontRef.X ~= nil then
+                            inFront = exIsInFront(inFrontRef, fwdX, fwdY, fwdZ, loc.X, loc.Y, ez)
                         end
                         if inFront then
                             distM = math.floor(math.sqrt(d2) / 100 + 0.5)
@@ -5097,7 +5134,7 @@ do
         return false
     end
 
-    local function exRenderVehicles(pc, lp, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ)
+    local function exRenderVehicles(pc, lp, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
         local cfg = _G.LexusConfig or {}
         if cfg.VehicleScreenESPEnabled ~= true then
             if next(NX.vehicleLabels) ~= nil or next(NX.vehicles) ~= nil then
@@ -5105,7 +5142,10 @@ do
             end
             return
         end
-        if not myLoc or myLoc.X == nil then return end
+        if not myLoc or myLoc.X == nil then
+            for _, item in pairs(NX.vehicleLabels) do exHideLabelText(item) end
+            return
+        end
 
         local vehMaxCm = VEHICLE_TEXT_RANGE_CM or 40000
         local vehMaxSq = vehMaxCm * vehMaxCm
@@ -5162,8 +5202,9 @@ do
                     if d2 <= vehMaxSq then
                         local vz = loc.Z - (entry.zBottomOff or 10)
                         local inFront = true
-                        if fwdX then
-                            inFront = ((dx * fwdX) + (dy * fwdY) + ((vz - myLoc.Z) * fwdZ)) > 0
+                        local inFrontRef = refLoc or myLoc
+                        if fwdX and inFrontRef and inFrontRef.X ~= nil then
+                            inFront = exIsInFront(inFrontRef, fwdX, fwdY, fwdZ, loc.X, loc.Y, vz)
                         end
                         if inFront then
                             local meters = math.sqrt(d2) * 0.01
@@ -5545,6 +5586,21 @@ do
         )
     end
 
+    local function exHideAllActiveWidgets()
+        for key in pairs(NX.players) do exHidePlayerRecord(key) end
+        for key in pairs(NX.skelLines) do exHideSkeletonRecord(key) end
+        for key, line in pairs(NX.lines) do
+            if line and line.vis ~= false and line.w and Valid(line.w) then
+                line.vis = false
+                pcall(line.w.SetWidgetVisibility, line.w, VIS_OFF)
+            end
+        end
+        for key in pairs(NX.healthBars) do exHideHealthBar(key) end
+        for key in pairs(NX.labels) do exHidePlayerLabels(key) end
+        for _, item in pairs(NX.luckyEggLabels) do exHideLabelText(item) end
+        for _, item in pairs(NX.vehicleLabels) do exHideLabelText(item) end
+    end
+
     function _G.ESP_Tick(force)
         local cfg = _G.LexusConfig or {}
         local masterEnabled = cfg.ESP_All == true
@@ -5608,7 +5664,10 @@ do
 
         local pc = GetActivePlayerController()
         local lp = GetLocalPlayer(pc)
-        if not Valid(pc) or not Valid(lp) then return end
+        if not Valid(pc) or not Valid(lp) then
+            exHideAllActiveWidgets()
+            return
+        end
 
         -- Camera-flick sampling at 20 Hz; a >1.2 deg delta buys 0.25 s at 90 Hz.
         if not force and now >= (perf.camCheckAt or 0) then
@@ -5625,26 +5684,27 @@ do
         end
 
         local canvas = exCanvas(now)
-        if not canvas then return end
+        if not canvas then
+            exHideAllActiveWidgets()
+            return
+        end
         local geo = exGeometry(canvas, pc, now)
         exUpdateTransform(pc, canvas, now)
         if not geo then geo = exGeometry(canvas, pc, now) end
 
         local fromX, fromY = 0, 0
         local haveFrom = false
-        local fwdX, fwdY, fwdZ = nil, nil, nil
         if useSnapLine then
             haveFrom, fromX, fromY = exStartPoint(pc, geo, now)
         end
-        if useSnapLine or useLuckyEgg or useVehicleText or useSkeleton then
-            fwdX, fwdY, fwdZ = exReadCameraForward(pc)
-        end
+        local camLoc, fwdX, fwdY, fwdZ = exReadCameraPose(pc)
 
         local myLoc = nil
-        if useSnapLine or useLabels or useLuckyEgg or useVehicleText or useSkeleton then
+        if usePlayerHUD or useLuckyEgg or useVehicleText then
             local okMy, ml = pcall(RD.ActorLoc, lp)
             if okMy then myLoc = ml end
         end
+        local refLoc = camLoc or myLoc
 
         if not NX.projWorld then NX.projWorld = exV3(0, 0, 0) end
         if not NX.projScreen then NX.projScreen = exV2(0, 0) end
@@ -5661,13 +5721,16 @@ do
                     exHidePlayerRecord(key)
                 else
                     local headX, headY = nil, nil
+                    local alive = (data.alive ~= false)
+                    local inFront = exIsInFront(refLoc, fwdX, fwdY, fwdZ, loc.X, loc.Y, loc.Z)
+                    local headInFront = exIsInFront(refLoc, fwdX, fwdY, fwdZ, loc.X, loc.Y, loc.Z + (data.headOff or 112))
 
                     local headInViewport = false
                     if useSnapLine or useHealthBar or useWeapon then
                         world.X, world.Y, world.Z = loc.X, loc.Y, loc.Z + (data.headOff or 112)
                         local headOn, headSX, headSY = exProjectScreen(pc, world)
                         if headOn then
-                            headInViewport = headSX >= 0 and headSY >= 0
+                            headInViewport = headInFront and headSX >= 0 and headSY >= 0
                                 and headSX <= (NX.vpW or 1920) and headSY <= (NX.vpH or 1080)
                             local okHead, cx, cy = exToCanvas(pc, geo, headSX, headSY)
                             if okHead then headX, headY = cx, cy end
@@ -5677,12 +5740,7 @@ do
                     if useSnapLine then
                         local line = NX.lines[key]
                         if line and not Valid(line.w) then NX.lines[key] = nil; line = nil end
-                        local inFront = true
-                        if myLoc and fwdX then
-                            local fx, fy, fz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
-                            inFront = ((fx * fwdX) + (fy * fwdY) + (fz * fwdZ)) > 0
-                        end
-                        if haveFrom and headInViewport and inFront and headX then
+                        if alive and haveFrom and headInViewport and headInFront and inFront and headX then
                             if not line then line = exCreateLine(canvas); NX.lines[key] = line end
                             if line then
                                 local vis = (data.losVisible == true)
@@ -5698,13 +5756,15 @@ do
 
                     if useLabels or useHealthBar or useWeapon then
                         local isKnockedState = (data.isKnocked == true)
-                        local alive = (data.alive ~= false)
 
-                        local footX, footY = nil, nil
+                        local footX, footY, footInViewport = nil, nil, false
                         if (useLabels or useHealthBar or (useWeapon and useHealthBar)) and alive then
+                            local footInFront = exIsInFront(refLoc, fwdX, fwdY, fwdZ, loc.X, loc.Y, loc.Z - (data.halfH or 90))
                             world.X, world.Y, world.Z = loc.X, loc.Y, loc.Z - (data.halfH or 90)
                             local footOn, footSX, footSY = exProjectScreen(pc, world)
                             if footOn then
+                                footInViewport = footInFront and footSX >= -80 and footSY >= -40
+                                    and footSX <= (NX.vpW or 1920) + 80 and footSY <= (NX.vpH or 1080) + 80
                                 local okFoot, cx, cy = exToCanvas(pc, geo, footSX, footSY)
                                 if okFoot then footX, footY = cx, cy end
                             end
@@ -5736,7 +5796,7 @@ do
                         exUpdatePlayerWeaponLabel(key, pawn, data, headInViewport and headX or nil, weaponY, isKnockedState, alive, now, canvas)
 
                         if useLabels then
-                            if alive and footX and footY then
+                            if alive and inFront and footInViewport and footX and footY then
                                 local labelCenterX = footX
                                 local distance3D = nil
                                 if myLoc then
@@ -5751,12 +5811,6 @@ do
                     end
 
                     if useSkeleton then
-                        local alive = (data.alive ~= false)
-                        local inFront = true
-                        if myLoc and fwdX then
-                            local fx, fy, fz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
-                            inFront = ((fx * fwdX) + (fy * fwdY) + (fz * fwdZ)) > 0
-                        end
                         if alive and inFront then
                             local mesh = pawn.Mesh
                             local joints = NX.skelJoints
@@ -5766,10 +5820,10 @@ do
                                 local jpt = joints[jid]
                                 if not jpt then jpt = { ok = false, x = 0, y = 0 }; joints[jid] = jpt end
                                 jpt.ok = false
-                                if bpos then
+                                if bpos and exIsInFront(refLoc, fwdX, fwdY, fwdZ, bpos.X, bpos.Y, bpos.Z) then
                                     world.X, world.Y, world.Z = bpos.X, bpos.Y, bpos.Z
                                     local onScr, sx, sy = exProjectScreen(pc, world)
-                                    if onScr then
+                                    if onScr and sx >= -80 and sy >= -80 and sx <= (NX.vpW or 1920) + 80 and sy <= (NX.vpH or 1080) + 80 then
                                         local okC, cx, cy = exToCanvas(pc, geo, sx, sy)
                                         if okC then jpt.ok, jpt.x, jpt.y = true, cx, cy end
                                     end
@@ -5805,10 +5859,10 @@ do
         end
         end
         if useLuckyEgg then
-            exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ)
+            exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
         end
         if useVehicleText then
-            exRenderVehicles(pc, lp, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ)
+            exRenderVehicles(pc, lp, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
         end
     end
 
@@ -5821,6 +5875,7 @@ do
         end
         NX.timer, NX.heavyTimer, NX.frameTimer, NX.timerOwner = nil, nil, nil, nil
         _G._NativeESPTimerOwner = nil
+        if _G.ESP_Clear then pcall(_G.ESP_Clear) end
     end
 
     function _G.NativeESP_Start(passedPc)
@@ -12736,6 +12791,104 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         return true
     end
 
+    local _SXDynamicAttachCache = {}
+    local function _SXGetDynamicAttachMaps(skinId)
+        skinId = tonumber(skinId) or 0
+        if skinId < 10000000 then return nil end
+        if _SXDynamicAttachCache[skinId] ~= nil then
+            return _SXDynamicAttachCache[skinId] or nil
+        end
+        local byId, bySub = {}, {}
+        local cdt = rawget(_G, "CDataTable")
+        local function getParentId(attId)
+            if not cdt or type(cdt.GetTableData) ~= "function" then return 0 end
+            local ok, row = pcall(cdt.GetTableData, "WeaponAttachAttrBPTable", attId)
+            return (ok and type(row) == "table" and tonumber(row.ParentID)) or 0
+        end
+        local function bindChain(baseId, skinAttId)
+            baseId, skinAttId = tonumber(baseId) or 0, tonumber(skinAttId) or 0
+            if baseId <= 0 or skinAttId <= 0 then return end
+            byId[baseId] = skinAttId
+            local p, hops = getParentId(baseId), 0
+            while p > 0 and p ~= baseId and hops < 3 do
+                if not byId[p] then byId[p] = skinAttId end
+                local np = getParentId(p)
+                if np == p then break end
+                p, hops = np, hops + 1
+            end
+        end
+        pcall(function()
+            local mm = package.loaded["client.module_framework.ModuleManager"]
+            local upg = nil
+            if type(mm) == "table" and type(mm.GetModule) == "function" then
+                local cfg = mm.CommonModuleConfig
+                if type(cfg) == "table" and cfg.ItemUpgradeModule ~= nil then
+                    local okU, u = pcall(mm.GetModule, cfg.ItemUpgradeModule)
+                    if okU and type(u) == "table" then upg = u end
+                end
+                if not upg then
+                    local okU, u = pcall(mm.GetModule, mm, "ItemUpgradeModule")
+                    if okU and type(u) == "table" then upg = u end
+                end
+            end
+            if upg and type(upg.GetUpgradeCfg) == "function" and type(upg.GetPartsDic) == "function" then
+                local okC, ucfg = pcall(upg.GetUpgradeCfg, upg, skinId)
+                local gid = okC and type(ucfg) == "table" and tonumber(ucfg.GroupID) or 0
+                local lv = okC and type(ucfg) == "table" and tonumber(ucfg.Level) or 1
+                local isRefit = type(upg.IsWeaponIsRefit) == "function" and select(2, pcall(upg.IsWeaponIsRefit, upg, skinId)) == true
+                if isRefit and gid > 0 and type(upg.GetNormalGroupID) == "function" then
+                    local okN, ng = pcall(upg.GetNormalGroupID, upg, gid)
+                    if okN and tonumber(ng) and tonumber(ng) > 0 then gid = tonumber(ng) end
+                end
+                if gid > 0 then
+                    local okD, dic = pcall(upg.GetPartsDic, upg, gid, lv > 0 and lv or 1)
+                    if (not okD or type(dic) ~= "table" or next(dic) == nil) then
+                        okD, dic = pcall(upg.GetPartsDic, upg, gid, 1)
+                    end
+                    if okD and type(dic) == "table" then
+                        for subType, arr in pairs(dic) do
+                            if type(arr) == "table" then
+                                for _, partId in ipairs(arr) do
+                                    local pid = tonumber(partId) or 0
+                                    if pid > 0 then
+                                        local finalId = pid
+                                        if isRefit and type(upg.PartIDSwitch) == "function" then
+                                            local okS, sw = pcall(upg.PartIDSwitch, upg, pid, true)
+                                            if okS and tonumber(sw) and tonumber(sw) > 0 then finalId = tonumber(sw) end
+                                        end
+                                        local subN = tonumber(subType)
+                                        if subN and subN > 0 then bySub[subN] = finalId end
+                                        local par = getParentId(finalId)
+                                        if par <= 0 then par = getParentId(pid) end
+                                        if par > 0 then bindChain(par, finalId) end
+                                        bindChain(pid, finalId)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            local okA, avUtils = pcall(import, "AvatarUtils")
+            if okA and avUtils and type(avUtils.GetWeaponAvatarDefaultAttachmentSkin) == "function" then
+                local okM, defMap = pcall(avUtils.GetWeaponAvatarDefaultAttachmentSkin, skinId, {}, false)
+                if okM and type(defMap) == "table" then
+                    for bId, sId in pairs(defMap) do
+                        bindChain(bId, sId)
+                        if cdt and type(cdt.GetTableData) == "function" then
+                            local okI, ir = pcall(cdt.GetTableData, "Item", tonumber(bId))
+                            local st = okI and type(ir) == "table" and tonumber(ir.ItemSubType)
+                            if st and st > 0 and not bySub[st] then bySub[st] = tonumber(sId) end
+                        end
+                    end
+                end
+            end
+        end)
+        local res = (next(byId) ~= nil or next(bySub) ~= nil) and { byId = byId, bySub = bySub } or false
+        _SXDynamicAttachCache[skinId] = res
+        return res or nil
+    end
+
     function _G.ApplyWeaponSkins(PlayerCharacter)
         if not Valid(PlayerCharacter) then return end
         pcall(function()
@@ -12811,6 +12964,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                         end
                         local vipAttach = (wantAtt and SkinID >= 10000000 and _G.VIP_Attachments and _G.VIP_Attachments[SkinID]) or nil
                         local altMap = (wantAtt and SkinID >= 10000000 and _G.VIP_AttachAlt and _G.VIP_AttachAlt[SkinID]) or nil
+                        local dynAttach = (wantAtt and not vipAttach and not altMap and SkinID >= 10000000) and _SXGetDynamicAttachMaps(SkinID) or nil
                         local wOrigAtt = origAttachAll[Weapon]
                         if not wOrigAtt then wOrigAtt = {}; origAttachAll[Weapon] = wOrigAtt end
                         if not lastAttIds then lastAttIds = {}; wc.lastAttIds = lastAttIds end
@@ -12824,13 +12978,22 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                                         wOrigAtt[AttachIdx] = attachmentId
                                     end
                                     local finalAttId = attachmentId
-                                    if vipAttach or altMap then
+                                    if vipAttach or altMap or dynAttach then
                                         local origAttId = wOrigAtt[AttachIdx]
                                         local targetAttachId = altMap and ((origAttId and altMap[origAttId]) or altMap[attachmentId])
                                         if (not targetAttachId or targetAttachId <= 0) and vipAttach then
                                             local mapIndex = (_G.BaseAttachToIndex and _G.BaseAttachToIndex[attachmentId]) or isVipAtt
                                             if mapIndex and vipAttach[mapIndex] and vipAttach[mapIndex] > 0 then
                                                 targetAttachId = vipAttach[mapIndex]
+                                            end
+                                        end
+                                        if (not targetAttachId or targetAttachId <= 0) and dynAttach then
+                                            targetAttachId = dynAttach.byId[origAttId or 0] or dynAttach.byId[attachmentId]
+                                            if (not targetAttachId or targetAttachId <= 0) then
+                                                local cdt = rawget(_G, "CDataTable")
+                                                local okI, ir = cdt and type(cdt.GetTableData) == "function" and pcall(cdt.GetTableData, "Item", attachmentId)
+                                                local subT = okI and type(ir) == "table" and tonumber(ir.ItemSubType)
+                                                if subT and dynAttach.bySub[subT] then targetAttachId = dynAttach.bySub[subT] end
                                             end
                                         end
                                         if targetAttachId and targetAttachId > 0 then
@@ -13690,7 +13853,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         local dirty = _G._SXSkinDirty or {}
         _G._SXSkinDirty = {}
         _G._SXSkinApplyDueAt = nil
-        if not (_G.LexusConfig and _G.LexusConfig.ModSkin) then return false end
+        if not _SXSkinActive() then return false end
         local wantOutfit = forceAll or dirty.outfit
         local wantWeapon = forceAll or dirty.weapon
         local wantVehicle = forceAll or dirty.vehicle
@@ -13726,6 +13889,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
     function _G._SXTickSkinFast(pc, lp, now)
         if not _SXSkinActive() then return end
         if not Valid(lp) then return end
+        if _G.equip_character_avatar then pcall(_G.equip_character_avatar, lp) end
         local okV, curVeh = pcall(function()
             return (lp.GetCurrentVehicle and lp:GetCurrentVehicle()) or lp.CurrentVehicle
         end)
@@ -18428,7 +18592,7 @@ pcall(function()
       _G.__V_WardrobeState = st
     end
 
-    do
+    if type(_G._RENJI_SKIN_ID_TABLE) ~= "table" then
         _G._RENJI_SKIN_ID_TABLE =
         {
             400997, 400998, 400999, 401003, 401004, 401005, 401006, 401007, 401008, 401009, 401010,
@@ -20576,22 +20740,25 @@ pcall(function()
       if type(dc) ~= "table" or type(dc.GetWardrobeData) ~= "function" then return end
       local okE, entity = pcall(dc.GetWardrobeData)
       if not okE or type(entity) ~= "table" or type(entity.AddData) ~= "function" then return end
-      if not force and st.injectedEntity == entity and st.lastIdCount == #collectAllSkinIds() then
+      if not force and st.injectedEntity == entity and st.cachedIds ~= nil then
         patchArmorySkinList()
         return
       end
       local cdt = rawget(_G, "CDataTable")
       if not cdt or type(cdt.GetTableData) ~= "function" then return end
-      local ids = collectAllSkinIds()
+      local ids = (not force and st.cachedIds) or collectAllSkinIds()
+      if #ids == 0 then return end
       local hasMap = entity.ResIDToIndexArrayMap
       local tpl = { instid = 0, res_id = 0, count = 1, lock_cnt = 0, isnew = 0, valid_hours = 0, expire_ts = 0, color = 0, pattern = 0 }
       local injectedAny = false
+      local cfgOk, cfgNil = 0, 0
       for i = 1, #ids do
         local resId = ids[i]
         local okI, itemCfg = pcall(cdt.GetTableData, "Item", resId)
         local okW, wpnCfg  = pcall(cdt.GetTableData, "WeaponSkinMapping", resId)
         if not okW then wpnCfg = nil end
         if okI and itemCfg ~= nil then
+          cfgOk = cfgOk + 1
           local mTab = itemCfg.WardrobeMainTab or itemCfg.mainTabType
           local sTab = itemCfg.WardrobeTab or itemCfg.subTabType
           if mTab ~= nil or sTab ~= nil or wpnCfg ~= nil or itemCfg.ItemType ~= nil or itemCfg.itemType ~= nil then
@@ -20623,13 +20790,16 @@ pcall(function()
               if wid > 0 then st.gunByRes[resId] = wid end
             end
           end
+        else
+          cfgNil = cfgNil + 1
         end
       end
       if type(entity.ContructResIdToWardrobeInsID) == "function" then
         pcall(entity.ContructResIdToWardrobeInsID)
       end
-      if #ids > 0 and (injectedAny or st.lastIdCount == #ids) then
+      if cfgOk > 0 and cfgNil < (#ids * 0.5) then
         st.injectedEntity = entity
+        st.cachedIds = ids
         st.lastIdCount = #ids
       end
       st.gunPatchedRef = nil
@@ -20693,7 +20863,8 @@ pcall(function()
               if subType and type(lwa) == "table" and type(lwa.GetCurrentWearPreview) == "function" then
                 local okP, prev = pcall(lwa.GetCurrentWearPreview, lwa, subType)
                 if okP and type(prev) == "table" and prev.insID ~= nil and tonumber(prev.insID) ~= id then
-                  local pData = wd:GetHallDepotItemDataByInsID(prev.insID)
+                  local okPD, pData = pcall(wd.GetHallDepotItemDataByInsID, wd, prev.insID)
+                  pData = okPD and pData or nil
                   putDownItem = { res_id = (pData and (pData.resID or pData.res_id)) or prev.resID, instid = prev.insID, count = 1 }
                 end
               end
@@ -20755,6 +20926,10 @@ pcall(function()
       local lwg = reqSafe("client.slua.logic.wardrobe.logic_wardrobe_gun")
       local htu = reqSafe("client.logic.lobby.hall_theme_utils")
       local fbd = reqSafe("client.slua.logic.wardrobe.fashionbag.fashionbag_data")
+      local function isModGunSkin(id)
+        local n = tonumber(id) or 0
+        return n > 0 and (isSynIns(n) or st.gunByRes[n] ~= nil)
+      end
       local function getEquippedSkin(wid)
         wid = tonumber(wid) or 0
         if wid <= 0 then return nil end
@@ -20762,11 +20937,11 @@ pcall(function()
           local okB, bag = pcall(fbd.GetCurrentFashionBag, fbd)
           local wsl = okB and type(bag) == "table" and bag.weapon_skin_list
           local sid = type(wsl) == "table" and type(wsl[wid]) == "table" and tonumber(wsl[wid].skin_id) or 0
-          if isSynIns(sid) then return sid end
+          if isModGunSkin(sid) then return sid end
         end
         local il = type(armory) == "table" and type(armory.rsp_list) == "table" and armory.rsp_list.install_list
         local sid = type(il) == "table" and type(il[wid]) == "table" and tonumber(il[wid].skin_id) or 0
-        return isSynIns(sid) and sid or nil
+        return isModGunSkin(sid) and sid or nil
       end
       if type(armory) == "table" then
         patchArmorySkinList()
@@ -20794,7 +20969,7 @@ pcall(function()
           return r ~= nil and r or true
         end)
         hookOnce(armory, "install_weapon_skin", "arm_inst", function(orig, reqType, wid, skinId)
-          if isSynIns(skinId) and type(armory.install_weapon_skin_rsp) == "function" then
+          if isModGunSkin(skinId) and type(armory.install_weapon_skin_rsp) == "function" then
             pcall(armory.install_weapon_skin_rsp, reqType, 0, tonumber(wid) or 0, tonumber(skinId))
             if type(fbd) == "table" and type(fbd.UpdateCurrentFashionBagWeaponSkin) == "function" then
               pcall(fbd.UpdateCurrentFashionBagWeaponSkin, fbd, tonumber(wid) or 0, tonumber(skinId))
@@ -20838,7 +21013,7 @@ pcall(function()
       end
       if type(htu) == "table" then
         hookOnce(htu, "IsWeaponWear", "htu_wear", function(orig, skinId)
-          if isSynIns(skinId) then
+          if isModGunSkin(skinId) then
             local dm = rawget(_G, "DataMgr")
             local wid = dm and tonumber(dm.Weapon_ID) or 0
             if wid > 0 then return tostring(getEquippedSkin(wid)) == tostring(skinId) end
@@ -21212,6 +21387,82 @@ pcall(function()
           end
           return orig(tblName, id, ...)
         end
+      end
+    end)
+
+    -- (g) In-match VehicleSkinAndMusicPanel + VehicleSkinItem unlock
+    pcall(function()
+      local vsItem = reqSafe("GameLua.Mod.BaseMod.Client.InGameUI.VehicleControl.VehicleSkinItem")
+      if type(vsItem) == "table" then
+        hookOnce(vsItem, "OnRefresh", "vsi_ref", function(orig, self, ...)
+          local r = orig(self, ...)
+          pcall(function()
+            local rid = tonumber(self and self.resID) or 0
+            if rid > 0 and self.UIRoot then
+              if self.UIRoot.Image_Download and self.UIRoot.Image_Download.SetWidgetVisibility then
+                local ue = rawget(_G, "UEnums")
+                self.UIRoot.Image_Download:SetWidgetVisibility(ue and ue.ESlateVisibility and ue.ESlateVisibility.Collapsed or 1)
+              end
+              if self.UIRoot.Image_Mask and self.SetWidgetVisible then
+                self:SetWidgetVisible(self.UIRoot.Image_Mask, false)
+              end
+            end
+          end)
+          return r ~= nil and r or true
+        end)
+        hookOnce(vsItem, "OnClickSkinButton", "vsi_clk", function(orig, self, ...)
+          local rid = tonumber(self and self.resID) or 0
+          if rid > 0 and _G._SXWardrobeSnap then
+            local cdt = rawget(_G, "CDataTable")
+            local okV, row = cdt and cdt.GetTableData and pcall(cdt.GetTableData, "VehicleSkin", rid)
+            local baseId = okV and type(row) == "table" and tonumber(row.VehicleID or row.ID) or 0
+            if baseId > 0 then
+              _G._SXWardrobeSnap.vehicles = _G._SXWardrobeSnap.vehicles or {}
+              _G._SXWardrobeSnap.vehicles[baseId] = rid
+              _G._SXWardrobeSnap.hasAny = true
+              _G._SXVehCfgVer = (_G._SXVehCfgVer or 1) + 1
+            end
+            local es = rawget(_G, "EventSystem")
+            if es and es.postEvent and _G.EVENTYPE_INGAME_VEHICLE_CONTROL_PANEL and _G.EVENTID_CHANGE_VEHICLESKIN_BUTTON_CLICK then
+              pcall(es.postEvent, es, _G.EVENTYPE_INGAME_VEHICLE_CONTROL_PANEL, _G.EVENTID_CHANGE_VEHICLESKIN_BUTTON_CLICK)
+            end
+            return true
+          end
+          return orig(self, ...)
+        end)
+      end
+      local vpl = reqSafe("GameLua.Activity.Commercialize.GamePlay.Vehicle.VehiclePlateLicenseUtil")
+      if type(vpl) == "table" then
+        hookOnce(vpl, "CheckHasUnLockFeature", "vpl_ul", function(orig, self, id, ...)
+          local n = tonumber(id) or 0
+          if (n >= 1900000 and n < 2000000) or (n >= 19000000 and n < 20000000) then return true end
+          return orig(self, id, ...)
+        end)
+      end
+      local cad = reqSafe("GameLua.Activity.Commercialize.GamePlay.CommerAvatarDataUtil")
+      if type(cad) == "table" then
+        hookOnce(cad, "_FillVehicleSkinList", "cad_fill", function(orig, self, data, ...)
+          pcall(function()
+            if type(data) == "table" then
+              data.vst_in_battle = data.vst_in_battle or {}
+              local cdt = rawget(_G, "CDataTable")
+              for _, rid in ipairs(st.cachedIds or {}) do
+                if (rid >= 1900000 and rid < 2000000) or (rid >= 19000000 and rid < 20000000) then
+                  local sub = 961
+                  if cdt and cdt.GetTableData then
+                    local okI, ir = pcall(cdt.GetTableData, "Item", rid)
+                    if okI and type(ir) == "table" and tonumber(ir.ItemSubType) then sub = tonumber(ir.ItemSubType) end
+                  end
+                  data.vst_in_battle[sub] = data.vst_in_battle[sub] or {}
+                  local exists = false
+                  for _, v in ipairs(data.vst_in_battle[sub]) do if tonumber(v) == rid then exists = true; break end end
+                  if not exists then table.insert(data.vst_in_battle[sub], rid) end
+                end
+              end
+            end
+          end)
+          return orig(self, data, ...)
+        end)
       end
     end)
   end
