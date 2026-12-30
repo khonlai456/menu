@@ -1324,9 +1324,9 @@ do
     -- Lowercase "head" matches pawn:GetBonePos("head", zeroVec) (victory_elite.lua:3089);
     -- "Head" kept as secondary alias for GetSocketLocation/GetBoneLocation.
     local AIM_BONES_HEAD_FIRST = { "head", "Head", "neck_01", "spine_03", "spine_02", "spine_01", "pelvis" }
-    local AIM_BONES_BODY_FIRST = { "spine_03", "spine_02", "spine_01", "pelvis", "neck_01", "head", "Head" }
+    local AIM_BONES_BODY_FIRST = { "spine_02", "Spine_02", "spine_01", "Spine_01", "spine_03", "Spine_03", "pelvis", "Pelvis" }
     local AIM_BONES_HEAD_ONLY  = { "head", "Head" }
-    local AIM_BONES_BODY_ONLY  = { "spine_03", "spine_02", "spine_01", "pelvis" }
+    local AIM_BONES_BODY_ONLY  = { "spine_02", "Spine_02", "spine_01", "Spine_01", "spine_03", "Spine_03", "pelvis", "Pelvis" }
 
     local _aimV2Ctor, _aimV3Ctor, _aimRotCtor = nil, nil, nil
     local function AimV2(x, y)
@@ -1376,6 +1376,16 @@ do
     end
 
     local _aimZeroVec = nil
+    local function IsValidAimVec(v, compLoc)
+        if not v or type(v.X) ~= "number" or type(v.Y) ~= "number" or type(v.Z) ~= "number" then return false end
+        if v.X ~= v.X or v.Y ~= v.Y or v.Z ~= v.Z then return false end
+        if v.X == 0 and v.Y == 0 and v.Z == 0 then return false end
+        if compLoc and math.abs(v.X - compLoc.X) <= 1.0 and math.abs(v.Y - compLoc.Y) <= 1.0 and math.abs(v.Z - compLoc.Z) <= 1.0 then
+            return false
+        end
+        return true
+    end
+
     local function GetAimBonePos(pawn, boneName)
         if not Valid(pawn) then return nil end
         if not _aimZeroVec then _aimZeroVec = AimV3(0, 0, 0) end
@@ -1393,37 +1403,23 @@ do
                     compLoc = mesh:K2_GetComponentLocation()
                 end
             end)
-            local exists = true
-            pcall(function()
-                if type(mesh.DoesSocketExist) == "function" then
-                    exists = mesh:DoesSocketExist(boneName)
-                elseif type(mesh.GetBoneIndex) == "function" then
-                    exists = (tonumber(mesh:GetBoneIndex(boneName)) or -1) >= 0
+            if type(mesh.GetSocketLocation) == "function" then
+                local ok, loc = pcall(mesh.GetSocketLocation, mesh, boneName)
+                if ok and IsValidAimVec(loc, compLoc) then
+                    return { X = loc.X, Y = loc.Y, Z = loc.Z }
                 end
-            end)
-            if exists ~= false then
-                local loc = nil
-                if type(mesh.GetSocketLocation) == "function" then
-                    local ok, p = pcall(mesh.GetSocketLocation, mesh, boneName)
-                    if ok then loc = p end
-                end
-                if (not loc or (loc.X == 0 and loc.Y == 0 and loc.Z == 0)) and type(mesh.GetBoneLocation) == "function" then
-                    local ok, p = pcall(mesh.GetBoneLocation, mesh, boneName, 0)
-                    if ok then loc = p end
-                end
-                if loc and type(loc.X) == "number" and (loc.X ~= 0 or loc.Y ~= 0 or loc.Z ~= 0) then
-                    if not compLoc or math.abs(loc.X - compLoc.X) > 1.0 or math.abs(loc.Y - compLoc.Y) > 1.0 or math.abs(loc.Z - compLoc.Z) > 1.0 then
-                        return { X = loc.X, Y = loc.Y, Z = loc.Z }
-                    end
+            end
+            if type(mesh.GetBoneLocation) == "function" then
+                local ok, loc = pcall(mesh.GetBoneLocation, mesh, boneName, 0)
+                if ok and IsValidAimVec(loc, compLoc) then
+                    return { X = loc.X, Y = loc.Y, Z = loc.Z }
                 end
             end
         end
         if type(pawn.GetBonePos) == "function" then
             local ok, pos = pcall(pawn.GetBonePos, pawn, boneName, _aimZeroVec)
-            if ok and pos and type(pos.X) == "number" and (pos.X ~= 0 or pos.Y ~= 0 or pos.Z ~= 0) then
-                if not compLoc or math.abs(pos.X - compLoc.X) > 1.0 or math.abs(pos.Y - compLoc.Y) > 1.0 or math.abs(pos.Z - compLoc.Z) > 1.0 then
-                    return { X = pos.X, Y = pos.Y, Z = pos.Z }
-                end
+            if ok and IsValidAimVec(pos, compLoc) then
+                return { X = pos.X, Y = pos.Y, Z = pos.Z }
             end
         end
         return nil
@@ -3498,6 +3494,8 @@ do
             if pov and pov.Location and pov.Rotation then
                 camLoc, camRot, fov = pov.Location, pov.Rotation, tonumber(pov.FOV)
             end
+        end)
+        pcall(function()
             if not camLoc and cm.GetCameraLocation then camLoc = cm:GetCameraLocation() end
             if not camRot and cm.GetCameraRotation then camRot = cm:GetCameraRotation() end
             if not camRot and pc.GetControlRotation then camRot = pc:GetControlRotation() end
@@ -4954,11 +4952,11 @@ do
             local vLbl = NX.poolVehicleLabels[i]; NX.poolVehicleLabels[i] = nil
             exRemoveLabelText(vLbl, true)
         end
-        for i = #NX.lootIcons, 1, -1 do
-            exRemoveImgWidget(NX.lootIcons[i]); NX.lootIcons[i] = nil
+        for k, iw in pairs(NX.lootIcons) do
+            exRemoveImgWidget(iw); NX.lootIcons[k] = nil
         end
-        for i = #NX.throwableIcons, 1, -1 do
-            exRemoveImgWidget(NX.throwableIcons[i]); NX.throwableIcons[i] = nil
+        for k, iw in pairs(NX.throwableIcons) do
+            exRemoveImgWidget(iw); NX.throwableIcons[k] = nil
         end
         NX.poolCanvasKey = nil
     end
@@ -5168,7 +5166,7 @@ do
     end
     _G.RefreshLuckyEggESP = exRefreshLuckyEggCache
 
-    local function exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
+    local function exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc, camBasis)
         local cfg = _G.LexusConfig or {}
         local eggMaxCm = _G.SX_LuckyEggRangeCm and _G.SX_LuckyEggRangeCm() or 10000
         local eggMaxSq = eggMaxCm * eggMaxCm
@@ -5224,7 +5222,7 @@ do
                         if inFront then
                             distM = math.floor(math.sqrt(d2) / 100 + 0.5)
                             eggWorld.X, eggWorld.Y, eggWorld.Z = loc.X, loc.Y, ez
-                            local on, sx, sy = exProjectScreen(pc, eggWorld)
+                            local on, sx, sy = exProjectScreen(pc, eggWorld, camBasis)
                             if on and exSane(sx, sy) then
                                 local okC, xC, yC = exToCanvas(pc, geo, sx, sy)
                                 if okC and xC >= -48 and yC >= -48 and xC <= (cw + 48) and yC <= (ch + 48) then
@@ -5289,7 +5287,7 @@ do
         return false
     end
 
-    local function exRenderVehicles(pc, lp, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
+    local function exRenderVehicles(pc, lp, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc, camBasis)
         local cfg = _G.LexusConfig or {}
         if cfg.VehicleScreenESPEnabled ~= true then
             if next(NX.vehicleLabels) ~= nil or next(NX.vehicles) ~= nil then
@@ -5366,7 +5364,7 @@ do
                             bucket = math.floor(meters / 10) * 10
                             if bucket < 10 then bucket = 10 end
                             vehWorld.X, vehWorld.Y, vehWorld.Z = loc.X, loc.Y, vz
-                            local on, sx, sy = exProjectScreen(pc, vehWorld)
+                            local on, sx, sy = exProjectScreen(pc, vehWorld, camBasis)
                             if on and exSane(sx, sy) then
                                 local okC, xC, yC = exToCanvas(pc, geo, sx, sy)
                                 if okC and xC >= -72 and yC >= -48 and xC <= (cw + 72) and yC <= (ch + 48) then
@@ -5755,8 +5753,8 @@ do
         for key in pairs(NX.labels) do exHidePlayerLabels(key) end
         for _, item in pairs(NX.luckyEggLabels) do exHideLabelText(item) end
         for _, item in pairs(NX.vehicleLabels) do exHideLabelText(item) end
-        for _, item in ipairs(NX.lootIcons) do exHideImgWidget(item) end
-        for _, item in ipairs(NX.throwableIcons) do exHideImgWidget(item) end
+        for _, item in pairs(NX.lootIcons) do exHideImgWidget(item) end
+        for _, item in pairs(NX.throwableIcons) do exHideImgWidget(item) end
     end
 
     local function exIsLocalAlive(lp)
@@ -5804,11 +5802,11 @@ do
         local usePlayerHUD = useSnapLine or useAnyText or useHealthBar or useSkeleton
 
         exCleanupDisabledSubWidgets(useSnapLine, usePlayerName, usePlayerDistance, useWeapon, useHealthBar, useLuckyEgg, useVehicleText, useSkeleton, useNation)
-        if not useLootIcons and #NX.lootIcons > 0 then
-            for i = #NX.lootIcons, 1, -1 do exRemoveImgWidget(NX.lootIcons[i]); NX.lootIcons[i] = nil end
+        if not useLootIcons and next(NX.lootIcons) ~= nil then
+            for k, iw in pairs(NX.lootIcons) do exRemoveImgWidget(iw); NX.lootIcons[k] = nil end
         end
-        if not useThrowableIcons and #NX.throwableIcons > 0 then
-            for i = #NX.throwableIcons, 1, -1 do exRemoveImgWidget(NX.throwableIcons[i]); NX.throwableIcons[i] = nil end
+        if not useThrowableIcons and next(NX.throwableIcons) ~= nil then
+            for k, iw in pairs(NX.throwableIcons) do exRemoveImgWidget(iw); NX.throwableIcons[k] = nil end
         end
 
         if not _G._NativeESPTimerOwner then return end
@@ -6056,28 +6054,32 @@ do
         end
         if useLootIcons then
             local used = 0
+            local vw, vh = NX.vpW or 1920, NX.vpH or 1080
             for _, data in pairs(_G.ActiveLootAttached or {}) do
                 local actor = data and data.actor
                 local def = data and data.def
                 if Valid(actor) and def and cfg[def.catKey] == true then
                     local loc = VehicleActorLocation(actor)
                     if loc and type(loc.X) == "number" then
-                        world.X, world.Y, world.Z = loc.X, loc.Y, loc.Z + 18.0
-                        local onScr, sx, sy = exProjectScreen(pc, world, camBasis)
-                        if onScr then
-                            local okC, cx, cy = exToCanvas(pc, geo, sx, sy)
-                            if okC then
-                                used = used + 1
-                                local iw = NX.lootIcons[used]
-                                if iw and (iw.canvas ~= canvas or not Valid(iw.w) or not Valid(iw.slot)) then
-                                    exRemoveImgWidget(iw); iw = nil; NX.lootIcons[used] = nil
-                                end
-                                if not iw then iw = exCreateImgWidget(canvas); NX.lootIcons[used] = iw end
-                                if iw then
-                                    local wid = def.itemIds and def.itemIds[1]
-                                    local wtex = wid and _G.MWIconTexture and _G.MWIconTexture("typ_w_" .. tostring(exTYPWeaponSlot(wid))) or nil
-                                    if not exPlaceImgPath(iw, wtex, def.icon, cx - 12.0, cy - 12.0, 24.0, 24.0, exCol(1, 1, 1, 1), "LOOT_" .. tostring(def.id or "")) then
-                                        exHideImgWidget(iw)
+                        local lz = loc.Z + 18.0
+                        if (not fwdX or not refLoc or exIsInFront(refLoc, fwdX, fwdY, fwdZ, loc.X, loc.Y, lz)) then
+                            world.X, world.Y, world.Z = loc.X, loc.Y, lz
+                            local onScr, sx, sy = exProjectScreen(pc, world, camBasis)
+                            if onScr and sx >= -48 and sy >= -48 and sx <= vw + 48 and sy <= vh + 48 then
+                                local okC, cx, cy = exToCanvas(pc, geo, sx, sy)
+                                if okC then
+                                    used = used + 1
+                                    local iw = NX.lootIcons[used]
+                                    if iw and (iw.canvas ~= canvas or not Valid(iw.w) or not Valid(iw.slot)) then
+                                        exRemoveImgWidget(iw); iw = nil; NX.lootIcons[used] = nil
+                                    end
+                                    if not iw then iw = exCreateImgWidget(canvas); NX.lootIcons[used] = iw end
+                                    if iw then
+                                        local wid = def.itemIds and def.itemIds[1]
+                                        local wtex = wid and _G.MWIconTexture and _G.MWIconTexture("typ_w_" .. tostring(exTYPWeaponSlot(wid))) or nil
+                                        if not exPlaceImgPath(iw, wtex, def.icon, cx - 12.0, cy - 12.0, 24.0, 24.0, exCol(1, 1, 1, 1), "LOOT_" .. tostring(def.id or "")) then
+                                            exHideImgWidget(iw)
+                                        end
                                     end
                                 end
                             end
@@ -6085,32 +6087,38 @@ do
                     end
                 end
             end
-            for k = used + 1, #NX.lootIcons do exHideImgWidget(NX.lootIcons[k]) end
+            for k, iw in pairs(NX.lootIcons) do
+                if type(k) == "number" and k > used then exHideImgWidget(iw) end
+            end
         end
         if useThrowableIcons then
             local used = 0
+            local vw, vh = NX.vpW or 1920, NX.vpH or 1080
             for _, data in pairs(_G.ActiveThrowableMarks or {}) do
                 local actor = data and data.actor
                 if Valid(actor) then
                     local loc = VehicleActorLocation(actor)
                     if loc and type(loc.X) == "number" then
-                        world.X, world.Y, world.Z = loc.X, loc.Y, loc.Z + 12.0
-                        local onScr, sx, sy = exProjectScreen(pc, world, camBasis)
-                        if onScr then
-                            local okC, cx, cy = exToCanvas(pc, geo, sx, sy)
-                            if okC then
-                                used = used + 1
-                                local iw = NX.throwableIcons[used]
-                                if iw and (iw.canvas ~= canvas or not Valid(iw.w) or not Valid(iw.slot)) then
-                                    exRemoveImgWidget(iw); iw = nil; NX.throwableIcons[used] = nil
-                                end
-                                if not iw then iw = exCreateImgWidget(canvas); NX.throwableIcons[used] = iw end
-                                if iw then
-                                    local iconPath = data.isMolotov
-                                        and "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb"
-                                        or "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Shoulei.Icon_WEP_Shoulei"
-                                    if not exPlaceImgPath(iw, nil, iconPath, cx - 14.0, cy - 14.0, 28.0, 28.0, exCol(1, 1, 1, 1), data.isMolotov and "TH_MOL" or "TH_FRAG") then
-                                        exHideImgWidget(iw)
+                        local tz = loc.Z + 12.0
+                        if (not fwdX or not refLoc or exIsInFront(refLoc, fwdX, fwdY, fwdZ, loc.X, loc.Y, tz)) then
+                            world.X, world.Y, world.Z = loc.X, loc.Y, tz
+                            local onScr, sx, sy = exProjectScreen(pc, world, camBasis)
+                            if onScr and sx >= -48 and sy >= -48 and sx <= vw + 48 and sy <= vh + 48 then
+                                local okC, cx, cy = exToCanvas(pc, geo, sx, sy)
+                                if okC then
+                                    used = used + 1
+                                    local iw = NX.throwableIcons[used]
+                                    if iw and (iw.canvas ~= canvas or not Valid(iw.w) or not Valid(iw.slot)) then
+                                        exRemoveImgWidget(iw); iw = nil; NX.throwableIcons[used] = nil
+                                    end
+                                    if not iw then iw = exCreateImgWidget(canvas); NX.throwableIcons[used] = iw end
+                                    if iw then
+                                        local iconPath = data.isMolotov
+                                            and "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_FireBomb.Icon_WEP_FireBomb"
+                                            or "/Game/Arts/UI/TableIcons/ItemIcon/Weapon/Icon_WEP_Shoulei.Icon_WEP_Shoulei"
+                                        if not exPlaceImgPath(iw, nil, iconPath, cx - 14.0, cy - 14.0, 28.0, 28.0, exCol(1, 1, 1, 1), data.isMolotov and "TH_MOL" or "TH_FRAG") then
+                                            exHideImgWidget(iw)
+                                        end
                                     end
                                 end
                             end
@@ -6118,13 +6126,15 @@ do
                     end
                 end
             end
-            for k = used + 1, #NX.throwableIcons do exHideImgWidget(NX.throwableIcons[k]) end
+            for k, iw in pairs(NX.throwableIcons) do
+                if type(k) == "number" and k > used then exHideImgWidget(iw) end
+            end
         end
         if useLuckyEgg then
-            exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
+            exRenderLuckyEggs(pc, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc, camBasis)
         end
         if useVehicleText then
-            exRenderVehicles(pc, lp, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc)
+            exRenderVehicles(pc, lp, myLoc, canvas, geo, now, fwdX, fwdY, fwdZ, refLoc, camBasis)
         end
     end
 
@@ -12845,8 +12855,10 @@ _G._SXSearchPage = _G._SXSearchPage or 1
     end
 
     local SUBTYPE_TO_ATTR_POS = {
-        [101] = 1, [102] = 2, [103] = 3, [104] = 4, [105] = 5, [106] = 6,
-        [108] = 8, [109] = 9, [110] = 10, [117] = 17, [118] = 18, [204] = 104,
+        [400] = 9,  [401] = 1,  [402] = 2,  [403] = 3,  [404] = 4,  [405] = 5,
+        [406] = 10, [407] = 6,  [450] = 17, [451] = 18, [452] = 8,
+        [101] = 1,  [102] = 2,  [103] = 3,  [104] = 4,  [105] = 5,  [106] = 6,
+        [108] = 8,  [109] = 9,  [110] = 10, [117] = 17, [118] = 18, [204] = 104,
     }
 
     function _G._SXCaptureWardrobeSnap()
@@ -13328,7 +13340,11 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             _G._SXOrigSlotOwner = Character
             _G._SXOrigSlotItems = {}
             local snap = _G._SXWardrobeSnap
-            if snap and snap.outfit and snap.outfit.Wear and snap.outfit.Wear[9] then
+            local hasBodyWear = snap and snap.outfit and (
+                (snap.outfit.Suit or 0) > 0
+                or (snap.outfit.Wear and (snap.outfit.Wear[3] or snap.outfit.Wear[4] or snap.outfit.Wear[5] or snap.outfit.Wear[17] or snap.outfit.Wear[18]))
+            )
+            if hasBodyWear and snap.outfit.Wear and snap.outfit.Wear[9] then
                 local headId = tonumber(snap.outfit.Wear[9][1]) or 0
                 if headId > 0 then
                     if avComp.InitDefaultAvatarByResID then
@@ -13416,7 +13432,6 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             if newSd then
                 pcall(function() newSd.SlotID = slotId; newSd.ItemID = 0; newSd.ItemId = 0; newSd.OperationType = 0; newSd.FakeItemID = 0 end)
                 if SlotSyncData.Add then pcall(function() SlotSyncData:Add(newSd) end) end
-                if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(newSd) end) end
             end
             existingSlots[slotId] = true
         end
@@ -13517,7 +13532,8 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                             if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(slotData) end) end
                             anyChanged = true
                             if sId == cs.ClothesEquipemtSlot then
-                                table.insert(reinforceWear, { pos = 3, res = applyItemId, color = 0, pattern = 0 })
+                                local cw = map.WearSlots and map.WearSlots[sId]
+                                table.insert(reinforceWear, { pos = 3, res = applyItemId, color = cw and cw.color or 0, pattern = cw and cw.pattern or 0 })
                             elseif sId == cs.HelmetEquipemtSlot or sId == cs.BackpackEquipemtSlot then
                                 table.insert(reinforceWear, { res = applyItemId, color = 0, pattern = 0 })
                             end
@@ -13567,6 +13583,9 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             for _, w in ipairs(reinforceWear) do
                 CallAvatarEquipAPIs(avComp, w.res, w.color, w.pattern)
             end
+            local sexVal = _G._SXWardrobeSnap and tonumber(_G._SXWardrobeSnap.sex) or 0
+            pcall(function() netAv.Gender = sexVal end)
+            if avComp.SetAvatarGender then pcall(function() avComp:SetAvatarGender(sexVal) end) end
             TriggerAvatarRep(avComp)
         end
         avState.cfgVer = cfgVer
