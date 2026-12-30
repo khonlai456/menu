@@ -1734,8 +1734,9 @@ do
             local dz = aimZ - camLoc.Z
             local horiz = math.sqrt(dx * dx + dy * dy)
             if horiz < 0.001 and math.abs(dz) < 0.001 then return end
-            targetYaw = math.deg(math.atan(dy, dx))
-            targetPitch = math.deg(math.atan(dz, horiz))
+            local atanFn = math.atan2 or math.atan
+            targetYaw = math.deg(atanFn(dy, dx))
+            targetPitch = math.deg(atanFn(dz, horiz))
         end
 
         local baseRot = camRot or ctrlRot
@@ -13355,7 +13356,7 @@ local function StartMatchFeatures(pc, pawn)
     if _G.LexusConfig.ESP_All then
         StartESPTimers(pc)
     end
-    if (_G.LexusConfig.SnapLineEnabled or _G.LexusConfig.Loot_Cat_LuckyEgg or _G.LexusConfig.VehicleScreenESPEnabled or _G.LexusConfig.ESP_All) and _G.SyncNativeESPRuntime then
+    if (_G.LexusConfig.AimAssistEnabled or _G.LexusConfig.SnapLineEnabled or _G.LexusConfig.Loot_Cat_LuckyEgg or _G.LexusConfig.VehicleScreenESPEnabled or _G.LexusConfig.ESP_All) and _G.SyncNativeESPRuntime then
         pcall(_G.SyncNativeESPRuntime, pc)
     end
 
@@ -15105,9 +15106,6 @@ do
             function(val)
                 _G.LexusConfig.CheckToEnabled = val
                 if _G.FpsButton and _G.FpsButton.SyncCounter then pcall(_G.FpsButton.SyncCounter) end
-                MarkDirty(false)
-            end
-        )
                 MarkDirty(false)
             end
         )
