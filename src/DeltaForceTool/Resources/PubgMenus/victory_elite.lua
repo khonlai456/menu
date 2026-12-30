@@ -13874,6 +13874,8 @@ do
         local st = _G._SecureXCounterState
         local isMatch = _G.MWHud and (_G.MWHud.scene == "match")
         local cfg = _G.LexusConfig
+        local ct = _G._VictoryCheckTo
+        local ctOn = (cfg == nil or cfg.CheckToEnabled ~= false) and type(ct) == "table"
         local showCounter = isMatch and cfg and cfg.ESP_All and cfg.EnemyCounterEnabled and st and st.active and st.text
         local wantText, colTag
         if showCounter then
@@ -13889,6 +13891,20 @@ do
             wantText = F.Label or "VICTORY VIP"
             colTag = "menu"
         end
+        if ctOn and isMatch then
+            local specs = tonumber(ct.spectators) or 0
+            local reps = tonumber(ct.reports) or 0
+            if ct.hawkeye then
+                wantText = wantText .. " | TUAN TRA"
+                colTag = "danger"
+            elseif reps > 0 then
+                wantText = wantText .. " | TO:" .. tostring(reps)
+                colTag = "danger"
+            elseif specs > 0 then
+                wantText = wantText .. " | XEM:" .. tostring(specs)
+                if colTag == "clear" or colTag == "menu" then colTag = "bot" end
+            end
+        end
         if wantText ~= F.lastText then
             F.lastText = wantText
             pcall(function() F.txt:SetText(wantText) end)
@@ -13897,6 +13913,54 @@ do
             F.lastColTag = colTag
             local c = (F.Colors and F.Colors[colTag]) or { 1, 1, 1, 1 }
             pcall(function() F.txt:SetColorAndOpacity(LMslate(c)) end)
+        end
+        -- Floating Check-To alert toast below top pill
+        local showToast = ctOn and ct.toastText and (os.clock() < (ct.toastUntil or 0))
+        if showToast and _G.MWHud and _G.MWHud.canvas and Valid(_G.MWHud.canvas) then
+            local canvas = _G.MWHud.canvas
+            local VIS = GetVisEnum()
+            if not (F.toastBg and Valid(F.toastBg)) then
+                local bg = NewUMGObj("/Script/UMG.Border", canvas)
+                local tx = NewUMGObj("/Script/UMG.TextBlock", canvas)
+                if bg and tx then
+                    pcall(function()
+                        bg:SetBrushColor(LMcol({ 0.45, 0.06, 0.08, 0.92 }))
+                        bg:SetWidgetVisibility(VIS.HitTestInvisible)
+                        local s1 = canvas:AddChildToCanvas(bg)
+                        local x0, y0, w, h = F.PillRect(GetActivePlayerController())
+                        if s1 and x0 then
+                            s1:SetAutoSize(false)
+                            s1:SetPosition(MakeV2(x0 - 40, y0 + h + 6))
+                            s1:SetSize(MakeV2(w + 80, 26))
+                            s1:SetZOrder(505)
+                        end
+                        tx:SetColorAndOpacity(LMslate({ 1, 0.92, 0.92, 1 }))
+                        tx:SetWidgetVisibility(VIS.HitTestInvisible)
+                        local f = tx.Font; if f then f.Size = 13; tx.Font = f end
+                        local s2 = canvas:AddChildToCanvas(tx)
+                        if s2 and x0 then
+                            s2:SetAutoSize(true)
+                            s2:SetPosition(MakeV2(x0 + w * 0.5, y0 + h + 19))
+                            s2:SetAlignment(MakeV2(0.5, 0.5))
+                            s2:SetZOrder(506)
+                        end
+                        F.toastBg, F.toastTxt = bg, tx
+                    end)
+                end
+            end
+            if F.toastBg and Valid(F.toastBg) and F.toastTxt and Valid(F.toastTxt) then
+                pcall(function()
+                    F.toastBg:SetWidgetVisibility(VIS.HitTestInvisible)
+                    F.toastTxt:SetWidgetVisibility(VIS.HitTestInvisible)
+                    F.toastTxt:SetText(tostring(ct.toastText))
+                end)
+            end
+        elseif F.toastBg and Valid(F.toastBg) then
+            local VIS = GetVisEnum()
+            pcall(function()
+                F.toastBg:SetWidgetVisibility(VIS.Collapsed)
+                if F.toastTxt and Valid(F.toastTxt) then F.toastTxt:SetWidgetVisibility(VIS.Collapsed) end
+            end)
         end
     end
 
@@ -14451,6 +14515,17 @@ do
                 MarkDirty(false)
             end
         )
+        tog("CheckToEnabled", "Check Tố & Cảnh Báo Người Xem (Realtime)",
+            function() return _G.LexusConfig.CheckToEnabled ~= false end,
+            function(val)
+                _G.LexusConfig.CheckToEnabled = val
+                if _G.FpsButton and _G.FpsButton.SyncCounter then pcall(_G.FpsButton.SyncCounter) end
+                MarkDirty(false)
+            end
+        )
+                MarkDirty(false)
+            end
+        )
 
         tog("iPadViewEnabled", "Góc Nhìn iPad (Mở Rộng)",
             function() return _G.LexusConfig.iPadViewEnabled == true end,
@@ -14801,7 +14876,7 @@ do
     LM.Layout = {
         { name = "Hiển Thị", icon = "ic_visuals", tabs = {
             { title = "Người Chơi",  rowH = 35, keys = { "_title:Điều Khiển ESP Người Chơi", "ESP_All", "PlayerESPOpacity", "BoxESPEnabled", "PlayerNameESPEnabled", "PlayerDistanceESPEnabled", "PlayerWeaponESPEnabled", "PlayerHealthBarEnabled", "EnemyCounterEnabled", "SnapLineEnabled", "SnapLineOpacity", "RearEnemyAlertEnabled", "WallHackEnabled", "_title:Hiển Thị Xuyên Tường", "WallHackGlowEnabled", "WallHackGlowMode", "GlowIntensity", "ColorEnemyWHVis", "ColorEnemyWHOcc" } },
-            { title = "Cảnh Báo",  keys = { "_title:Cảnh Báo Nguy Hiểm", "GrenadeAlertEnabled", "MolotovAlertEnabled" } },
+            { title = "Cảnh Báo",  keys = { "_title:Cảnh Báo Nguy Hiểm", "GrenadeAlertEnabled", "MolotovAlertEnabled", "_title:Check Tố & Theo Dõi (Realtime)", "CheckToEnabled", "_checkto:log", "_btn_checkto:clear" } },
             { title = "Góc Nhìn",    keys = { "_title:Góc Nhìn iPad (FOV)", "iPadViewEnabled", "iPadViewFOV", "_title:Môi Trường", "NoGrassEnabled", "NoFogEnabled" } },
             { title = "Xe Cộ", keys = { "_title:Hiển Thị Xe (400m)", "VehicleScreenESPEnabled", "VehicleTextOpacity", "_title:Loại Xe", "VehicleESP_UAZ_Enabled", "VehicleESP_Dacia_Enabled", "VehicleESP_CoupeRB_Enabled", "VehicleESP_Mirado_Enabled", "VehicleESP_Buggy_Enabled", "VehicleESP_MonsterTruck_Enabled", "VehicleESP_Roadster_Enabled", "VehicleESP_Other_Enabled" } },
             { title = "Vật Phẩm",    keys = { "_title:Phạm Vi Quét Vật Phẩm", "LootDistance", "_title:Danh Mục Vật Phẩm", "Loot_Cat_AirDrop", "Loot_Cat_AR", "Loot_Cat_Snipers", "Loot_Cat_SMG", "Loot_Cat_Shotguns", "Loot_Cat_Gear", "Loot_Cat_Scopes", "Loot_Cat_Throwables", "_title:ESP Trứng May Mắn", "Loot_Cat_LuckyEgg", "LuckyEggDistance" } },
@@ -15044,6 +15119,41 @@ do
         { "Giữ Nhiệt Độ", "Đặt FPS khớp màn hình và bật Giảm Giật Lag để máy mát." },
         { "Lưu Cấu Hình", "Đã chặn telemetry thiết bị; bấm Lưu Cài Đặt sau khi chỉnh." },
     }
+
+    function LM.RenderCheckTo(x, y, f)
+        f = f or 1
+        local ct = _G._VictoryCheckTo or { spectators = 0, reports = 0, hawkeye = false, logs = {} }
+        local cw = (LM.CW or 780) * f
+        local statusTxt = "TRẠNG THÁI: AN TOÀN"
+        local accentCol = { 0.18, 0.85, 0.45, 1.0 }
+        if ct.hawkeye then
+            statusTxt = "CẢNH BÁO: CÓ TUẦN TRA VIÊN (HAWKEYE)"
+            accentCol = { 1.0, 0.25, 0.25, 1.0 }
+        elseif (ct.reports or 0) > 0 then
+            statusTxt = "CẢNH BÁO: PHÁT HIỆN TÍN HIỆU TỐ / UY TÍN (" .. tostring(ct.reports) .. ")"
+            accentCol = { 1.0, 0.25, 0.25, 1.0 }
+        elseif (ct.spectators or 0) > 0 then
+            statusTxt = "CHÚ Ý: CÓ " .. tostring(ct.spectators) .. " NGƯỜI ĐANG XEM"
+            accentCol = { 1.0, 0.78, 0.18, 1.0 }
+        end
+        local logCount = math.min(5, #(ct.logs or {}))
+        local boxH = (74 + math.max(1, logCount) * 24) * f
+        LM.Rect(x, y, cw, boxH, { 16/255, 23/255, 29/255, 0.96 }, 4, LM.content)
+        LM.Rect(x, y, 4 * f, boxH, accentCol, 5, LM.content)
+        LM.Text(statusTxt, x + 16 * f, y + 18 * f, 16 * f, accentCol, 0, 0.5, 6, LM.content)
+        local summary = string.format("Người xem: %d   |   Tín hiệu tố: %d   |   Tuần tra: %s",
+            tonumber(ct.spectators) or 0, tonumber(ct.reports) or 0, ct.hawkeye and "CÓ" or "Không")
+        LM.Text(summary, x + 16 * f, y + 44 * f, 14.5 * f, LM.C.rowText, 0, 0.5, 6, LM.content)
+        local ly = y + 70 * f
+        if logCount == 0 then
+            LM.Text("Chưa ghi nhận tín hiệu tố cáo hay tuần tra nào.", x + 16 * f, ly, 14 * f, LM.C.tabText, 0, 0.5, 6, LM.content)
+        else
+            for i = 1, logCount do
+                LM.Text(tostring(ct.logs[i]), x + 16 * f, ly + (i - 1) * 24 * f, 13.5 * f, LM.C.tabText, 0, 0.5, 6, LM.content)
+            end
+        end
+        return y + boxH + 10 * f
+    end
 
     function LM.RenderRules(x, y, f)
         f = f or 1
@@ -15797,6 +15907,28 @@ do
             elseif key:sub(1, 7) == "_rules:" then
                 flushSliders()
                 y = LM.RenderRules(x, y, f)
+            elseif key == "_checkto:log" then
+                flushSliders()
+                y = LM.RenderCheckTo(x, y, f)
+            elseif key == "_btn_checkto:clear" then
+                flushSliders()
+                y = y + 6 * f
+                local pw, ph, rh = 240 * f, 34 * f, 40 * f
+                LM.Rect(x, y, pw, ph, { 26/255, 35/255, 43/255, 0.96 }, 5, LM.content)
+                LM.Rect(x, y, 3 * f, ph, LM.C.cyan, 6, LM.content)
+                LM.Text("Xóa Log Check Tố", x + pw * 0.5, y + ph * 0.5, 16 * f, LM.C.rowText, 0.5, 0.5, 7, LM.content)
+                LM.Button(x, y, pw, ph, 10, LM.content, function()
+                    if _G._VictoryCheckTo then
+                        _G._VictoryCheckTo.reports = 0
+                        _G._VictoryCheckTo.hawkeye = false
+                        _G._VictoryCheckTo.logs = {}
+                        _G._VictoryCheckTo.toastText = nil
+                        _G._VictoryCheckTo.toastUntil = 0
+                    end
+                    if _G.FpsButton and _G.FpsButton.SyncCounter then pcall(_G.FpsButton.SyncCounter) end
+                    LM.BuildContent()
+                end)
+                y = y + rh
             elseif key:sub(1, 10) == "_btn_pair:" then
                 flushSliders()
                 local leftSpec, rightSpec = key:sub(11):match("^(.-)::(.*)$")
@@ -16563,12 +16695,43 @@ if SecureXIsInMatch() ~= false then
 end
 CoordinatorTick()
 
--- === Integrated Anti-Ban / Bypass Module (Clean Lua Layer v2) ===
+-- === Integrated Anti-Ban / Bypass Module + Check To Monitor (Clean Lua Layer v2) ===
 pcall(function()
   local noop = function() end
   local retFalse = function() return false end
   local retTrue = function() return true end
   local retEmpty = function() return "" end
+
+  _G._VictoryCheckTo = _G._VictoryCheckTo or {
+    spectators = 0,
+    reports = 0,
+    hawkeye = false,
+    logs = {},
+    toastText = nil,
+    toastUntil = 0,
+    lastSpecPoll = 0,
+  }
+  local function pushCheckTo(kind, msg)
+    local ct = _G._VictoryCheckTo
+    if not ct then return end
+    local stamp = os and os.date and os.date("%H:%M:%S") or "00:00:00"
+    local line = string.format("[%s] %s", tostring(stamp), tostring(msg))
+    table.insert(ct.logs, 1, line)
+    while #ct.logs > 8 do table.remove(ct.logs) end
+    if kind == "report" then
+      ct.reports = (ct.reports or 0) + 1
+      ct.toastText = "CANH BAO: " .. tostring(msg)
+      ct.toastUntil = os.clock() + 5.0
+    elseif kind == "hawkeye" then
+      ct.hawkeye = true
+      ct.toastText = "CANH BAO TUAN TRA: " .. tostring(msg)
+      ct.toastUntil = os.clock() + 6.0
+    elseif kind == "spec" then
+      ct.toastText = tostring(msg)
+      ct.toastUntil = os.clock() + 4.0
+    end
+    if _G.FpsButton and _G.FpsButton.SyncCounter then pcall(_G.FpsButton.SyncCounter) end
+  end
 
   -- 1. NetUtil report packet filter (keeps TSS/Hades/Zeus heartbeats intact)
   local blocked = {
@@ -16619,7 +16782,10 @@ pcall(function()
     if type(oRecv) == "function" then
       local keyRecv = _G.NetUtil.OnRecvPacket and "OnRecvPacket" or "DispatchPacket"
       _G.NetUtil[keyRecv] = function(name, ...)
-        if blockedRecv[name] then return nil end
+        if blockedRecv[name] then
+          pushCheckTo("report", "Gói cảnh báo: " .. tostring(name))
+          return nil
+        end
         return oRecv(name, ...)
       end
     end
@@ -16708,12 +16874,16 @@ pcall(function()
       -- HawkEye Patrol
       if _G.ClientHawkEyePatrolSubsystem then
         for _, fnName in ipairs({
-          "_OnHawkSync", "_OnHawkReportSuccess", "_OnRecvInspectorBroadcastCount",
+          "_OnHawkSync", "_OnHawkReportSuccess",
           "ReportCheat", "RequestImprison", "SendReportTLog",
           "_CollectBeWatchedPlayerInfo", "_OnPlayerKilledOtherPlayer",
           "InitHawkEyePatrolSubsystem"
         }) do
           _G.ClientHawkEyePatrolSubsystem[fnName] = noop
+        end
+        _G.ClientHawkEyePatrolSubsystem._OnRecvInspectorBroadcastCount = function(_, cnt)
+          local n = tonumber(cnt) or 1
+          if n > 0 then pushCheckTo("hawkeye", "Phát hiện Tuần Tra Viên (" .. tostring(n) .. ")") end
         end
         _G.ClientHawkEyePatrolSubsystem.IsDuringHawkEyePatrol = retFalse
         _G.ClientHawkEyePatrolSubsystem.CheckShowReportedTips = retFalse
@@ -16913,6 +17083,33 @@ pcall(function()
     ticker.AddTimerLoop(2.0, function()
       if _G.__GTR_BypassTicker ~= tok then return end
       applyLuaBypass()
+      pcall(function()
+        local ct = _G._VictoryCheckTo
+        if not ct then return end
+        local pc = (slua_GameFrontendHUD and slua_GameFrontendHUD.GetPlayerController and slua_GameFrontendHUD:GetPlayerController())
+          or (GameplayData and GameplayData.GetPlayerController and GameplayData.GetPlayerController())
+        local pawn = pc and (pc.Pawn or (pc.K2_GetPawn and pc:K2_GetPawn())) or nil
+        local ps = (pawn and pawn.PlayerState) or (pc and pc.PlayerState) or nil
+        local spec = 0
+        for _, obj in ipairs({ pawn, ps }) do
+          if obj and slua and slua.isValid and slua.isValid(obj) then
+            local v = tonumber(obj.SpectateCount or obj.WatchNum or obj.ObserverNum or obj.SpectatorNum)
+            if not v and type(obj.GetSpectatorNum) == "function" then v = tonumber(obj:GetSpectatorNum()) end
+            if v and v > spec then spec = v end
+          end
+        end
+        if spec ~= ct.spectators then
+          local prev = ct.spectators or 0
+          ct.spectators = spec
+          if spec > prev then
+            pushCheckTo("spec", "Co " .. tostring(spec) .. " nguoi dang xem")
+          elseif _G.FpsButton and _G.FpsButton.SyncCounter then
+            pcall(_G.FpsButton.SyncCounter)
+          end
+        elseif _G.FpsButton and _G.FpsButton.SyncCounter and ct.toastUntil and os.clock() >= ct.toastUntil then
+          pcall(_G.FpsButton.SyncCounter)
+        end
+      end)
     end, -1, 2.0)
   end
 end)
