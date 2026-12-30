@@ -12424,7 +12424,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         return targetIdx > 1
     end
 
-    _G._SXWardrobeSnap = _G._SXWardrobeSnap or { outfit = { ExtraSlots = {} }, weapons = {}, vehicles = {}, hasAny = false }
+    _G._SXWardrobeSnap = _G._SXWardrobeSnap or { outfit = { Wear = {}, ExtraSlots = {} }, weapons = {}, vehicles = {}, knapsack = {}, throw = {}, hasAny = false }
 
     local function _SXResolveSynId(id)
         local n = tonumber(id) or 0
@@ -12444,26 +12444,162 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         return n
     end
 
+    local ATTR_POS_TO_ENUM = {
+        [1]   = "EAvatarSlotType_HatEquipemtSlot",
+        [2]   = "EAvatarSlotType_FaceEquipemtSlot",
+        [3]   = "EAvatarSlotType_ClothesEquipemtSlot",
+        [4]   = "EAvatarSlotType_PantsEquipemtSlot",
+        [5]   = "EAvatarSlotType_ShoesEquipemtSlot",
+        [6]   = "EAvatarSlotType_GlassEquipemtSlot",
+        [8]   = "EAvatarSlotType_GlovesSlot",
+        [9]   = "EAvatarSlotType_HeadEquipemtSlot",
+        [10]  = "EAvatarSlotType_HairEquipemtSlot",
+        [17]  = "EAvatarSlotType_UnderClothSlot",
+        [18]  = "EAvatarSlotType_UnderPantsSlot",
+        [104] = "EAvatarSlotType_BeardEquipemtSlot",
+    }
+
+    local _slotIdByResCache = {}
+    local function ResolveWearSlotID(avComp, resId, attrPos)
+        resId = tonumber(resId) or 0
+        if resId <= 0 then return 0 end
+        if _slotIdByResCache[resId] and _slotIdByResCache[resId] > 0 then
+            return _slotIdByResCache[resId]
+        end
+        local slotId = 0
+        if Valid(avComp) and avComp.MakeAvatarTableData then
+            local ok, tbl = pcall(function()
+                return avComp:MakeAvatarTableData({ Type = 4, TypeSpecificID = resId })
+            end)
+            if ok and tbl and tonumber(tbl.SlotID) and tonumber(tbl.SlotID) > 0 then
+                slotId = tonumber(tbl.SlotID)
+            end
+        end
+        if slotId <= 0 and attrPos and ATTR_POS_TO_ENUM[attrPos] then
+            local okE, e = pcall(import, "EAvatarSlotType")
+            if okE and e and tonumber(e[ATTR_POS_TO_ENUM[attrPos]]) then
+                slotId = tonumber(e[ATTR_POS_TO_ENUM[attrPos]])
+            end
+        end
+        if slotId > 0 then _slotIdByResCache[resId] = slotId end
+        return slotId
+    end
+
+    local function ResolveBackpackMappingLv(skinId, level)
+        skinId = tonumber(skinId) or 0
+        if skinId <= 0 then return 0 end
+        local cdt = rawget(_G, "CDataTable")
+        if cdt and type(cdt.GetTableData) == "function" then
+            local ok, row = pcall(cdt.GetTableData, "BackpackMapping", skinId)
+            if ok and row then
+                local v = tonumber(row["SkinItemIDLv" .. tostring(level or 3)]) or 0
+                if v > 0 then return v end
+            end
+        end
+        return skinId
+    end
+
+    local function CallAvatarEquipAPIs(avComp, resId, color, pattern)
+        if not Valid(avComp) or not resId or resId <= 0 then return false end
+        pcall(function()
+            if avComp.bAutonomousLoadRes ~= nil then avComp.bAutonomousLoadRes = true end
+        end)
+        local okAny = false
+        local defFn = rawget(_G, "FItemDefineID") or rawget(_G, "/Script/Basic.ItemDefineID")
+        local custFn = rawget(_G, "FAvatarCustom")
+        local defCustFn = rawget(_G, "FAvatarCustomDefault")
+        local custType = nil
+        pcall(function() custType = import("EAvatarCustomType") end)
+        local charType = (custType and tonumber(custType.AvatarCustomCharacter)) or 0
+
+        if type(defFn) == "function" and avComp.HandleEquipItem then
+            local okD, defId = pcall(defFn, 4, resId)
+            if okD and defId then
+                local custom = nil
+                if type(custFn) == "function" then
+                    local okC, c = pcall(custFn, charType, resId, color or 0, pattern or 0, 0, 0)
+                    if okC then custom = c end
+                end
+                if not custom and type(defCustFn) == "function" then
+                    local okC2, c2 = pcall(defCustFn)
+                    if okC2 then custom = c2 end
+                end
+                local okE, r = pcall(function() return avComp:HandleEquipItem(defId, custom) end)
+                if okE and r ~= false then okAny = true end
+            end
+        end
+        if avComp.PutOnCustomEquipmentByID then
+            local okE, r = pcall(function() return avComp:PutOnCustomEquipmentByID(resId, nil) end)
+            if okE and r ~= false then okAny = true end
+        end
+        if avComp.PutOnEquipmentByResID then
+            local okE, r = pcall(function() return avComp:PutOnEquipmentByResID(resId, nil) end)
+            if okE and r ~= false then okAny = true end
+            local okE2, r2 = pcall(function() return avComp:PutOnEquipmentByResID(resId, { ItemID = resId }) end)
+            if okE2 and r2 ~= false then okAny = true end
+        end
+        return okAny
+    end
+
+    local function TriggerAvatarRep(avComp)
+        if not Valid(avComp) then return end
+        if avComp.OnRep_BodySlotStateChangedInternal then
+            pcall(function() avComp:OnRep_BodySlotStateChangedInternal() end)
+        end
+        if avComp.OnRep_BodySlotStateChanged then
+            pcall(function() avComp:OnRep_BodySlotStateChanged() end)
+        end
+    end
+
     function _G._SXCaptureWardrobeSnap()
         local gs = rawget(_G, "GameStatus")
         if gs and type(gs.IsInLobbyOrMainCity) == "function" then
             local okL, inLobby = pcall(gs.IsInLobbyOrMainCity)
             if okL and inLobby == false then return false end
         end
-        local snap = { outfit = { ExtraSlots = {} }, weapons = {}, vehicles = {}, hasAny = false }
-        local cs = _G.CustSlotType
+        local snap = {
+            outfit = { Wear = {} },
+            weapons = {},
+            vehicles = {},
+            knapsack = {},
+            throw = {},
+            sex = 0,
+            useRolewear = 9,
+            hasAny = false,
+        }
         local dm = rawget(_G, "DataMgr")
-        local ATTR_TO_CUST = cs and {
-            [1] = 1, [2] = 2, [3] = cs.ClothesEquipemtSlot, [4] = 4, [5] = 5,
-            [6] = 6, [8] = cs.ParachuteEquipemtSlot, [9] = 9, [10] = 10, [17] = 17, [18] = 18
-        } or {}
+        if type(dm) == "table" and type(dm.roleData) == "table" then
+            local g = (tonumber(dm.roleData.gender) or 1) - 1
+            if g < 0 then g = 0 elseif g > 1 then g = 1 end
+            snap.sex = g
+            local ur = tonumber(dm.roleData.use_rolewear) or 9
+            snap.useRolewear = ur > 0 and ur or 9
+        end
+        local rwd = SafeRequire("client.logic.data.RolewearData")
+        if type(rwd) == "table" then
+            local okH, hid = pcall(rwd.GetHeadID)
+            if okH and tonumber(hid) and tonumber(hid) > 0 then
+                snap.outfit.Wear[9] = { tonumber(hid), 0, 0 }; snap.hasAny = true
+            end
+            local okHr, hrid = pcall(rwd.GetHairID)
+            if okHr and tonumber(hrid) and tonumber(hrid) > 0 then
+                snap.outfit.Wear[10] = { tonumber(hrid), 0, 0 }; snap.hasAny = true
+            end
+            local okB, bid = pcall(rwd.GetBeardID)
+            local okBC, bcid = pcall(rwd.GetBeardColorID)
+            if (okB and tonumber(bid) and tonumber(bid) > 0) or (okBC and tonumber(bcid) and tonumber(bcid) > 0) then
+                snap.outfit.Wear[104] = { tonumber(bid) or 0, tonumber(bcid) or 0, 0 }; snap.hasAny = true
+            end
+        end
         if type(dm) == "table" and type(dm.avatarData) == "table" and type(dm.avatarData.attr_info) == "table" then
             for attrSlot, entry in pairs(dm.avatarData.attr_info) do
                 local sl = tonumber(attrSlot)
                 local rid = type(entry) == "table" and _SXResolveSynId(entry[1] or entry.resID) or 0
                 if sl and rid > 0 then
-                    if sl == 3 then snap.outfit.Suit = rid
-                    else snap.outfit.ExtraSlots[ATTR_TO_CUST[sl] or sl] = rid end
+                    local col = type(entry) == "table" and (tonumber(entry[2]) or 0) or 0
+                    local pat = type(entry) == "table" and (tonumber(entry[3]) or 0) or 0
+                    if sl == 3 then snap.outfit.Suit = rid end
+                    snap.outfit.Wear[sl] = { rid, col, pat }
                     snap.hasAny = true
                 end
             end
@@ -12473,8 +12609,39 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         if type(bag) == "table" then
             local b = _SXResolveSynId(bag.bag_skin); if b > 0 then snap.outfit.Bag = b; snap.hasAny = true end
             local h = _SXResolveSynId(bag.helmet_skin); if h > 0 then snap.outfit.Helmet = h; snap.hasAny = true end
-            local p = _SXResolveSynId(bag.parachute); if p > 0 then snap.outfit.Parachute = p; snap.hasAny = true end
-            local g = _SXResolveSynId(bag.gliding); if g > 0 then snap.outfit.Glider = g; snap.hasAny = true end
+            local p = _SXResolveSynId(bag.parachute); if p > 0 then snap.outfit.Parachute = p; snap.knapsack.parachute = p; snap.hasAny = true end
+            local g = _SXResolveSynId(bag.gliding); if g > 0 then snap.outfit.Glider = g; snap.knapsack.gliding = g; snap.hasAny = true end
+            local ac = _SXResolveSynId(bag.aircraft_put_id); if ac > 0 then snap.knapsack.aircraft_put_id = ac; snap.hasAny = true end
+            local fl = _SXResolveSynId(bag.fly_skin); if fl > 0 then snap.knapsack.fly_skin = fl; snap.hasAny = true end
+            local wm = _SXResolveSynId(bag.wingman_skin); if wm > 0 then snap.knapsack.wingman_skin = wm; snap.hasAny = true end
+            snap.knapsack.bag_level = tonumber(bag.bag_level) or 0
+            snap.knapsack.helmet_level = tonumber(bag.helmet_level) or 0
+            if type(bag.bag_skin_list) == "table" then
+                snap.knapsack.bag_skin_list = {}
+                for _, v in pairs(bag.bag_skin_list) do
+                    local id = _SXResolveSynId(type(v) == "table" and (v.skin_id or v.resID or v[1]) or v)
+                    if id > 0 then table.insert(snap.knapsack.bag_skin_list, id) end
+                end
+            end
+            if type(bag.helmet_skin_list) == "table" then
+                snap.knapsack.helmet_skin_list = {}
+                for _, v in pairs(bag.helmet_skin_list) do
+                    local id = _SXResolveSynId(type(v) == "table" and (v.skin_id or v.resID or v[1]) or v)
+                    if id > 0 then table.insert(snap.knapsack.helmet_skin_list, id) end
+                end
+            end
+            if type(bag.throw_object_list) == "table" then
+                snap.throw = snap.throw or {}
+                for k, v in pairs(bag.throw_object_list) do
+                    local tk = tonumber(k)
+                    local tid = _SXResolveSynId(v)
+                    if (tk == 612 or tk == 613 or tk == 614 or tk == 615) and tid > 0
+                        and tid ~= 612004000 and tid ~= 613004000 and tid ~= 614004000 and tid ~= 615004000 then
+                        snap.throw[tk] = tid
+                        snap.hasAny = true
+                    end
+                end
+            end
             if type(bag.weapon_skin_list) == "table" then
                 for wid, info in pairs(bag.weapon_skin_list) do
                     local w = tonumber(wid) or 0
@@ -12601,7 +12768,78 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         pcall(function() sd.OperationType = 0 end)
     end
 
-    function _G.equip_character_avatar(Character)
+    local function PatchPlayerInfoFromSnap(playerInfo)
+        local snap = _G._SXWardrobeSnap
+        if type(playerInfo) ~= "table" or not snap or not snap.hasAny then return end
+        local useRw = snap.useRolewear or 9
+        playerInfo.use_rolewear = useRw
+        if snap.outfit and snap.outfit.Wear and next(snap.outfit.Wear) ~= nil then
+            playerInfo.wear_ext = playerInfo.wear_ext or {}
+            playerInfo.all_wear_ext = playerInfo.all_wear_ext or {}
+            playerInfo.all_wear_ext[useRw] = playerInfo.all_wear_ext[useRw] or {}
+            for pos, w in pairs(snap.outfit.Wear) do
+                local entry = { w[1], w[2] or 0, w[3] or 0 }
+                playerInfo.wear_ext[pos] = entry
+                playerInfo.all_wear_ext[useRw][pos] = { entry[1], entry[2], entry[3] }
+            end
+        end
+        if snap.outfit.Bag and snap.outfit.Bag > 0 then playerInfo.bag_skin = snap.outfit.Bag end
+        if snap.outfit.Helmet and snap.outfit.Helmet > 0 then playerInfo.helmet_skin = snap.outfit.Helmet end
+        local k = snap.knapsack or {}
+        playerInfo.all_knapsack_ext_info = playerInfo.all_knapsack_ext_info or {}
+        local ext = playerInfo.all_knapsack_ext_info[useRw] or {}
+        if (k.parachute or 0) > 0 then ext.parachute = k.parachute end
+        if (k.gliding or 0) > 0 then ext.gliding = k.gliding end
+        if (k.aircraft_put_id or 0) > 0 then ext.aircraft_put_id = k.aircraft_put_id end
+        if (k.fly_skin or 0) > 0 then ext.fly_skin = k.fly_skin end
+        if (k.wingman_skin or 0) > 0 then ext.wingman_skin = k.wingman_skin end
+        if (snap.outfit.Bag or 0) > 0 then ext.bag_skin = snap.outfit.Bag end
+        if (snap.outfit.Helmet or 0) > 0 then ext.helmet_skin = snap.outfit.Helmet end
+        if (k.bag_level or 0) > 0 then ext.bag_level = k.bag_level end
+        if (k.helmet_level or 0) > 0 then ext.helmet_level = k.helmet_level end
+        if type(k.bag_skin_list) == "table" and #k.bag_skin_list > 0 then ext.bag_skin_list = k.bag_skin_list end
+        if type(k.helmet_skin_list) == "table" and #k.helmet_skin_list > 0 then ext.helmet_skin_list = k.helmet_skin_list end
+        playerInfo.all_knapsack_ext_info[useRw] = ext
+    end
+
+    function _G.InitAvatarDataHooks()
+        local adu = SafeRequire("GameLua.Mod.Library.GamePlay.Avatar.AvatarDataUtil")
+        if type(adu) == "table" then
+            WrapTargetMethod(adu, nil, "GeneratePlayerAvatarData", "sx_av", function(orig)
+                return function(playerData, ...)
+                    if _SXSkinActive() and type(playerData) == "table" then
+                        pcall(PatchPlayerInfoFromSnap, playerData)
+                    end
+                    return orig(playerData, ...)
+                end
+            end)
+            WrapTargetMethod(adu, nil, "GetPlayerInfo", "sx_av", function(orig)
+                return function(uid, ...)
+                    local info = orig(uid, ...)
+                    if _SXSkinActive() and type(info) == "table" then
+                        pcall(PatchPlayerInfoFromSnap, info)
+                    end
+                    return info
+                end
+            end)
+        end
+        local spdm = SafeRequire("Server.Data.ServerPlayerDataMgr")
+        if type(spdm) == "table" then
+            WrapTargetMethod(spdm, nil, "OnSyncPlayerInfo", "sx_av", function(orig)
+                return function(a1, a2, a3, ...)
+                    local r = orig(a1, a2, a3, ...)
+                    if _SXSkinActive() then
+                        local info = (type(a1) == "table" and a3) or a2
+                        if type(info) == "table" then pcall(PatchPlayerInfoFromSnap, info) end
+                    end
+                    return r
+                end
+            end)
+        end
+    end
+
+    function _G.equip_character_avatar(Character, forceReinforce)
+        _G.InitAvatarDataHooks()
         local avComp = ResolveAvatarComp(Character)
         if not Valid(Character) or not Valid(avComp) then return end
         local skCache = _G._SXSkinCache
@@ -12616,19 +12854,40 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         if _G._SXOrigSlotOwner ~= Character then
             _G._SXOrigSlotOwner = Character
             _G._SXOrigSlotItems = {}
+            local snap = _G._SXWardrobeSnap
+            if snap and snap.outfit and snap.outfit.Wear and snap.outfit.Wear[9] then
+                local headId = tonumber(snap.outfit.Wear[9][1]) or 0
+                if headId > 0 then
+                    if avComp.InitDefaultAvatarByResID then
+                        pcall(function() avComp:InitDefaultAvatarByResID(snap.sex or 0, headId, 0) end)
+                    elseif Character.InitDefaultAvatarByResID then
+                        pcall(function() Character:InitDefaultAvatarByResID(snap.sex or 0, headId, 0) end)
+                    end
+                end
+            end
         end
         local okN, numSlots = pcall(function() return SlotSyncData:Num() end)
         if not okN or not numSlots or numSlots <= 0 then return end
+
         local map = {}
         local wOutfit = (_G._SXWardrobeSnap and _G._SXWardrobeSnap.outfit) or nil
         if wOutfit then
             for k, v in pairs(wOutfit) do
-                if k ~= "ExtraSlots" and type(v) == "number" and v > 0 then
+                if k ~= "Wear" and k ~= "ExtraSlots" and type(v) == "number" and v > 0 then
                     map[k] = v
                 end
             end
-            if type(wOutfit.ExtraSlots) == "table" then
-                map.ExtraSlots = wOutfit.ExtraSlots
+            if type(wOutfit.Wear) == "table" then
+                map.WearSlots = {}
+                for pos, w in pairs(wOutfit.Wear) do
+                    local rid = tonumber(w[1]) or 0
+                    if rid > 0 then
+                        local sid = ResolveWearSlotID(avComp, rid, pos)
+                        if sid > 0 then
+                            map.WearSlots[sid] = { res = rid, color = w[2] or 0, pattern = w[3] or 0 }
+                        end
+                    end
+                end
             end
         end
         if _G.LexusConfig and _G.LexusConfig.ModSkin == true and type(_G.OutfitMap) == "table" then
@@ -12638,10 +12897,11 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 end
             end
         end
+
         local wantGlider = (map.Glider and map.Glider > 0) or false
         local cfgVer = _G._SXOutfitCfgVer or _G._SXSkinCfgVer or 1
         local avState = _G._SXSkinAvatarCache[Character]
-        if avState and avState.cfgVer == cfgVer and avState.syncRef == SlotSyncData and avState.numSlots == numSlots and (not wantGlider or avState.gliderChecked) then
+        if not forceReinforce and avState and avState.cfgVer == cfgVer and avState.syncRef == SlotSyncData and avState.numSlots == numSlots and (not wantGlider or avState.gliderChecked) then
             local lSlots, lIds, lAdds = avState.lastSlots, avState.lastIds, avState.lastAdds
             if lSlots and lIds and lAdds then
                 local same = true
@@ -12649,28 +12909,50 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                     local k = i + 1
                     local sd = SlotSyncData:Get(i)
                     if not sd or lSlots[k] ~= (sd.SlotID or 0) or lIds[k] ~= ReadSlotItemID(sd) or lAdds[k] ~= (sd.AdditionalItemID or 0) then
-                        same = false
-                        break
+                        same = false; break
                     end
                 end
                 if same then return end
             end
         end
         if not avState then avState = {}; _G._SXSkinAvatarCache[Character] = avState end
-        local gliderSlotId = _G.CustSlotType.GlideEquipemtSlot
-        if wantGlider and (not avState.gliderChecked or avState.syncRef ~= SlotSyncData) then
-            local hasGliderSlot = false
-            for i = 0, numSlots - 1 do
-                local sd = SlotSyncData:Get(i)
-                if sd and sd.SlotID == gliderSlotId then hasGliderSlot = true; break end
+
+        local existingSlots = {}
+        for i = 0, numSlots - 1 do
+            local sd = SlotSyncData:Get(i)
+            if sd and sd.SlotID then existingSlots[sd.SlotID] = true end
+        end
+        local function EnsureSlotInArray(slotId)
+            if existingSlots[slotId] then return end
+            local newSd = nil
+            if avComp.GetSlotSyncData then
+                local okS, s = pcall(function() return avComp:GetSlotSyncData(slotId) end)
+                if okS and s then newSd = (s.clone and s:clone()) or s end
             end
-            if not hasGliderSlot and SlotSyncData.Add then
-                pcall(function() SlotSyncData:Add({ SlotID = gliderSlotId, ItemID = 0, ItemId = 0 }) end)
-                local okN2, n2 = pcall(function() return SlotSyncData:Num() end)
-                if okN2 and n2 then numSlots = n2 end
+            if not newSd and SlotSyncData.Num and numSlots > 0 then
+                local sample = SlotSyncData:Get(0)
+                if sample and sample.clone then newSd = sample:clone() end
             end
+            if newSd then
+                pcall(function() newSd.SlotID = slotId; newSd.ItemID = 0; newSd.ItemId = 0; newSd.OperationType = 0; newSd.FakeItemID = 0 end)
+                if SlotSyncData.Add then pcall(function() SlotSyncData:Add(newSd) end) end
+            elseif SlotSyncData.Add then
+                pcall(function() SlotSyncData:Add({ SlotID = slotId, ItemID = 0, ItemId = 0 }) end)
+            end
+            existingSlots[slotId] = true
+        end
+        if wantGlider then
+            EnsureSlotInArray(_G.CustSlotType.GlideEquipemtSlot)
             avState.gliderChecked = true
         end
+        if map.WearSlots then
+            for sid, _ in pairs(map.WearSlots) do
+                EnsureSlotInArray(sid)
+            end
+        end
+        local okN2, n2 = pcall(function() return SlotSyncData:Num() end)
+        if okN2 and n2 then numSlots = n2 end
+
         local cs = _G.CustSlotType
         local rules = _G._SXEquipSlotRules
         local bagFn = BackpackUtils.GetEquipmentBagLevel
@@ -12695,68 +12977,85 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         local snapSet = {}
         if wOutfit then
             for k, v in pairs(wOutfit) do
-                if k ~= "ExtraSlots" and type(v) == "number" and v > 0 then snapSet[v] = true end
+                if k ~= "Wear" and k ~= "ExtraSlots" and type(v) == "number" and v > 0 then snapSet[v] = true end
             end
-            if type(wOutfit.ExtraSlots) == "table" then
-                for _, v in pairs(wOutfit.ExtraSlots) do
-                    if type(v) == "number" and v > 0 then snapSet[v] = true end
+            if type(wOutfit.Wear) == "table" then
+                for _, w in pairs(wOutfit.Wear) do
+                    if type(w[1]) == "number" and w[1] > 0 then snapSet[w[1]] = true end
                 end
             end
         end
+
         local origMap = _G._SXOrigSlotItems
         local anyChanged = false
-        local nSlots = avState.lastSlots or {}
-        local nIds = avState.lastIds or {}
-        local nAdds = avState.lastAdds or {}
-        for k = numSlots + 1, #nSlots do
-            nSlots[k], nIds[k], nAdds[k] = nil, nil, nil
-        end
+        local reinforceWear = {}
+        local nSlots, nIds, nAdds = avState.lastSlots or {}, avState.lastIds or {}, avState.lastAdds or {}
+        for k = numSlots + 1, #nSlots do nSlots[k], nIds[k], nAdds[k] = nil, nil, nil end
+
         for i = 0, numSlots - 1 do
             local k = i + 1
             local slotData = SlotSyncData:Get(i)
             if slotData then
                 local sId = slotData.SlotID
                 local curItemId = ReadSlotItemID(slotData)
+                local addId = tonumber(slotData.AdditionalItemID) or 0
                 local rule = rules[sId]
                 if rule then
-                    local origKey = (sId == 8 or sId == 9) and (tostring(sId) .. ":" .. tostring(slotData.AdditionalItemID or 0)) or sId
+                    local origKey = (sId == cs.BackpackEquipemtSlot or sId == cs.HelmetEquipemtSlot) and (tostring(sId) .. ":" .. tostring(addId)) or sId
                     if not curatedSet[curItemId] and not snapSet[curItemId] then
                         origMap[origKey] = curItemId
                     end
                     local applyItemId = rule[1] or 0
-                    if rule[2] and type(applyItemId) == "table" then
-                        local level = (rule[3] and rule[3](slotData.AdditionalItemID)) or 1
-                        if level < 1 then level = 1 elseif level > 3 then level = 3 end
-                        applyItemId = applyItemId[level] or applyItemId[1] or 0
+                    if rule[2] then
+                        if curItemId <= 0 and addId <= 0 then
+                            applyItemId = 0
+                        else
+                            local lv = (rule[3] and rule[3](addId > 0 and addId or curItemId)) or 0
+                            if lv < 1 or lv > 3 then
+                                local kInfo = _G._SXWardrobeSnap and _G._SXWardrobeSnap.knapsack
+                                local fbLv = (sId == cs.HelmetEquipemtSlot and kInfo and kInfo.helmet_level) or (sId == cs.BackpackEquipemtSlot and kInfo and kInfo.bag_level) or 3
+                                lv = (fbLv >= 1 and fbLv <= 3) and fbLv or 3
+                            end
+                            if type(applyItemId) == "table" then
+                                applyItemId = applyItemId[lv] or applyItemId[1] or 0
+                            elseif type(applyItemId) == "number" and applyItemId > 0 then
+                                applyItemId = ResolveBackpackMappingLv(applyItemId, lv)
+                            end
+                            if addId <= 0 and curItemId > 0 and curItemId < 1000000 and rule[3] and (rule[3](curItemId) or 0) >= 1 then
+                                pcall(function() slotData.AdditionalItemID = curItemId end)
+                            end
+                        end
                     elseif type(applyItemId) == "table" then
                         applyItemId = applyItemId[1] or 0
                     end
                     if applyItemId and applyItemId > 0 then
-                        if curItemId ~= applyItemId then
+                        if curItemId ~= applyItemId or forceReinforce then
                             WriteSlotItemID(slotData, applyItemId)
                             SlotSyncData:Set(i, slotData)
+                            if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(slotData) end) end
                             anyChanged = true
+                            if sId == cs.HelmetEquipemtSlot or sId == cs.BackpackEquipemtSlot then
+                                table.insert(reinforceWear, { res = applyItemId, color = 0, pattern = 0 })
+                            end
                         end
                     else
                         local restoreId = origMap[origKey]
-                        if restoreId == nil and (sId == 8 or sId == 9) then
-                            restoreId = slotData.AdditionalItemID or 0
-                        end
+                        if restoreId == nil and (sId == cs.BackpackEquipemtSlot or sId == cs.HelmetEquipemtSlot) then restoreId = addId end
                         if restoreId ~= nil and (curatedSet[curItemId] or snapSet[curItemId]) and curItemId ~= restoreId then
                             WriteSlotItemID(slotData, restoreId)
                             SlotSyncData:Set(i, slotData)
                             anyChanged = true
                         end
                     end
-                elseif map.ExtraSlots and map.ExtraSlots[sId] and map.ExtraSlots[sId] > 0 then
-                    if not curatedSet[curItemId] and not snapSet[curItemId] then
-                        origMap[sId] = curItemId
-                    end
-                    local extraId = map.ExtraSlots[sId]
-                    if curItemId ~= extraId then
-                        WriteSlotItemID(slotData, extraId)
+                elseif map.WearSlots and map.WearSlots[sId] then
+                    local w = map.WearSlots[sId]
+                    if not curatedSet[curItemId] and not snapSet[curItemId] then origMap[sId] = curItemId end
+                    if curItemId ~= w.res or forceReinforce then
+                        WriteSlotItemID(slotData, w.res)
                         SlotSyncData:Set(i, slotData)
+                        if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(slotData) end) end
                         anyChanged = true
+                        table.insert(reinforceWear, w)
                     end
                 end
                 nSlots[k] = slotData.SlotID or 0
@@ -12766,15 +13065,17 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 nSlots[k], nIds[k], nAdds[k] = nil, nil, nil
             end
         end
-        if anyChanged and avComp.OnRep_BodySlotStateChanged then
-            pcall(function() avComp:OnRep_BodySlotStateChanged() end)
+
+        if anyChanged or forceReinforce then
+            for _, w in ipairs(reinforceWear) do
+                CallAvatarEquipAPIs(avComp, w.res, w.color, w.pattern)
+            end
+            TriggerAvatarRep(avComp)
         end
         avState.cfgVer = cfgVer
         avState.syncRef = SlotSyncData
         avState.numSlots = numSlots
-        avState.lastSlots = nSlots
-        avState.lastIds = nIds
-        avState.lastAdds = nAdds
+        avState.lastSlots, avState.lastIds, avState.lastAdds = nSlots, nIds, nAdds
     end
 
     _G.ApplyOutfitSkins = _G.equip_character_avatar
@@ -12791,33 +13092,77 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         return true
     end
 
+    local _SXSlotToSubType = { [0] = 201, [1] = 205, [2] = 204, [3] = 203, [4] = 202 }
+    local _SXParentAttachCache = {}
     local _SXDynamicAttachCache = {}
+
+    local function _SXGetAttachParentId(attId)
+        attId = tonumber(attId) or 0
+        if attId <= 0 then return 0 end
+        if _SXParentAttachCache[attId] ~= nil then return _SXParentAttachCache[attId] end
+        local cdt = rawget(_G, "CDataTable")
+        local p = 0
+        if cdt and type(cdt.GetTableData) == "function" then
+            local ok, row = pcall(cdt.GetTableData, "WeaponAttachAttrBPTable", attId)
+            p = (ok and type(row) == "table" and tonumber(row.ParentID)) or 0
+        end
+        _SXParentAttachCache[attId] = p
+        return p
+    end
+
     local function _SXGetDynamicAttachMaps(skinId)
         skinId = tonumber(skinId) or 0
-        if skinId < 10000000 then return nil end
+        if skinId < 1000000 then return nil end
         if _SXDynamicAttachCache[skinId] ~= nil then
             return _SXDynamicAttachCache[skinId] or nil
         end
         local byId, bySub = {}, {}
         local cdt = rawget(_G, "CDataTable")
-        local function getParentId(attId)
-            if not cdt or type(cdt.GetTableData) ~= "function" then return 0 end
-            local ok, row = pcall(cdt.GetTableData, "WeaponAttachAttrBPTable", attId)
-            return (ok and type(row) == "table" and tonumber(row.ParentID)) or 0
-        end
         local function bindChain(baseId, skinAttId)
             baseId, skinAttId = tonumber(baseId) or 0, tonumber(skinAttId) or 0
             if baseId <= 0 or skinAttId <= 0 then return end
             byId[baseId] = skinAttId
-            local p, hops = getParentId(baseId), 0
+            local p, hops = _SXGetAttachParentId(baseId), 0
             while p > 0 and p ~= baseId and hops < 3 do
                 if not byId[p] then byId[p] = skinAttId end
-                local np = getParentId(p)
+                local np = _SXGetAttachParentId(p)
                 if np == p then break end
                 p, hops = np, hops + 1
             end
         end
         pcall(function()
+            local candIds, seenCand = {}, {}
+            local function addCand(id)
+                id = tonumber(id) or 0
+                if id > 0 and not seenCand[id] then seenCand[id] = true; candIds[#candIds + 1] = id end
+            end
+            addCand(skinId)
+            if cdt and type(cdt.GetTableData) == "function" then
+                local okI, ir = pcall(cdt.GetTableData, "Item", skinId)
+                if okI and type(ir) == "table" then addCand(ir.BPID) end
+            end
+            local okB, bpu = pcall(import, "BackpackUtils")
+            if okB and bpu and type(bpu.GetBPIDByResID) == "function" then
+                local okR, bp = pcall(bpu.GetBPIDByResID, skinId)
+                if okR then addCand(bp) end
+            end
+            local okA, avUtils = pcall(import, "AvatarUtils")
+            if okA and avUtils and type(avUtils.GetBPIDByResID) == "function" then
+                local okR, bp = pcall(avUtils.GetBPIDByResID, skinId)
+                if okR then addCand(bp) end
+            end
+            if cdt and type(cdt.GetTableData) == "function" then
+                for _, cid in ipairs(candIds) do
+                    local okW, wr = pcall(cdt.GetTableData, "WeaponAttrBPTable", cid)
+                    local listStr = okW and type(wr) == "table" and wr.AttachmentSkinIDList
+                    if type(listStr) == "string" and listStr ~= "" then
+                        for pairStr in string.gmatch(listStr, "([^|]+)") do
+                            local bId, sId = pairStr:match("^(%d+)%-(%d+)")
+                            if bId and sId then bindChain(bId, sId) end
+                        end
+                    end
+                end
+            end
             local mm = package.loaded["client.module_framework.ModuleManager"]
             local upg = nil
             if type(mm) == "table" and type(mm.GetModule) == "function" then
@@ -12842,8 +13187,11 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 end
                 if gid > 0 then
                     local okD, dic = pcall(upg.GetPartsDic, upg, gid, lv > 0 and lv or 1)
-                    if (not okD or type(dic) ~= "table" or next(dic) == nil) then
+                    if not okD or type(dic) ~= "table" or next(dic) == nil then
                         okD, dic = pcall(upg.GetPartsDic, upg, gid, 1)
+                    end
+                    if not okD or type(dic) ~= "table" or next(dic) == nil then
+                        okD, dic = pcall(upg.GetPartsDic, upg, gid)
                     end
                     if okD and type(dic) == "table" then
                         for subType, arr in pairs(dic) do
@@ -12858,8 +13206,8 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                                         end
                                         local subN = tonumber(subType)
                                         if subN and subN > 0 then bySub[subN] = finalId end
-                                        local par = getParentId(finalId)
-                                        if par <= 0 then par = getParentId(pid) end
+                                        local par = _SXGetAttachParentId(finalId)
+                                        if par <= 0 then par = _SXGetAttachParentId(pid) end
                                         if par > 0 then bindChain(par, finalId) end
                                         bindChain(pid, finalId)
                                     end
@@ -12869,7 +13217,6 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                     end
                 end
             end
-            local okA, avUtils = pcall(import, "AvatarUtils")
             if okA and avUtils and type(avUtils.GetWeaponAvatarDefaultAttachmentSkin) == "function" then
                 local okM, defMap = pcall(avUtils.GetWeaponAvatarDefaultAttachmentSkin, skinId, {}, false)
                 if okM and type(defMap) == "table" then
@@ -12883,10 +13230,46 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                     end
                 end
             end
+            if cdt and type(cdt.GetTableData) == "function" then
+                for bId, sId in pairs(byId) do
+                    local okI, ir = pcall(cdt.GetTableData, "Item", bId)
+                    local st = okI and type(ir) == "table" and tonumber(ir.ItemSubType)
+                    if st and st > 0 and not bySub[st] then bySub[st] = sId end
+                end
+            end
         end)
         local res = (next(byId) ~= nil or next(bySub) ~= nil) and { byId = byId, bySub = bySub } or false
         _SXDynamicAttachCache[skinId] = res
         return res or nil
+    end
+
+    local function _SXResolveDynamicAttachId(dynAttach, attId, attachIdx)
+        if not dynAttach or not attId or attId <= 0 then return 0 end
+        local function lookupWithParents(id)
+            local v = dynAttach.byId[id] or 0
+            if v <= 0 then
+                local p, hops = _SXGetAttachParentId(id), 0
+                while p > 0 and hops < 3 do
+                    v = dynAttach.byId[p] or 0
+                    if v > 0 then break end
+                    local np = _SXGetAttachParentId(p)
+                    if np == p then break end
+                    p, hops = np, hops + 1
+                end
+            end
+            return v
+        end
+        local res = lookupWithParents(attId)
+        if res <= 0 and attId >= 1000000 then
+            res = lookupWithParents(math.floor(attId / 10))
+        end
+        if res <= 0 then
+            local cdt = rawget(_G, "CDataTable")
+            local okI, ir = cdt and type(cdt.GetTableData) == "function" and pcall(cdt.GetTableData, "Item", attId)
+            local subT = (okI and type(ir) == "table" and tonumber(ir.ItemSubType)) or _SXSlotToSubType[attachIdx]
+            if subT and dynAttach.bySub[subT] then res = dynAttach.bySub[subT] end
+        end
+        return res or 0
     end
 
     function _G.ApplyWeaponSkins(PlayerCharacter)
@@ -12899,29 +13282,23 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             local cfgVer = _G._SXWeaponCfgVer or _G._SXSkinCfgVer or 1
             local modOn = _SXSkinActive()
             local wantAtt = modOn and (_G.LexusConfig.SkinAttachments ~= false)
-            local weaponsToProcess = {}
-            local seenWeapons = {}
-            if WeaponManager.GetInventoryWeaponByPropSlot then
-                for slot = 1, 4 do
-                    local w = WeaponManager:GetInventoryWeaponByPropSlot(slot)
-                    if Valid(w) and not seenWeapons[w] then
-                        seenWeapons[w] = true
-                        weaponsToProcess[#weaponsToProcess + 1] = w
-                    end
+            local weaponsToProcess, seenWeapons = {}, {}
+            local function addWeapon(w)
+                if Valid(w) and not seenWeapons[w] then
+                    seenWeapons[w] = true
+                    weaponsToProcess[#weaponsToProcess + 1] = w
                 end
+            end
+            addWeapon(GetActiveWeapon(PlayerCharacter))
+            if WeaponManager.GetInventoryWeaponByPropSlot then
+                for slot = 1, 4 do addWeapon(WeaponManager:GetInventoryWeaponByPropSlot(slot)) end
             end
             if WeaponManager.GetAllInventoryWeaponList then
                 local okL, wList = pcall(WeaponManager.GetAllInventoryWeaponList, WeaponManager, false)
                 if okL and wList then
                     local okN, n = pcall(function() return wList:Num() end)
                     if okN and type(n) == "number" then
-                        for idx = 0, n - 1 do
-                            local w = wList:Get(idx)
-                            if Valid(w) and not seenWeapons[w] then
-                                seenWeapons[w] = true
-                                weaponsToProcess[#weaponsToProcess + 1] = w
-                            end
-                        end
+                        for idx = 0, n - 1 do addWeapon(wList:Get(idx)) end
                     end
                 end
             end
@@ -12933,9 +13310,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                     local SkinData = Weapon.synData:Get(7)
                     local defRef = SkinData and ((slua and slua.IndexReference and select(2, pcall(slua.IndexReference, SkinData, "defineID"))) or SkinData.defineID)
                     local curSlot7 = defRef and defRef.TypeSpecificID
-                    if curSlot7 and wc.origSlot7 == nil then
-                        wc.origSlot7 = curSlot7
-                    end
+                    if curSlot7 and wc.origSlot7 == nil then wc.origSlot7 = curSlot7 end
                     local SkinID = modOn and (_G.get_skin_id(WeaponID) or WeaponID) or WeaponID
                     if modOn and SkinID == WeaponID and wc.origSlot7 and wc.origSlot7 > WeaponID then
                         SkinID = wc.origSlot7
@@ -12951,32 +13326,28 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                         for AttachIdx = 0, maxAttachIdx do
                             if AttachIdx ~= 7 then
                                 if _SXReadAttachTypeId(Weapon.synData:Get(AttachIdx)) ~= (lastAttIds[AttachIdx] or 0) then
-                                    cacheHit = false
-                                    break
+                                    cacheHit = false; break
                                 end
                             end
                         end
                     end
                     if not cacheHit then
                         local isModified = false
-                        if SetWeaponSlot7Skin(Weapon, SkinID) then
-                            isModified = true
-                        end
-                        local vipAttach = (wantAtt and SkinID >= 10000000 and _G.VIP_Attachments and _G.VIP_Attachments[SkinID]) or nil
-                        local altMap = (wantAtt and SkinID >= 10000000 and _G.VIP_AttachAlt and _G.VIP_AttachAlt[SkinID]) or nil
-                        local dynAttach = (wantAtt and not vipAttach and not altMap and SkinID >= 10000000) and _SXGetDynamicAttachMaps(SkinID) or nil
+                        if SetWeaponSlot7Skin(Weapon, SkinID) then isModified = true end
+                        local vipAttach = (wantAtt and SkinID >= 1000000 and _G.VIP_Attachments and _G.VIP_Attachments[SkinID]) or nil
+                        local altMap = (wantAtt and SkinID >= 1000000 and _G.VIP_AttachAlt and _G.VIP_AttachAlt[SkinID]) or nil
+                        local dynAttach = (wantAtt and SkinID >= 1000000) and _SXGetDynamicAttachMaps(SkinID) or nil
                         local wOrigAtt = origAttachAll[Weapon]
                         if not wOrigAtt then wOrigAtt = {}; origAttachAll[Weapon] = wOrigAtt end
                         if not lastAttIds then lastAttIds = {}; wc.lastAttIds = lastAttIds end
                         for AttachIdx = 0, maxAttachIdx do
                             if AttachIdx ~= 7 then
                                 local attachData = Weapon.synData:Get(AttachIdx)
-                                local attachmentId = _SXReadAttachTypeId(attachData)
+                                local attachDefRef = attachData and ((slua and slua.IndexReference and select(2, pcall(slua.IndexReference, attachData, "defineID"))) or attachData.defineID)
+                                local attachmentId = (attachDefRef and attachDefRef.TypeSpecificID) or 0
                                 if attachmentId > 0 then
                                     local isVipAtt = _G.VipAttachToIndex and _G.VipAttachToIndex[attachmentId]
-                                    if not isVipAtt then
-                                        wOrigAtt[AttachIdx] = attachmentId
-                                    end
+                                    if not isVipAtt then wOrigAtt[AttachIdx] = attachmentId end
                                     local finalAttId = attachmentId
                                     if vipAttach or altMap or dynAttach then
                                         local origAttId = wOrigAtt[AttachIdx]
@@ -12988,17 +13359,14 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                                             end
                                         end
                                         if (not targetAttachId or targetAttachId <= 0) and dynAttach then
-                                            targetAttachId = dynAttach.byId[origAttId or 0] or dynAttach.byId[attachmentId]
-                                            if (not targetAttachId or targetAttachId <= 0) then
-                                                local cdt = rawget(_G, "CDataTable")
-                                                local okI, ir = cdt and type(cdt.GetTableData) == "function" and pcall(cdt.GetTableData, "Item", attachmentId)
-                                                local subT = okI and type(ir) == "table" and tonumber(ir.ItemSubType)
-                                                if subT and dynAttach.bySub[subT] then targetAttachId = dynAttach.bySub[subT] end
+                                            targetAttachId = _SXResolveDynamicAttachId(dynAttach, origAttId or attachmentId, AttachIdx)
+                                            if targetAttachId <= 0 and origAttId and origAttId ~= attachmentId then
+                                                targetAttachId = _SXResolveDynamicAttachId(dynAttach, attachmentId, AttachIdx)
                                             end
                                         end
                                         if targetAttachId and targetAttachId > 0 then
-                                            if targetAttachId ~= attachmentId and attachData and attachData.defineID then
-                                                attachData.defineID.TypeSpecificID = targetAttachId
+                                            if targetAttachId ~= attachmentId and attachDefRef then
+                                                attachDefRef.TypeSpecificID = targetAttachId
                                                 Weapon.synData:Set(AttachIdx, attachData)
                                                 isModified = true
                                                 finalAttId = targetAttachId
@@ -13019,20 +13387,222 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                             end
                         end
                         if isModified then
-                            if Weapon.DelayHandleAvatarMeshChanged then pcall(function() Weapon:DelayHandleAvatarMeshChanged() end) end
-                            if Weapon.OnRep_synData then pcall(function() Weapon:OnRep_synData() end) end
+                            if Weapon.OnRep_synData then pcall(function() Weapon:OnRep_synData() end)
+                            elseif Weapon.DelayHandleAvatarMeshChanged then pcall(function() Weapon:DelayHandleAvatarMeshChanged() end) end
                         end
-                        wc.cfgVer = cfgVer
-                        wc.weaponId = WeaponID
-                        wc.skinId = SkinID
-                        wc.wantAtt = wantAtt
-                        wc.modOn = modOn
-                        wc.maxAttachIdx = maxAttachIdx
-                        wc.slot7Done = true
+                        wc.cfgVer = cfgVer; wc.weaponId = WeaponID; wc.skinId = SkinID
+                        wc.wantAtt = wantAtt; wc.modOn = modOn
+                        wc.maxAttachIdx = maxAttachIdx; wc.slot7Done = true
                     end
                 end
             end
         end)
+    end
+
+    do
+        local _SXGrenadeAvatarFields = {
+            [612] = "GrenadeAvatarShoulei",
+            [613] = "GrenadeAvatarSmoke",
+            [614] = "GrenadeAvatarStun",
+            [615] = "GrenadeAvatarBurn",
+        }
+        local _SXGrenadeBaseToSub = { [602004] = 612, [602002] = 613, [602001] = 614, [602003] = 615 }
+        local _SXLastThrowKey = nil
+        local _SXThrowFxDone = {}
+        local _SXGrenadeHooksDone = false
+
+        local function _SXCollectOwnedGunSkins()
+            local out, seen = {}, {}
+            local function add(id)
+                id = tonumber(id) or 0
+                if id > 0 and not seen[id] then seen[id] = true; out[#out + 1] = id end
+            end
+            if _G._SXWardrobeSnap and type(_G._SXWardrobeSnap.weapons) == "table" then
+                for _, sid in pairs(_G._SXWardrobeSnap.weapons) do add(sid) end
+            end
+            if _G.WeaponSkinMap then
+                for _, sid in pairs(_G.WeaponSkinMap) do add(sid) end
+            end
+            return out
+        end
+
+        local function _SXMatchGrenadeFxList(fxList, gunSkins)
+            if not fxList or #gunSkins == 0 then return 0 end
+            local okN, n = pcall(function() return fxList:Num() end)
+            if okN and type(n) == "number" and n > 0 then
+                for i = 0, n - 1 do
+                    local v = tonumber(fxList:Get(i)) or 0
+                    for _, g in ipairs(gunSkins) do
+                        if v == g then return tonumber(fxList:Get(0)) or v end
+                    end
+                end
+            elseif type(fxList) == "table" then
+                local first = 0
+                for _, v in pairs(fxList) do
+                    local nv = tonumber(v) or 0
+                    if first <= 0 and nv > 0 then first = nv end
+                    for _, g in ipairs(gunSkins) do
+                        if nv == g then return first end
+                    end
+                end
+            end
+            return 0
+        end
+
+        local function _SXApplyGrenadeBindFx(avComp, grenadeSkinId)
+            if not avComp or grenadeSkinId <= 0 then return 0 end
+            local cdt = rawget(_G, "CDataTable")
+            if not cdt or type(cdt.GetTableData) ~= "function" then return 0 end
+            local okR, row = pcall(cdt.GetTableData, "GrenadeKillGunBindMap", grenadeSkinId)
+            if not okR or type(row) ~= "table" then return 0 end
+            local guns = _SXCollectOwnedGunSkins()
+            local fxIdx = _SXMatchGrenadeFxList(row.UnlockFxGunIDList_a, guns)
+            if fxIdx <= 0 then fxIdx = _SXMatchGrenadeFxList(row.UnlockRefitFxGunIDList_a, guns) end
+            if fxIdx <= 0 then
+                local ok0, v0 = pcall(function() return row.UnlockFxGunIDList_a:Get(0) end)
+                if ok0 and tonumber(v0) and tonumber(v0) > 0 then fxIdx = tonumber(v0) end
+            end
+            if fxIdx <= 0 then
+                local ok0, v0 = pcall(function() return row.UnlockRefitFxGunIDList_a:Get(0) end)
+                if ok0 and tonumber(v0) and tonumber(v0) > 0 then fxIdx = tonumber(v0) end
+            end
+            if fxIdx <= 0 then return 0 end
+            if avComp.SetOverrideFxIndex then pcall(avComp.SetOverrideFxIndex, avComp, fxIdx) end
+            if avComp.SetOverrideSoundIndex then pcall(avComp.SetOverrideSoundIndex, avComp, fxIdx) end
+            pcall(function() avComp.OverrideFXIndex = fxIdx end)
+            pcall(function() avComp.OverrideSoundIndex = fxIdx end)
+            return fxIdx
+        end
+
+        local function _SXApplyGrenadeActorSkin(actor, throwMap, mode)
+            if not Valid(actor) or type(throwMap) ~= "table" then return end
+            local wid = 0
+            if actor.GetWeaponID then wid = tonumber(select(2, pcall(actor.GetWeaponID, actor))) or 0 end
+            if wid <= 0 and actor.GetItemDefineID then
+                local okD, did = pcall(actor.GetItemDefineID, actor)
+                if okD and did then wid = tonumber(did.TypeSpecificID) or 0 end
+            end
+            local sub = _SXGrenadeBaseToSub[wid]
+            local skinId = sub and tonumber(throwMap[sub]) or 0
+            if skinId <= 0 then return end
+            local avComp = actor.GrenadeAvatarComponent or actor.GrenadeAvatarComponent_BP or actor.GrenadeAvatarComp
+            if not avComp then return end
+            local curId = avComp.GetCurGrenadeAvatarID and (tonumber(select(2, pcall(avComp.GetCurGrenadeAvatarID, avComp))) or 0) or -1
+            if curId ~= skinId then
+                if mode == "held" and avComp.PreChangeGrenadeAvatar then pcall(avComp.PreChangeGrenadeAvatar, avComp, skinId) end
+                local okC = avComp.ChangeItemAvatar and pcall(avComp.ChangeItemAvatar, avComp, skinId, false)
+                if not okC and avComp.PreChangeGrenadeAvatar then pcall(avComp.PreChangeGrenadeAvatar, avComp, skinId) end
+            end
+            local fxKey = tostring(actor) .. "|" .. tostring(skinId)
+            if not _SXThrowFxDone[fxKey] then
+                if _SXApplyGrenadeBindFx(avComp, skinId) > 0 then _SXThrowFxDone[fxKey] = true end
+            end
+        end
+
+        function _G.InitGrenadeSkinHooks()
+            if _SXGrenadeHooksDone then return end
+            local patched = WrapModuleImplMethod("GameLua.Mod.BaseMod.GamePlay.Actor.Projectile.ProjectileBase", "BeginInitialize", "sx_gren_proj", function(orig)
+                return function(self, ...)
+                    local ret = orig and orig(self, ...) or nil
+                    pcall(function()
+                        if not _SXSkinActive() then return end
+                        local throwMap = _G._SXWardrobeSnap and _G._SXWardrobeSnap.throw
+                        if type(throwMap) ~= "table" or next(throwMap) == nil then return end
+                        local pc = FastActivePC()
+                        local lp = FastLocalPawn(pc)
+                        if not Valid(pc) then return end
+                        local instPc = self.GetInstigatorControllerSafety and self:GetInstigatorControllerSafety() or nil
+                        local owner = (self.GetSafeOwner and self:GetSafeOwner()) or (self.GetOwner and self:GetOwner()) or nil
+                        if instPc ~= pc and owner ~= lp then return end
+                        local avComp = self.GrenadeAvatarComponent_BP or self.GrenadeAvatarComponent
+                        if not avComp then return end
+                        local avMap = {}
+                        for sub, fieldName in pairs(_SXGrenadeAvatarFields) do
+                            local sid = tonumber(throwMap[sub]) or 0
+                            if sid > 0 then avMap[fieldName] = sid end
+                        end
+                        local targetId = self.GetAvatarID and tonumber(select(2, pcall(self.GetAvatarID, self, avMap))) or 0
+                        if targetId <= 0 then
+                            local wid = self.GetWeaponID and tonumber(select(2, pcall(self.GetWeaponID, self))) or 0
+                            local sub = _SXGrenadeBaseToSub[wid]
+                            targetId = sub and tonumber(throwMap[sub]) or 0
+                        end
+                        if targetId > 0 then
+                            if avComp.ChangeItemAvatar then pcall(avComp.ChangeItemAvatar, avComp, targetId, false)
+                            elseif avComp.PreChangeGrenadeAvatar then pcall(avComp.PreChangeGrenadeAvatar, avComp, targetId) end
+                            _SXApplyGrenadeBindFx(avComp, targetId)
+                        end
+                    end)
+                    return ret
+                end
+            end)
+            if patched then _SXGrenadeHooksDone = true end
+        end
+
+        function _G.ApplyGrenadeSkins(pc, lp)
+            if not _SXSkinActive() then return end
+            local throwMap = _G._SXWardrobeSnap and _G._SXWardrobeSnap.throw
+            if type(throwMap) ~= "table" or next(throwMap) == nil then return end
+            if not _SXGrenadeHooksDone then pcall(_G.InitGrenadeSkinHooks) end
+            if Valid(pc) then
+                local tKey = tostring(throwMap[612] or 0) .. "," .. tostring(throwMap[613] or 0) .. "," .. tostring(throwMap[614] or 0) .. "," .. tostring(throwMap[615] or 0)
+                local initAv = pc.InitialConsumableAvatar
+                local needsSync = (_SXLastThrowKey ~= tKey) or (initAv == nil)
+                if not needsSync then
+                    for sub, fieldName in pairs(_SXGrenadeAvatarFields) do
+                        local sid = tonumber(throwMap[sub]) or 0
+                        if sid > 0 and (tonumber(initAv[fieldName]) or 0) ~= sid then needsSync = true; break end
+                    end
+                end
+                if needsSync then
+                    _SXLastThrowKey = tKey
+                    if initAv == nil then pcall(function() pc.InitialConsumableAvatar = {} end); initAv = pc.InitialConsumableAvatar end
+                    if initAv then
+                        for sub, fieldName in pairs(_SXGrenadeAvatarFields) do
+                            local sid = tonumber(throwMap[sub]) or 0
+                            if sid > 0 then pcall(function() initAv[fieldName] = sid end) end
+                        end
+                        pcall(function()
+                            local ext = pc.InitialKnapsackExtInfo
+                            if ext and ext.Num then
+                                for i = 0, (tonumber(ext:Num()) or 0) - 1 do
+                                    local item = ext:Get(i)
+                                    local cList = item and item.KnapsackExtInfo and item.KnapsackExtInfo.ConsumableAvatarList
+                                    if cList then
+                                        for sub, fieldName in pairs(_SXGrenadeAvatarFields) do
+                                            local sid = tonumber(throwMap[sub]) or 0
+                                            if sid > 0 then pcall(function() cList[fieldName] = sid end) end
+                                        end
+                                    end
+                                end
+                            end
+                        end)
+                        local okInit = pc.InitGrenadeAvatarList and pcall(pc.InitGrenadeAvatarList, pc, false)
+                        if not okInit and pc.GrenadeAvatarItemList and pc.GrenadeAvatarItemList.Clear and pc.AddToGrenadeAvatarItemList then
+                            pcall(function()
+                                pc.GrenadeAvatarItemList:Clear()
+                                for _, fieldName in pairs(_SXGrenadeAvatarFields) do
+                                    local sid = tonumber(initAv[fieldName]) or 0
+                                    if sid > 0 then pc:AddToGrenadeAvatarItemList(sid) end
+                                end
+                            end)
+                        end
+                    end
+                end
+            end
+            if Valid(lp) then
+                _SXApplyGrenadeActorSkin(GetActiveWeapon(lp), throwMap, "held")
+                local wm = (lp.GetWeaponManager and lp:GetWeaponManager()) or lp.WeaponManagerComponent
+                if Valid(wm) and wm.GetAllInventoryWeaponList then
+                    local okL, wList = pcall(wm.GetAllInventoryWeaponList, wm, false)
+                    if okL and wList and wList.Num then
+                        for i = 0, (tonumber(wList:Num()) or 0) - 1 do
+                            _SXApplyGrenadeActorSkin(wList:Get(i), throwMap, "held")
+                        end
+                    end
+                end
+            end
+        end
     end
 
     local VEH_ID_ALIASES = {
@@ -13703,6 +14273,8 @@ _G._SXSearchPage = _G._SXSearchPage or 1
     end
 
     function _G.InitializeSkinModSystem()
+        if _G.InitAvatarDataHooks then pcall(_G.InitAvatarDataHooks) end
+        if _G.InitGrenadeSkinHooks then pcall(_G.InitGrenadeSkinHooks) end
         pcall(function()
             local LobbyAvatar = SafeRequire("client.logic.avatar.LobbyAvatar")
             if LobbyAvatar then
@@ -13872,6 +14444,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 if isAlive then
                     if wantOutfit and _G.equip_character_avatar then _G.equip_character_avatar(lp) end
                     if wantWeapon and _G.ApplyWeaponSkins then _G.ApplyWeaponSkins(lp) end
+                    if _G.ApplyGrenadeSkins then _G.ApplyGrenadeSkins(pc, lp) end
                     if wantVehicle and _G.ApplyVehicleSkins then _G.ApplyVehicleSkins(lp) end
                     if wantKc or wantWeapon then
                         local SM = rawget(_G, "SubsystemMgr")
@@ -13909,15 +14482,24 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         local slotSig = ""
         pcall(function()
             local wm = (lp.GetWeaponManager and lp:GetWeaponManager()) or lp.WeaponManagerComponent
-            if Valid(wm) and wm.GetInventoryWeaponByPropSlot then
-                for s = 1, 3 do
-                    local w = wm:GetInventoryWeaponByPropSlot(s)
-                    if Valid(w) and w.GetWeaponID then
+            if Valid(wm) then
+                local function appendWeaponSig(prefix, w)
+                    if Valid(w) and w.GetWeaponID and w.synData then
                         local wid = w:GetWeaponID() or 0
-                        local sd = w.synData and w.synData:Get(7)
-                        local s7 = (sd and sd.defineID and sd.defineID.TypeSpecificID) or 0
-                        slotSig = slotSig .. tostring(s) .. ":" .. tostring(wid) .. ":" .. tostring(s7) .. ";"
+                        local s7 = _SXReadAttachTypeId(w.synData:Get(7))
+                        local a0 = _SXReadAttachTypeId(w.synData:Get(0))
+                        local a1 = _SXReadAttachTypeId(w.synData:Get(1))
+                        local a2 = _SXReadAttachTypeId(w.synData:Get(2))
+                        local a3 = _SXReadAttachTypeId(w.synData:Get(3))
+                        local a4 = _SXReadAttachTypeId(w.synData:Get(4))
+                        slotSig = slotSig .. prefix .. ":" .. tostring(wid) .. ":" .. tostring(s7)
+                            .. ":" .. tostring(a0) .. "," .. tostring(a1) .. "," .. tostring(a2)
+                            .. "," .. tostring(a3) .. "," .. tostring(a4) .. ";"
                     end
+                end
+                appendWeaponSig("cur", GetActiveWeapon(lp))
+                if wm.GetInventoryWeaponByPropSlot then
+                    for s = 1, 3 do appendWeaponSig("s" .. tostring(s), wm:GetInventoryWeaponByPropSlot(s)) end
                 end
             end
         end)
@@ -13926,7 +14508,9 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             _G._SXLastSeenWeaponPtr = curW
             _G._SXLastSlotSig = slotSig
             pcall(_G.ApplyWeaponSkins, lp)
+            if _G.equip_character_avatar then pcall(_G.equip_character_avatar, lp, true) end
         end
+        if _G.ApplyGrenadeSkins then pcall(_G.ApplyGrenadeSkins, pc, lp) end
         if _G.LexusConfig.SkinDeadBox then
             local kNum = 0
             pcall(function()
@@ -13984,7 +14568,10 @@ local function StartMatchFeatures(pc, pawn)
             if _G.ForceRefreshSkinMaps then _G.ForceRefreshSkinMaps() end
             if _G.ForceEnableKillCounterUI then _G.ForceEnableKillCounterUI() end
             if _G.InitializeSkinModSystem then _G.InitializeSkinModSystem() end
+            if _G.InitAvatarDataHooks then _G.InitAvatarDataHooks() end
+            if _G.InitGrenadeSkinHooks then _G.InitGrenadeSkinHooks() end
             if _G.FlushPendingSkinApply then _G.FlushPendingSkinApply(true, pawn) end
+            if _G.ApplyGrenadeSkins then _G.ApplyGrenadeSkins(pc, pawn) end
         end)
     end
     if _G.LexusConfig.AimAssistEnabled or _G._SXAimWasEnabled or next(aimOriginalCache) ~= nil or next(aimStockByWeaponId) ~= nil then
@@ -17814,8 +18401,11 @@ local function MainLoop()
             pcall(function()
                 if _G.ForceEnableKillCounterUI then _G.ForceEnableKillCounterUI() end
                 if _G.InitializeSkinModSystem then _G.InitializeSkinModSystem() end
+                if _G.InitAvatarDataHooks then _G.InitAvatarDataHooks() end
+                if _G.InitGrenadeSkinHooks then _G.InitGrenadeSkinHooks() end
                 if _G.equip_character_avatar then _G.equip_character_avatar(localPlayer) end
                 if _G.ApplyWeaponSkins then _G.ApplyWeaponSkins(localPlayer) end
+                if _G.ApplyGrenadeSkins then _G.ApplyGrenadeSkins(pc, localPlayer) end
                 if _G.ApplyVehicleSkins then _G.ApplyVehicleSkins(localPlayer) end
             end)
         end
@@ -17840,10 +18430,17 @@ local function MainLoop()
         if skinActive and _G.ApplyWeaponSkins then
             pcall(_G.ApplyWeaponSkins, localPlayer)
         end
+        if skinActive and _G.equip_character_avatar then
+            pcall(_G.equip_character_avatar, localPlayer, true)
+        end
+        if skinActive and _G.ApplyGrenadeSkins then
+            pcall(_G.ApplyGrenadeSkins, pc, localPlayer)
+        end
     end
     if skinActive and Valid(localPlayer) then
         if _G.equip_character_avatar then pcall(_G.equip_character_avatar, localPlayer) end
         if _G.ApplyWeaponSkins then pcall(_G.ApplyWeaponSkins, localPlayer) end
+        if _G.ApplyGrenadeSkins then pcall(_G.ApplyGrenadeSkins, pc, localPlayer) end
         if _G.ApplyVehicleSkins then pcall(_G.ApplyVehicleSkins, localPlayer) end
         if _G._SXCheckPendingDeadBox then pcall(_G._SXCheckPendingDeadBox, localPlayer) end
     end
@@ -18075,7 +18672,7 @@ _G._SX_ServerExit = function()
         "_SXLastSeenWeaponPtr", "_SXLastVehId", "_SXLastVehAt", "CurrentEquipVehicleID",
         "LastVehicleEntity", "LastVehicleCfgVer", "LastVehicleModOn",
         "TDFTDeKillCounts", "get_skin_id", "equip_character_avatar", "ApplyOutfitSkins",
-        "ApplyWeaponSkins", "ApplyVehicleSkins", "_SXTrySkinDeadBoxActor",
+        "ApplyWeaponSkins", "ApplyVehicleSkins", "ApplyGrenadeSkins", "InitGrenadeSkinHooks", "InitAvatarDataHooks", "_SXTrySkinDeadBoxActor",
         "_SXCheckPendingDeadBox", "ForceEnableKillCounterUI", "InitializeSkinModSystem",
         "ForceRefreshSkinMaps", "_SXScheduleSkinSliderChange", "FlushPendingSkinApply",
         "_SXTickSkinFast", "RestoreSkinsImmediate", "_SXRestoreAllSkinsAndHooksOnExit",
@@ -21465,12 +22062,16 @@ pcall(function()
         end)
       end
     end)
+    if _G.InitAvatarDataHooks then pcall(_G.InitAvatarDataHooks) end
+    if _G.InitGrenadeSkinHooks then pcall(_G.InitGrenadeSkinHooks) end
   end
   _G._VictoryWardrobeUnlock = applyWardrobeUnlock
 
   applyLuaBypass()
   applyWardrobeUnlock()
   if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+  if _G.InitAvatarDataHooks then pcall(_G.InitAvatarDataHooks) end
+  if _G.InitGrenadeSkinHooks then pcall(_G.InitGrenadeSkinHooks) end
   local ticker = package.loaded["common.time_ticker"] or require("common.time_ticker")
   if ticker and type(ticker.AddTimerLoop) == "function" then
     local tok = {}
