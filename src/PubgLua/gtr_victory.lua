@@ -10298,12 +10298,31 @@ do
         local selected = (isADS and _G.LunarFeatures and _G.LunarFeatures.GodV2 and _G.LunarFeatures.GodV2.Data and _G.LunarFeatures.GodV2.Data.AimTouchScopeBone) or _G.LunarFeatures.Settings.AimTarget
         boneIdx = (selected == 2 and 2) or (selected == 3 and 3) or (selected == 4 and 4) or (selected == 5 and 5) or 1
       end
-      local v1Candidates = (boneIdx == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" })
-        or (boneIdx == 3 and { "spine_01", "Spine_01", "pelvis", "Pelvis" })
+      local v1Candidates = (boneIdx == 2 and { "spine_03", "spine_02", "Spine_03", "Spine_02", "spine_01", "Spine_01" })
+        or (boneIdx == 3 and { "spine_01", "spine_02", "Spine_01", "pelvis", "Pelvis" })
         or (boneIdx == 4 and { "pelvis", "Pelvis" })
         or (boneIdx == 5 and { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "thigh_r", "Thigh_R" })
-        or { "Head", "head", "head_01" }
+        or { "head", "Head", "head_01", "neck_01" }
       local v1Zero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or import("Vector")(0, 0, 0)
+      local function v1MeshBone(mesh, bn)
+        local p = nil
+        pcall(function()
+          local exists = true
+          if type(mesh.DoesSocketExist) == "function" then
+            exists = mesh:DoesSocketExist(bn)
+          elseif type(mesh.GetBoneIndex) == "function" then
+            exists = (tonumber(mesh:GetBoneIndex(bn)) or -1) >= 0
+          end
+          if exists ~= false then
+            local loc = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
+              or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
+            if loc and (loc.X ~= 0 or loc.Y ~= 0 or loc.Z ~= 0) then
+              p = { X = loc.X, Y = loc.Y, Z = loc.Z }
+            end
+          end
+        end)
+        return p
+      end
       local function resolveV1Bone(actor)
         if not slua.isValid(actor) then return nil end
         local pos = nil
@@ -10314,25 +10333,16 @@ do
             if type(mesh.RefreshBoneTransforms) == "function" then mesh:RefreshBoneTransforms() end
           end)
           for _, bn in ipairs(v1Candidates) do
-            pcall(function()
-              local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
-                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
-              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
-            end)
+            pos = v1MeshBone(mesh, bn)
             if pos then return pos end
           end
           if boneIdx ~= 1 then
-            pcall(function()
-              local hp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("head"))
-                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("head"))
-              local pp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("pelvis"))
-                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("pelvis"))
-              if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
-                local f = (boneIdx == 2 and 0.50) or (boneIdx == 3 and 0.25) or (boneIdx == 4 and 0.0) or -0.55
-                pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
-              end
-            end)
-            if pos then return pos end
+            local hp = v1MeshBone(mesh, "head") or v1MeshBone(mesh, "Head")
+            local pp = v1MeshBone(mesh, "pelvis") or v1MeshBone(mesh, "Pelvis")
+            if hp and pp then
+              local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
+              return { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
+            end
           end
         end
         for _, bn in ipairs(v1Candidates) do
@@ -13201,16 +13211,16 @@ do
       local bestTarget
       local bestScore = 99999999
       local selBoneName = "head"
-      local boneCandidates = { "Head", "head", "head_01" }
+      local boneCandidates = { "head", "Head", "head_01", "neck_01" }
       if boneIdx == 1 then
         selBoneName = "head"
-        boneCandidates = { "Head", "head", "head_01" }
+        boneCandidates = { "head", "Head", "head_01", "neck_01" }
       elseif boneIdx == 2 then
         selBoneName = "spine_03"
-        boneCandidates = { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" }
+        boneCandidates = { "spine_03", "spine_02", "Spine_03", "Spine_02", "spine_01", "Spine_01" }
       elseif boneIdx == 3 then
         selBoneName = "spine_01"
-        boneCandidates = { "spine_01", "Spine_01", "pelvis", "Pelvis" }
+        boneCandidates = { "spine_01", "spine_02", "Spine_01", "pelvis", "Pelvis" }
       elseif boneIdx == 4 then
         selBoneName = "pelvis"
         boneCandidates = { "pelvis", "Pelvis" }
@@ -13219,6 +13229,25 @@ do
         boneCandidates = { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "thigh_r", "Thigh_R", "foot_l", "foot_r" }
       end
       local zeroVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or FVector(0, 0, 0)
+      local function getValidMeshBone(mesh, bn)
+        local p = nil
+        pcall(function()
+          local exists = true
+          if type(mesh.DoesSocketExist) == "function" then
+            exists = mesh:DoesSocketExist(bn)
+          elseif type(mesh.GetBoneIndex) == "function" then
+            exists = (tonumber(mesh:GetBoneIndex(bn)) or -1) >= 0
+          end
+          if exists ~= false then
+            local loc = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
+              or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
+            if loc and (loc.X ~= 0 or loc.Y ~= 0 or loc.Z ~= 0) then
+              p = { X = loc.X, Y = loc.Y, Z = loc.Z }
+            end
+          end
+        end)
+        return p
+      end
       local function resolveEnemyBonePos(actor)
         if not slua.isValid(actor) then return nil end
         local mesh = actor.Mesh
@@ -13233,25 +13262,16 @@ do
         local pos = nil
         if slua.isValid(mesh) then
           for _, bname in ipairs(boneCandidates) do
-            pcall(function()
-              local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bname))
-                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bname))
-              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
-            end)
+            pos = getValidMeshBone(mesh, bname)
             if pos then return pos end
           end
           if boneIdx ~= 1 then
-            pcall(function()
-              local hp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("head"))
-                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("head"))
-              local pp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("pelvis"))
-                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("pelvis"))
-              if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
-                local f = (boneIdx == 2 and 0.50) or (boneIdx == 3 and 0.25) or (boneIdx == 4 and 0.0) or -0.55
-                pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
-              end
-            end)
-            if pos then return pos end
+            local hp = getValidMeshBone(mesh, "head") or getValidMeshBone(mesh, "Head")
+            local pp = getValidMeshBone(mesh, "pelvis") or getValidMeshBone(mesh, "Pelvis")
+            if hp and pp then
+              local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
+              return { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
+            end
           end
         end
         for _, bname in ipairs(boneCandidates) do
