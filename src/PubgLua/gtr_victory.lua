@@ -10384,7 +10384,7 @@ do
               if not _G.AimTouchVisCache[tId] or curTime < _G.AimTouchVisCache[tId].time or curTime - _G.AimTouchVisCache[tId].time > 0.2 then
                 local isHidden = true
                 pcall(function()
-                  if pc:LineOfSightTo(target) then
+                  if pc:LineOfSightTo(target, camLoc, true) or pc:LineOfSightTo(target) then
                     isHidden = false
                   end
                 end)
@@ -10532,8 +10532,8 @@ do
         yawStep = yawStep * scale
       end
       local out = {
-        Pitch = baseRot.Pitch + pitchStep,
-        Yaw = baseRot.Yaw + yawStep,
+        Pitch = currentRot.Pitch + pitchStep,
+        Yaw = currentRot.Yaw + yawStep,
         Roll = 0
       }
       out = clampAngles(out)
@@ -13317,7 +13317,7 @@ do
               if not G.VisCache[tId] or curTime - G.VisCache[tId].time > 0.2 then
                 local isHidden = true
                 pcall(function()
-                  if pc:LineOfSightTo(target) then
+                  if pc:LineOfSightTo(target, camLoc, true) or pc:LineOfSightTo(target) then
                     isHidden = false
                   end
                 end)
@@ -13451,8 +13451,8 @@ do
       elseif speedVal < 95 then
         smoothFactor = math.max(0.05, math.min(1.0, speedVal / 100.0))
       end
-      local finalPitch = baseRot.Pitch + deltaPitch * smoothFactor
-      local finalYaw = baseRot.Yaw + deltaYaw * smoothFactor
+      local finalPitch = currentRot.Pitch + deltaPitch * smoothFactor
+      local finalYaw = currentRot.Yaw + deltaYaw * smoothFactor
       if isMortar and G.Config.AimTouchMortar then
         local targetPos = {
           X = finalBonePos.X,
