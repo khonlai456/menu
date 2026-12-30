@@ -15435,25 +15435,6 @@ do
         return true
     end
 
-    local function GetIconTexPaths(fname)
-        local pk = { "com.pubg.imobile", "com.krafton.bgmilite", "com.tencent.ig", "com.tencent.igfit", "com.pubg.krmobile", "com.vng.pubgmobile", "com.rekoo.pubgm" }
-        local active
-        pcall(function() active = import("KismetSystemLibrary").GetGameBundleId() end)
-        if type(active) == "string" and active:match("^[%w_%.]+$") then table.insert(pk, 1, active) end
-        local base = "/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/Paks/"
-        local out, seen = {}, {}
-        local function add(p) if type(p) == "string" and p ~= "" and not seen[p] then seen[p] = true; out[#out + 1] = p end end
-        for _, p in ipairs(pk) do add("//storage/emulated/0/Android/data/" .. p .. base .. fname) end
-        for _, p in ipairs(pk) do add("/storage/emulated/0/Android/data/" .. p .. base .. fname) end
-        pcall(function()
-            local home = os and os.getenv and os.getenv("HOME")
-            if home and home ~= "" then add(home:gsub("\\", "/"):gsub("/+$", "") .. "/Documents/ShadowTrackerExtra/Saved/Paks/" .. fname) end
-        end)
-        for _, p in ipairs(pk) do add("/storage/emulated/0/Android/data/" .. p .. "/files/" .. fname) end
-        for _, p in ipairs(GetConfigPaths(fname)) do add(p) end
-        return out
-    end
-
     function _G.MWIconTexture(key)
         local cached = _G._MWIconTex[key]
         if cached == nil and MW_HUD_ICON_SET[key] and _G._MWIconHudTex then
@@ -15478,6 +15459,24 @@ do
             return nil
         end
         local tex = nil
+        local function GetIconTexPaths(fname)
+            local pk = { "com.pubg.imobile", "com.krafton.bgmilite", "com.tencent.ig", "com.tencent.igfit", "com.pubg.krmobile", "com.vng.pubgmobile", "com.rekoo.pubgm" }
+            local active
+            pcall(function() active = import("KismetSystemLibrary").GetGameBundleId() end)
+            if type(active) == "string" and active:match("^[%w_%.]+$") then table.insert(pk, 1, active) end
+            local base = "/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/Paks/"
+            local out, seen = {}, {}
+            local function add(p) if type(p) == "string" and p ~= "" and not seen[p] then seen[p] = true; out[#out + 1] = p end end
+            for _, p in ipairs(pk) do add("//storage/emulated/0/Android/data/" .. p .. base .. fname) end
+            for _, p in ipairs(pk) do add("/storage/emulated/0/Android/data/" .. p .. base .. fname) end
+            pcall(function()
+                local home = os and os.getenv and os.getenv("HOME")
+                if home and home ~= "" then add(home:gsub("\\", "/"):gsub("/+$", "") .. "/Documents/ShadowTrackerExtra/Saved/Paks/" .. fname) end
+            end)
+            for _, p in ipairs(pk) do add("/storage/emulated/0/Android/data/" .. p .. "/files/" .. fname) end
+            for _, p in ipairs(GetConfigPaths(fname)) do add(p) end
+            return out
+        end
         pcall(function()
             local bytes = _G.MWB64Decode(b64)
             if not bytes or #bytes == 0 then return end
