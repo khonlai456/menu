@@ -8183,6 +8183,35 @@ do
     cache.canvas = canvas
   end
 
+  local function collectActorsByClass(pc, myLoc, maxCm, cls, onActor)
+    if not cls then return end
+    local seen = {}
+    local function push(a)
+      if a and not seen[a] then
+        seen[a] = true
+        onActor(a)
+      end
+    end
+    local game = rawget(_G, "Game") or Game or CGame
+    if game and type(game.GetActorsInSphere) == "function" then
+      local okL, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
+      if okL and actors then iterList(actors, push) end
+    end
+    local ue = rawget(_G, "UE4") or UE4
+    local gps = (ue and ue.GameplayStatics) or rawget(_G, "GameplayStatics")
+    if not gps then pcall(function() gps = import("GameplayStatics") end) end
+    if gps and type(gps.GetAllActorsOfClass) == "function" then
+      local ctx = (slua and type(slua.getWorld) == "function" and slua.getWorld()) or pc or game
+      local okA, r1, r2 = pcall(gps.GetAllActorsOfClass, ctx, cls)
+      local arr = okA and (r2 or r1) or nil
+      if not arr and pc and ctx ~= pc then
+        okA, r1, r2 = pcall(gps.GetAllActorsOfClass, pc, cls)
+        arr = okA and (r2 or r1) or nil
+      end
+      if arr then iterList(arr, push) end
+    end
+  end
+
   function ESPShared.UpdateLootESP(pc, myLoc, canvas, now, opt)
     if not (opt and opt.ItemESP == true and pc and myLoc and g_HackShooterVIP_ESPValid(canvas)) then
       clearAllNativeLootMarks()
@@ -8190,8 +8219,7 @@ do
       for _, iw in pairs(lootCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
       return
     end
-    for _, w in pairs(lootCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
-    for _, iw in pairs(lootCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
+    clearPoolOnCanvasChange(lootCache, canvas)
 
     local maxM = math.max(10, math.min(100, tonumber(opt.ItemDist) or 80))
     local maxCm = maxM * 100.0
@@ -8204,7 +8232,6 @@ do
       local list = {}
       local seenKeys = {}
       local zero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or { X = 0, Y = 0, Z = 0 }
-      local game = rawget(_G, "Game") or Game or CGame
       local classes = {
         { "/Script/ShadowTrackerExtra.PickUpWrapperActor", "PickUpWrapperActor" },
         { "/Script/ShadowTrackerExtra.MultiPickUpWrapperActor", "MultiPickUpWrapperActor" },
@@ -8225,27 +8252,15 @@ do
         local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
         if distM > maxM then return end
         local def = resolveLootDef(a)
-        if def and def.markId then
+        if def then
           local aKey = tostring(a)
-          list[#list + 1] = { actor = a, key = aKey, loc = loc, def = def, dist = distM }
+          list[#list + 1] = { actor = a, key = aKey, loc = loc, def = def, label = def.label, tier = def.tier, dist = distM, hasNative = false }
         end
       end
       for _, ci in ipairs(classes) do
         local cls = resolveCls(lootCache.clsCache, ci[1], ci[2])
         if cls then
-          if game and type(game.GetActorsInSphere) == "function" then
-            local okL, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
-            if okL and actors then iterList(actors, handleLootActor) end
-          end
-          local ue = rawget(_G, "UE4") or UE4
-          local gps = (ue and ue.GameplayStatics) or rawget(_G, "GameplayStatics")
-          if not gps then pcall(function() gps = import("GameplayStatics") end) end
-          if gps and type(gps.GetAllActorsOfClass) == "function" then
-            local ctx = pc or game
-            local okA, r1, r2 = pcall(gps.GetAllActorsOfClass, ctx, cls)
-            local arr = okA and (r2 or r1) or nil
-            if arr then iterList(arr, handleLootActor) end
-          end
+          collectActorsByClass(pc, myLoc, maxCm, cls, handleLootActor)
         end
       end
       table.sort(list, function(a, b) return a.dist < b.dist end)
@@ -8254,14 +8269,21 @@ do
 
       if canNative then
         for _, it in ipairs(list) do
-          seenKeys[it.key] = true
-          if not lootCache.nativeMarks[it.key] then
-            local okM, val = pcall(tools.ClientAddMapMark, it.def.markId, zero, 0, "", 4, it.actor)
-            if not okM or not val or val == 0 then
-              okM, val = pcall(tools.ClientAddMapMark, it.def.markId, it.loc, 0, "", 4, nil)
+          if it.def.markId then
+            local mId = lootCache.nativeMarks[it.key]
+            if not mId then
+              local okM, val = pcall(tools.ClientAddMapMark, it.def.markId, zero, 0, "", 4, it.actor)
+              if not okM or not val or val == 0 then
+                okM, val = pcall(tools.ClientAddMapMark, it.def.markId, it.loc, 0, "", 4, nil)
+              end
+              if okM and val and val ~= 0 then
+                mId = val
+                lootCache.nativeMarks[it.key] = mId
+              end
             end
-            if okM and val and val ~= 0 then
-              lootCache.nativeMarks[it.key] = val
+            if mId then
+              seenKeys[it.key] = true
+              it.hasNative = true
             end
           end
         end
@@ -8272,24 +8294,68 @@ do
           end
         end
       end
-    else
-      for _, it in ipairs(lootCache.items) do
-        local alive = isLootActorAlive(it.actor)
-        if alive then
-          local loc = nil
-          pcall(function()
-            loc = (it.actor.K2_GetActorLocation and it.actor:K2_GetActorLocation()) or (it.actor.RootComponent and it.actor.RootComponent:K2_GetComponentLocation())
-          end)
-          if loc and ESPShared.VectorValues(loc) then
-            local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
-            if (dx * dx + dy * dy + dz * dz) / 10000.0 > (maxM * maxM) then alive = false end
+    end
+
+    local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
+    local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
+    local used = 0
+    for _, it in ipairs(lootCache.items) do
+      local alive = isLootActorAlive(it.actor)
+      if alive then
+        local dx, dy, dz = it.loc.X - myLoc.X, it.loc.Y - myLoc.Y, it.loc.Z - myLoc.Z
+        local curDist = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+        if curDist <= maxM then
+          it.dist = curDist
+          if not it.hasNative then
+            local raw = ESPShared.ProjectRaw(pc, it.loc)
+            if raw then
+              local px, py = raw.X * sx + ox, raw.Y * sy + oy
+              if px > minX + 4 and px < maxX - 4 and py > minY + 4 and py < maxY - 4 then
+                used = used + 1
+                local tex = loadLootTex(it.def)
+                local iconPath = it.def and it.def.icon or nil
+                local iw = lootCache.iconPool[used]
+                if tex or iconPath then
+                  if not iw or not g_HackShooterVIP_ESPValid(iw.Widget) then
+                    iw = ESPShared.NewImageData(canvas)
+                    lootCache.iconPool[used] = iw
+                  end
+                  if iw then
+                    local isWide = (it.def and it.def.slot ~= nil and it.def.slot ~= 18 and it.def.slot ~= 19 and it.def.slot ~= 20)
+                    local dw = isWide and 44.0 or 32.0
+                    local dh = isWide and 22.0 or 32.0
+                    ESPShared.PlaceImagePath(iw, tex, iconPath, px - dw * 0.5, py - dh - 3.0, dw, dh, TIER_COLS[it.tier] or ESP_WHITE, "LOOT_" .. tostring(it.tier))
+                  end
+                elseif iw then
+                  g_HackShooterVIP_ESPSetWidgetShown(iw, false)
+                end
+                local w = lootCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
+                lootCache.pool[used] = w
+                if w then
+                  g_HackShooterVIP_ESPPlaceText(w, string.format("%s %dM", it.label or "ITEM", math.floor(it.dist + 0.5)), px, py + 4.0, 0.0, 10, 0.5)
+                  local col = TIER_COLS[it.tier] or TIER_COLS[3]
+                  if w.LastTier ~= it.tier then
+                    w.LastTier = it.tier
+                    pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
+                  end
+                end
+              end
+            end
           end
-        end
-        if not alive and lootCache.nativeMarks[it.key] then
-          hideNativeLootMark(lootCache.nativeMarks[it.key])
-          lootCache.nativeMarks[it.key] = nil
+        else
+          alive = false
         end
       end
+      if not alive and lootCache.nativeMarks[it.key] then
+        hideNativeLootMark(lootCache.nativeMarks[it.key])
+        lootCache.nativeMarks[it.key] = nil
+      end
+    end
+    for k, w in pairs(lootCache.pool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+    end
+    for k, iw in pairs(lootCache.iconPool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
     end
   end
 
@@ -8334,11 +8400,7 @@ do
       grenCache.handCookStart = nil
       return
     end
-    for _, w in pairs(grenCache.pool) do g_HackShooterVIP_ESPSetWidgetShown(w, false) end
-    for _, iw in pairs(grenCache.iconPool) do g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
-    g_HackShooterVIP_ESPSetWidgetShown(grenCache.banner, false)
-    g_HackShooterVIP_ESPSetWidgetShown(grenCache.handIcon, false)
-    g_HackShooterVIP_ESPSetWidgetShown(grenCache.handBanner, false)
+    clearPoolOnCanvasChange(grenCache, canvas)
 
     local maxM = 60.0
     local maxCm = 6000.0
@@ -8349,78 +8411,77 @@ do
       grenCache.scanAt = now
       local list = {}
       local seenGNative = {}
-      local game = rawget(_G, "Game") or Game or CGame
-      if game and type(game.GetActorsInSphere) == "function" then
-        local gClasses = {
-          { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/FragGrenade/BP_Projectile_FragGrenade.BP_Projectile_FragGrenade_C", "BP_Projectile_FragGrenade_C", "BOM" },
-          { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/BurnGrenade/BP_Projectile_BurnGrenade.BP_Projectile_BurnGrenade_C", "BP_Projectile_BurnGrenade_C", "LUA" },
-          { "/Game/Arts_PlayerBluePrints/Weapon/Grenade/BurningSpreading.BurningSpreading_C", "BurningSpreading_C", "LUA" },
-          { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/BP_Projectile_Base.BP_Projectile_Base_C", "BP_Projectile_Base_C", nil },
-          { "STBuffApplifierSpreading", "STBuffApplifierSpreading", "LUA" },
-        }
-        local seenActors = {}
-        for _, ci in ipairs(gClasses) do
-          local cls = resolveCls(grenCache.clsCache, ci[1], ci[2])
-          if cls then
-            local okG, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
-            if okG and actors then
-              iterList(actors, function(a)
-                if not g_HackShooterVIP_ESPValid(a) or seenActors[a] then return end
-                seenActors[a] = true
-                local nStr = ""
-                pcall(function() if a.GetName then nStr = string.lower(tostring(a:GetName())) end end)
-                if string.find(nStr, "smoke", 1, true) or string.find(nStr, "stun", 1, true)
-                  or string.find(nStr, "flash", 1, true) or string.find(nStr, "apple", 1, true)
-                  or string.find(nStr, "snow", 1, true) or string.find(nStr, "arrow", 1, true)
-                  or string.find(nStr, "bolt", 1, true) or string.find(nStr, "healsmoke", 1, true) then
-                  return
-                end
-                local kind = ci[3]
-                if not kind then
-                  if string.find(nStr, "burn", 1, true) or string.find(nStr, "molotov", 1, true)
-                    or string.find(nStr, "fire", 1, true) or string.find(nStr, "spreading", 1, true)
-                    or string.find(nStr, "flame", 1, true) or string.find(nStr, "ranshaodan", 1, true) then
-                    kind = "LUA"
-                  elseif string.find(nStr, "frag", 1, true) or string.find(nStr, "shoulei", 1, true)
-                    or string.find(nStr, "grenade", 1, true) then
-                    kind = "BOM"
-                  else
-                    return
-                  end
-                end
-                if isThreatFinished(a, kind) then return end
-                local loc = nil
-                pcall(function()
-                  loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
-                end)
-                if not loc or not ESPShared.VectorValues(loc) then return end
-                local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
-                local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
-                if distM <= maxM then
-                  if gCanNative then
-                    local gKey = tostring(a)
-                    local mId = grenCache.nativeMarks[gKey]
-                    if not mId then
-                      local markCode = (kind == "LUA") and 101005 or 1010
-                      local okM, val = pcall(gTools.ClientAddMapMark, markCode, loc, 0, nil, 4, a)
-                      if (not okM or not val or val == 0) and markCode == 101005 then
-                        okM, val = pcall(gTools.ClientAddMapMark, 1010, loc, 0, nil, 4, a)
-                      end
-                      if not okM or not val or val == 0 then
-                        okM, val = pcall(gTools.ClientAddMapMark, markCode, loc, 0, nil, 4, nil)
-                      end
-                      if okM and val and val ~= 0 then
-                        mId = val
-                        grenCache.nativeMarks[gKey] = mId
-                      end
-                    end
-                    if mId then seenGNative[gKey] = true end
-                  end
-                  list[#list + 1] = { actor = a, key = tostring(a), kind = kind, dist = distM }
-                end
-              end)
+      local gClasses = {
+        { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/FragGrenade/BP_Projectile_FragGrenade.BP_Projectile_FragGrenade_C", "BP_Projectile_FragGrenade_C", "BOM" },
+        { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/BurnGrenade/BP_Projectile_BurnGrenade.BP_Projectile_BurnGrenade_C", "BP_Projectile_BurnGrenade_C", "LUA" },
+        { "/Game/Arts_PlayerBluePrints/Weapon/Grenade/BurningSpreading.BurningSpreading_C", "BurningSpreading_C", "LUA" },
+        { "/Game/Arts_PlayerBluePrints/Weapon/Projectile/BP_Projectile_Base.BP_Projectile_Base_C", "BP_Projectile_Base_C", nil },
+        { "STBuffApplifierSpreading", "STBuffApplifierSpreading", "LUA" },
+      }
+      local seenActors = {}
+      local function handleGrenActor(a, kindHint)
+        if not g_HackShooterVIP_ESPValid(a) or seenActors[a] then return end
+        seenActors[a] = true
+        local nStr = ""
+        pcall(function() if a.GetName then nStr = string.lower(tostring(a:GetName())) end end)
+        if string.find(nStr, "smoke", 1, true) or string.find(nStr, "stun", 1, true)
+          or string.find(nStr, "flash", 1, true) or string.find(nStr, "apple", 1, true)
+          or string.find(nStr, "snow", 1, true) or string.find(nStr, "arrow", 1, true)
+          or string.find(nStr, "bolt", 1, true) or string.find(nStr, "healsmoke", 1, true) then
+          return
+        end
+        local kind = kindHint
+        if not kind then
+          if string.find(nStr, "burn", 1, true) or string.find(nStr, "molotov", 1, true)
+            or string.find(nStr, "fire", 1, true) or string.find(nStr, "spreading", 1, true)
+            or string.find(nStr, "flame", 1, true) or string.find(nStr, "ranshaodan", 1, true) then
+            kind = "LUA"
+          elseif string.find(nStr, "frag", 1, true) or string.find(nStr, "shoulei", 1, true)
+            or string.find(nStr, "grenade", 1, true) then
+            kind = "BOM"
+          else
+            return
+          end
+        end
+        if isThreatFinished(a, kind) then return end
+        local loc = nil
+        pcall(function()
+          loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
+        end)
+        if not loc or not ESPShared.VectorValues(loc) then return end
+        local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
+        local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+        if distM <= maxM then
+          local gKey = tostring(a)
+          local hasNative = false
+          if gCanNative then
+            local mId = grenCache.nativeMarks[gKey]
+            if not mId then
+              local markCode = (kind == "LUA") and 101005 or 1010
+              local okM, val = pcall(gTools.ClientAddMapMark, markCode, loc, 0, nil, 4, a)
+              if (not okM or not val or val == 0) and markCode == 101005 then
+                okM, val = pcall(gTools.ClientAddMapMark, 1010, loc, 0, nil, 4, a)
+              end
+              if not okM or not val or val == 0 then
+                okM, val = pcall(gTools.ClientAddMapMark, markCode, loc, 0, nil, 4, nil)
+              end
+              if okM and val and val ~= 0 then
+                mId = val
+                grenCache.nativeMarks[gKey] = mId
+              end
+            end
+            if mId then
+              seenGNative[gKey] = true
+              hasNative = true
             end
           end
+          list[#list + 1] = { actor = a, key = gKey, loc = loc, kind = kind, dist = distM, hasNative = hasNative }
+        end
+      end
+      for _, ci in ipairs(gClasses) do
+        local cls = resolveCls(grenCache.clsCache, ci[1], ci[2])
+        if cls then
+          collectActorsByClass(pc, myLoc, maxCm, cls, function(a) handleGrenActor(a, ci[3]) end)
         end
       end
       if gCanNative then
@@ -8429,13 +8490,64 @@ do
         end
       end
       grenCache.items = list
-    else
-      for _, it in ipairs(grenCache.items) do
-        if isThreatFinished(it.actor, it.kind) and grenCache.nativeMarks[it.key] then
+    end
+
+    local sx, sy, ox, oy = ESPShared.CanvasTransform(g_HackShooterVIP_ShotESP)
+    local minX, minY, maxX, maxY = ESPShared.CanvasBounds(pc, g_HackShooterVIP_ShotESP)
+    local used = 0
+    for _, it in ipairs(grenCache.items) do
+      if isThreatFinished(it.actor, it.kind) then
+        if grenCache.nativeMarks[it.key] then
           hideNativeLootMark(grenCache.nativeMarks[it.key])
           grenCache.nativeMarks[it.key] = nil
         end
+      elseif not it.hasNative then
+        pcall(function()
+          local nl = (it.actor.K2_GetActorLocation and it.actor:K2_GetActorLocation()) or (it.actor.RootComponent and it.actor.RootComponent:K2_GetComponentLocation())
+          if nl and ESPShared.VectorValues(nl) then
+            it.loc = nl
+            local dx, dy, dz = nl.X - myLoc.X, nl.Y - myLoc.Y, nl.Z - myLoc.Z
+            it.dist = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+          end
+        end)
+        local raw = ESPShared.ProjectRaw(pc, it.loc)
+        if raw then
+          local px, py = raw.X * sx + ox, raw.Y * sy + oy
+          if px > minX + 12 and px < maxX - 12 and py > minY + 12 and py < maxY - 12 then
+            used = used + 1
+            local col = (it.kind == "LUA") and MOL_ORANGE or BOM_RED
+            local gDef = LOOT_DEFS[it.kind == "LUA" and 602003 or 602004]
+            local gtex = loadLootTex(gDef)
+            local gPath = gDef and gDef.icon or nil
+            local iw = grenCache.iconPool[used]
+            if gtex or gPath then
+              iw = iw or ESPShared.NewImageData(canvas)
+              grenCache.iconPool[used] = iw
+              if iw then
+                ESPShared.PlaceImagePath(iw, gtex, gPath, px - 18.0, py - 38.0, 36.0, 36.0, col, "GREN_" .. it.kind)
+              end
+            elseif iw then
+              g_HackShooterVIP_ESPSetWidgetShown(iw, false)
+            end
+            local w = grenCache.pool[used] or g_HackShooterVIP_ESPNewTextData(canvas)
+            grenCache.pool[used] = w
+            if w then
+              local lbl = (it.kind == "LUA") and string.format("[LUA] %dM", math.floor(it.dist + 0.5)) or string.format("[BOM] %dM", math.floor(it.dist + 0.5))
+              g_HackShooterVIP_ESPPlaceText(w, lbl, px, py + 4.0, 0.0, 11, 0.5)
+              if w.LastKind ~= it.kind then
+                w.LastKind = it.kind
+                pcall(function() if w.Widget then w.Widget:SetColorAndOpacity(col) end end)
+              end
+            end
+          end
+        end
       end
+    end
+    for k, w in pairs(grenCache.pool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(w, false) end
+    end
+    for k, iw in pairs(grenCache.iconPool) do
+      if k > used then g_HackShooterVIP_ESPSetWidgetShown(iw, false) end
     end
   end
 
@@ -8528,56 +8640,50 @@ do
     if now - vehCache.scanAt >= 0.45 or now < vehCache.scanAt then
       vehCache.scanAt = now
       local list = {}
-      local game = rawget(_G, "Game") or Game or CGame
-      if game and type(game.GetActorsInSphere) == "function" then
-        local cls = resolveCls(vehCache.clsCache, "/Script/ShadowTrackerExtra.STExtraVehicleBase", "STExtraVehicleBase")
-        if cls then
-          local okV, actors = pcall(game.GetActorsInSphere, game, myLoc, maxCm, cls)
-          if okV and actors then
-            iterList(actors, function(a)
-              if not g_HackShooterVIP_ESPValid(a) then return end
-              local alive = true
-              pcall(function()
-                if a.VehicleCommon and a.VehicleCommon.HP ~= nil and tonumber(a.VehicleCommon.HP) <= 0 then
-                  alive = false
-                end
-              end)
-              if not alive then return end
-              local loc = nil
-              pcall(function()
-                loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
-              end)
-              if not loc or not ESPShared.VectorValues(loc) then return end
-              local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
-              local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
-              if distM <= maxM and distM >= 2.0 then
-                local moving = false
-                pcall(function()
-                  if type(a.GetVelocity) == "function" then
-                    local vel = a:GetVelocity()
-                    if vel and (vel.X * vel.X + vel.Y * vel.Y) > 2500 then moving = true end
-                  end
-                end)
-                local vLbl, vIconKey = resolveVehicleInfo(a)
-                local gameIconPath = nil
-                pcall(function()
-                  local vc = a.VehicleCommon
-                  local p = vc and (vc.VehicleIconPath or vc.IconPath)
-                  if type(p) == "string" and p ~= "" then gameIconPath = p end
-                  if not gameIconPath and CDataTable and CDataTable.GetTableData then
-                    local vid = tonumber(a.VehicleID or (vc and vc.VehicleID)) or 0
-                    if vid > 0 then
-                      local row = CDataTable.GetTableData("VehicleBPTable", vid)
-                      local ip = row and (row.IconPath or row.BigIconPath or row.VehicleIcon)
-                      if type(ip) == "string" and ip ~= "" then gameIconPath = ip end
-                    end
-                  end
-                end)
-                list[#list + 1] = { loc = loc, label = vLbl, iconKey = vIconKey, gameIcon = gameIconPath, dist = distM, moving = moving }
+      local cls = resolveCls(vehCache.clsCache, "/Script/ShadowTrackerExtra.STExtraVehicleBase", "STExtraVehicleBase")
+      if cls then
+        collectActorsByClass(pc, myLoc, maxCm, cls, function(a)
+          if not g_HackShooterVIP_ESPValid(a) then return end
+          local alive = true
+          pcall(function()
+            if a.VehicleCommon and a.VehicleCommon.HP ~= nil and tonumber(a.VehicleCommon.HP) <= 0 then
+              alive = false
+            end
+          end)
+          if not alive then return end
+          local loc = nil
+          pcall(function()
+            loc = (a.K2_GetActorLocation and a:K2_GetActorLocation()) or (a.RootComponent and a.RootComponent:K2_GetComponentLocation())
+          end)
+          if not loc or not ESPShared.VectorValues(loc) then return end
+          local dx, dy, dz = loc.X - myLoc.X, loc.Y - myLoc.Y, loc.Z - myLoc.Z
+          local distM = math.sqrt(dx * dx + dy * dy + dz * dz) / 100.0
+          if distM <= maxM and distM >= 2.0 then
+            local moving = false
+            pcall(function()
+              if type(a.GetVelocity) == "function" then
+                local vel = a:GetVelocity()
+                if vel and (vel.X * vel.X + vel.Y * vel.Y) > 2500 then moving = true end
               end
             end)
+            local vLbl, vIconKey = resolveVehicleInfo(a)
+            local gameIconPath = nil
+            pcall(function()
+              local vc = a.VehicleCommon
+              local p = vc and (vc.VehicleIconPath or vc.IconPath)
+              if type(p) == "string" and p ~= "" then gameIconPath = p end
+              if not gameIconPath and CDataTable and CDataTable.GetTableData then
+                local vid = tonumber(a.VehicleID or (vc and vc.VehicleID)) or 0
+                if vid > 0 then
+                  local row = CDataTable.GetTableData("VehicleBPTable", vid)
+                  local ip = row and (row.IconPath or row.BigIconPath or row.VehicleIcon)
+                  if type(ip) == "string" and ip ~= "" then gameIconPath = ip end
+                end
+              end
+            end)
+            list[#list + 1] = { loc = loc, label = vLbl, iconKey = vIconKey, gameIcon = gameIconPath, dist = distM, moving = moving }
           end
-        end
+        end)
       end
       table.sort(list, function(a, b) return a.dist < b.dist end)
       while #list > 24 do list[#list] = nil end
@@ -10298,31 +10404,12 @@ do
         local selected = (isADS and _G.LunarFeatures and _G.LunarFeatures.GodV2 and _G.LunarFeatures.GodV2.Data and _G.LunarFeatures.GodV2.Data.AimTouchScopeBone) or _G.LunarFeatures.Settings.AimTarget
         boneIdx = (selected == 2 and 2) or (selected == 3 and 3) or (selected == 4 and 4) or (selected == 5 and 5) or 1
       end
-      local v1Candidates = (boneIdx == 2 and { "spine_03", "spine_02", "Spine_03", "Spine_02", "spine_01", "Spine_01" })
-        or (boneIdx == 3 and { "spine_01", "spine_02", "Spine_01", "pelvis", "Pelvis" })
+      local v1Candidates = (boneIdx == 2 and { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" })
+        or (boneIdx == 3 and { "spine_01", "Spine_01", "pelvis", "Pelvis" })
         or (boneIdx == 4 and { "pelvis", "Pelvis" })
         or (boneIdx == 5 and { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "thigh_r", "Thigh_R" })
-        or { "head", "Head", "head_01", "neck_01" }
+        or { "Head", "head", "head_01" }
       local v1Zero = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or import("Vector")(0, 0, 0)
-      local function v1MeshBone(mesh, bn)
-        local p = nil
-        pcall(function()
-          local exists = true
-          if type(mesh.DoesSocketExist) == "function" then
-            exists = mesh:DoesSocketExist(bn)
-          elseif type(mesh.GetBoneIndex) == "function" then
-            exists = (tonumber(mesh:GetBoneIndex(bn)) or -1) >= 0
-          end
-          if exists ~= false then
-            local loc = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
-              or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
-            if loc and (loc.X ~= 0 or loc.Y ~= 0 or loc.Z ~= 0) then
-              p = { X = loc.X, Y = loc.Y, Z = loc.Z }
-            end
-          end
-        end)
-        return p
-      end
       local function resolveV1Bone(actor)
         if not slua.isValid(actor) then return nil end
         local pos = nil
@@ -10333,16 +10420,25 @@ do
             if type(mesh.RefreshBoneTransforms) == "function" then mesh:RefreshBoneTransforms() end
           end)
           for _, bn in ipairs(v1Candidates) do
-            pos = v1MeshBone(mesh, bn)
+            pcall(function()
+              local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
+              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+            end)
             if pos then return pos end
           end
           if boneIdx ~= 1 then
-            local hp = v1MeshBone(mesh, "head") or v1MeshBone(mesh, "Head")
-            local pp = v1MeshBone(mesh, "pelvis") or v1MeshBone(mesh, "Pelvis")
-            if hp and pp then
-              local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
-              return { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
-            end
+            pcall(function()
+              local hp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("head"))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("head"))
+              local pp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("pelvis"))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("pelvis"))
+              if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
+                local f = (boneIdx == 2 and 0.50) or (boneIdx == 3 and 0.25) or (boneIdx == 4 and 0.0) or -0.55
+                pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
+              end
+            end)
+            if pos then return pos end
           end
         end
         for _, bn in ipairs(v1Candidates) do
@@ -13211,16 +13307,16 @@ do
       local bestTarget
       local bestScore = 99999999
       local selBoneName = "head"
-      local boneCandidates = { "head", "Head", "head_01", "neck_01" }
+      local boneCandidates = { "Head", "head", "head_01" }
       if boneIdx == 1 then
         selBoneName = "head"
-        boneCandidates = { "head", "Head", "head_01", "neck_01" }
+        boneCandidates = { "Head", "head", "head_01" }
       elseif boneIdx == 2 then
         selBoneName = "spine_03"
-        boneCandidates = { "spine_03", "spine_02", "Spine_03", "Spine_02", "spine_01", "Spine_01" }
+        boneCandidates = { "spine_03", "Spine_03", "spine_02", "Spine_02", "spine_01", "Spine_01" }
       elseif boneIdx == 3 then
         selBoneName = "spine_01"
-        boneCandidates = { "spine_01", "spine_02", "Spine_01", "pelvis", "Pelvis" }
+        boneCandidates = { "spine_01", "Spine_01", "pelvis", "Pelvis" }
       elseif boneIdx == 4 then
         selBoneName = "pelvis"
         boneCandidates = { "pelvis", "Pelvis" }
@@ -13229,25 +13325,6 @@ do
         boneCandidates = { "calf_l", "Calf_L", "calf_r", "Calf_R", "thigh_l", "Thigh_L", "thigh_r", "Thigh_R", "foot_l", "foot_r" }
       end
       local zeroVec = g_HackShooterVIP_ESPV3 and g_HackShooterVIP_ESPV3(0, 0, 0) or FVector(0, 0, 0)
-      local function getValidMeshBone(mesh, bn)
-        local p = nil
-        pcall(function()
-          local exists = true
-          if type(mesh.DoesSocketExist) == "function" then
-            exists = mesh:DoesSocketExist(bn)
-          elseif type(mesh.GetBoneIndex) == "function" then
-            exists = (tonumber(mesh:GetBoneIndex(bn)) or -1) >= 0
-          end
-          if exists ~= false then
-            local loc = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bn))
-              or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bn))
-            if loc and (loc.X ~= 0 or loc.Y ~= 0 or loc.Z ~= 0) then
-              p = { X = loc.X, Y = loc.Y, Z = loc.Z }
-            end
-          end
-        end)
-        return p
-      end
       local function resolveEnemyBonePos(actor)
         if not slua.isValid(actor) then return nil end
         local mesh = actor.Mesh
@@ -13262,16 +13339,25 @@ do
         local pos = nil
         if slua.isValid(mesh) then
           for _, bname in ipairs(boneCandidates) do
-            pos = getValidMeshBone(mesh, bname)
+            pcall(function()
+              local p = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation(bname))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation(bname))
+              if p and (p.X ~= 0 or p.Y ~= 0 or p.Z ~= 0) then pos = { X = p.X, Y = p.Y, Z = p.Z } end
+            end)
             if pos then return pos end
           end
           if boneIdx ~= 1 then
-            local hp = getValidMeshBone(mesh, "head") or getValidMeshBone(mesh, "Head")
-            local pp = getValidMeshBone(mesh, "pelvis") or getValidMeshBone(mesh, "Pelvis")
-            if hp and pp then
-              local f = (boneIdx == 2 and 0.60) or (boneIdx == 3 and 0.30) or (boneIdx == 4 and 0.0) or -0.55
-              return { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
-            end
+            pcall(function()
+              local hp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("head"))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("head"))
+              local pp = (type(mesh.GetSocketLocation) == "function" and mesh:GetSocketLocation("pelvis"))
+                or (type(mesh.GetBoneLocation) == "function" and mesh:GetBoneLocation("pelvis"))
+              if hp and pp and (hp.X ~= 0 or hp.Y ~= 0 or hp.Z ~= 0) and (pp.X ~= 0 or pp.Y ~= 0 or pp.Z ~= 0) then
+                local f = (boneIdx == 2 and 0.50) or (boneIdx == 3 and 0.25) or (boneIdx == 4 and 0.0) or -0.55
+                pos = { X = pp.X + (hp.X - pp.X) * f, Y = pp.Y + (hp.Y - pp.Y) * f, Z = pp.Z + (hp.Z - pp.Z) * f }
+              end
+            end)
+            if pos then return pos end
           end
         end
         for _, bname in ipairs(boneCandidates) do
