@@ -409,7 +409,7 @@ _G.LexusConfig = _G.LexusConfig or {
     AimAssistEnabled = false,
     AimMode = 1,
     AimbotTriggerMode = 3,
-    AimbotPartMode = 1,
+    AimbotPartMode = 2,
     AimbotFOV = 180,
     AimbotSmooth = 35,
     AimbotMaxDist = 350,
@@ -457,7 +457,7 @@ for _, key in ipairs({
     if _G.LexusConfig[key] == nil then _G.LexusConfig[key] = false end
 end
 if _G.LexusConfig.AimbotTriggerMode == nil then _G.LexusConfig.AimbotTriggerMode = 3 end
-if _G.LexusConfig.AimbotPartMode == nil then _G.LexusConfig.AimbotPartMode = 1 end
+if _G.LexusConfig.AimbotPartMode == nil then _G.LexusConfig.AimbotPartMode = 2 end
 if _G.LexusConfig.AimbotFOV == nil then _G.LexusConfig.AimbotFOV = 180 end
 if _G.LexusConfig.AimbotSmooth == nil then _G.LexusConfig.AimbotSmooth = 35 end
 if _G.LexusConfig.AimbotMaxDist == nil then _G.LexusConfig.AimbotMaxDist = 350 end
@@ -1579,14 +1579,14 @@ do
         end
         _lastAimTickT = now
 
-        -- Deadzone: avoid 120Hz SetControlRotation spam on sub-0.12 deg deltas
-        if math.abs(dPitch) < 0.12 and math.abs(dYaw) < 0.12 then
+        -- Deadzone: avoid SetControlRotation spam on sub-0.01 deg deltas
+        if math.abs(dPitch) < 0.01 and math.abs(dYaw) < 0.01 then
             return nil, nil
         end
 
-        local baseRate = ClampVal((tonumber(smoothCfg) or 35) / 100, 0.08, 0.55)
+        local baseRate = ClampVal((tonumber(smoothCfg) or 35) / 100, 0.08, 0.70)
         if isFiring then
-            baseRate = math.min(0.65, baseRate * 1.20) -- capped firing boost
+            baseRate = math.min(0.80, baseRate * 1.25) -- capped firing boost
         end
         local alpha = 1 - (1 - baseRate) ^ (math.min(dt, 1 / 30) * 60)
 
@@ -1594,12 +1594,8 @@ do
         local stepP = ClampVal(dPitch * alpha, -maxStep, maxStep)
         local stepY = ClampVal(dYaw * alpha, -maxStep, maxStep)
 
-        -- Subtle humanization micro-jitter (+/- 0.03 deg) while tracking
-        local jP = (math.random() - 0.5) * 0.06
-        local jY = (math.random() - 0.5) * 0.06
-
-        local newPitch = ClampVal(NormalizeAimAngle(curPitch + stepP + jP), -75.0, 75.0)
-        local newYaw   = NormalizeAimAngle(curYaw + stepY + jY)
+        local newPitch = ClampVal(NormalizeAimAngle(curPitch + stepP), -75.0, 75.0)
+        local newYaw   = NormalizeAimAngle(curYaw + stepY)
         return newPitch, newYaw
     end
 
@@ -1610,7 +1606,6 @@ do
         local pc = GetActivePlayerController()
         local lp = GetLocalPlayer(pc)
         if not Valid(pc) or not Valid(lp) then
-            exHideAllActiveWidgets()
             return
         end
         if lp.bDead == true or (type(lp.Health) == "number" and lp.Health <= 0) then return end
@@ -1704,8 +1699,15 @@ do
                                     if not chosenPos and (partMode == 2 or partMode == 5) then
                                         local hp = GetAimBonePos(enemy, "head") or GetAimBonePos(enemy, "Head")
                                         local pp = GetAimBonePos(enemy, "pelvis") or GetAimBonePos(enemy, "Pelvis")
+                                        local interp = nil
                                         if hp and pp then
-                                            local interp = { X = pp.X + (hp.X - pp.X) * 0.55, Y = pp.Y + (hp.Y - pp.Y) * 0.55, Z = pp.Z + (hp.Z - pp.Z) * 0.55 }
+                                            interp = { X = pp.X + (hp.X - pp.X) * 0.55, Y = pp.Y + (hp.Y - pp.Y) * 0.55, Z = pp.Z + (hp.Z - pp.Z) * 0.55 }
+                                        elseif hp then
+                                            local zDrop = 38.0
+                                            if enemy.bIsProne == true then zDrop = zDrop * 0.25 elseif enemy.bIsCrouched == true then zDrop = zDrop * 0.65 end
+                                            interp = { X = hp.X, Y = hp.Y, Z = hp.Z - zDrop }
+                                        end
+                                        if interp then
                                             local okProj, sx, sy = AimProjectScreen(pc, interp, vpW, vpH)
                                             if okProj then
                                                 local sd = math.sqrt((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy))
