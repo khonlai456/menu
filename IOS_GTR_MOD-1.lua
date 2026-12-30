@@ -1150,6 +1150,7 @@ local function ApplyAimAssist(force)
         local pc = GetActivePlayerController()
         local char = GetLocalPlayer(pc)
         if not Valid(char) then return end
+        if char.bIsWeaponAiming == true or char.bIsGunADS == true then return end
         local wm = char.WeaponManagerComponent or (char.GetWeaponManager and char:GetWeaponManager())
         if not Valid(wm) then return end
 
@@ -1170,7 +1171,8 @@ local function ApplyAimAssist(force)
                 local uid = SafeEntityUid(ent)
                 RestoreWeaponAutoAim(ent, ranges, uid, aimAppliedEntities, aimAppliedUids)
             end
-            for w, _ in pairs(targetWeapons) do
+            local activeWeapons = Valid(curW) and { [curW] = true } or {}
+        for w, _ in pairs(activeWeapons) do
                 local entity = w.ShootWeaponEntityComp or w.ShootWeaponComponent or (w.GetShootWeaponComponent and w:GetShootWeaponComponent())
                 if Valid(entity) and entity.AutoAimingConfig then
                     local uid = SafeEntityUid(entity)
@@ -1569,7 +1571,39 @@ do
         return true, sx, sy
     end
 
-    function _G.Aimbot_Tick()
+    local _lastAimTickT = 0
+    local function SafeAimStep(curPitch, curYaw, dPitch, dYaw, smoothCfg, isFiring, dt)
+        local now = (os.clock and os.clock()) or 0
+        if type(dt) ~= "number" or dt <= 0 or dt > 0.1 then
+            dt = (_lastAimTickT > 0 and now > _lastAimTickT) and math.min(0.05, now - _lastAimTickT) or (1 / 60)
+        end
+        _lastAimTickT = now
+
+        -- Deadzone: avoid 120Hz SetControlRotation spam on sub-0.12 deg deltas
+        if math.abs(dPitch) < 0.12 and math.abs(dYaw) < 0.12 then
+            return nil, nil
+        end
+
+        local baseRate = ClampVal((tonumber(smoothCfg) or 35) / 100, 0.08, 0.55)
+        if isFiring then
+            baseRate = math.min(0.65, baseRate * 1.20) -- capped firing boost
+        end
+        local alpha = 1 - (1 - baseRate) ^ (math.min(dt, 1 / 30) * 60)
+
+        local maxStep = 240 * dt -- max 240 deg/sec angular velocity cap
+        local stepP = ClampVal(dPitch * alpha, -maxStep, maxStep)
+        local stepY = ClampVal(dYaw * alpha, -maxStep, maxStep)
+
+        -- Subtle humanization micro-jitter (+/- 0.03 deg) while tracking
+        local jP = (math.random() - 0.5) * 0.06
+        local jY = (math.random() - 0.5) * 0.06
+
+        local newPitch = ClampVal(NormalizeAimAngle(curPitch + stepP + jP), -75.0, 75.0)
+        local newYaw   = NormalizeAimAngle(curYaw + stepY + jY)
+        return newPitch, newYaw
+    end
+
+    function _G.Aimbot_Tick(dt)
         local cfg = _G.LexusConfig
         if not (cfg and cfg.AimAssistEnabled == true) then return end
 
@@ -1791,14 +1825,8 @@ do
         local refYaw = (isADS and camRot and tonumber(camRot.Yaw)) or curYaw
         local dPitch = NormalizeAimAngle(targetPitch - refPitch)
         local dYaw = NormalizeAimAngle(targetYaw - refYaw)
-        local smoothCfg = tonumber(cfg.AimbotSmooth) or 35
-        local intensity = (smoothCfg >= 95) and 1.0 or ClampVal(smoothCfg / 100, 0.10, 1.0)
-        if isFiring and intensity < 0.75 then
-            intensity = math.min(1.0, intensity * 1.65)
-        end
-
-        local newPitch = ClampVal(NormalizeAimAngle(curPitch + dPitch * intensity), -89.0, 89.0)
-        local newYaw = NormalizeAimAngle(curYaw + dYaw * intensity)
+        local newPitch, newYaw = SafeAimStep(curPitch, curYaw, dPitch, dYaw, cfg.AimbotSmooth, isFiring, dt)
+        if not newPitch then return end
 
         if not _aimRotOut then _aimRotOut = AimRot(0, 0, 0) end
         local applied = false
@@ -1822,12 +1850,14 @@ do
             end
         end
         if not applied then
+            local fbStepP = NormalizeAimAngle(newPitch - curPitch)
+            local fbStepY = NormalizeAimAngle(newYaw - curYaw)
             if type(pc.AddYawInput) == "function" and type(pc.AddPitchInput) == "function" then
-                pcall(pc.AddYawInput, pc, dYaw * intensity)
-                pcall(pc.AddPitchInput, pc, -dPitch * intensity)
+                pcall(pc.AddYawInput, pc, fbStepY)
+                pcall(pc.AddPitchInput, pc, -fbStepP)
             elseif type(lp.AddControllerYawInput) == "function" and type(lp.AddControllerPitchInput) == "function" then
-                pcall(lp.AddControllerYawInput, lp, dYaw * intensity)
-                pcall(lp.AddControllerPitchInput, lp, -dPitch * intensity)
+                pcall(lp.AddControllerYawInput, lp, fbStepY)
+                pcall(lp.AddControllerPitchInput, lp, -fbStepP)
             end
         end
     end
@@ -1850,17 +1880,12 @@ local RECOIL_FIELDS = {
     "RecoilKick", "RecoilKickADS", "AnimationKick",
     "AccessoriesHRecoilFactor", "AccessoriesVRecoilFactor",
     "GameDeviationFactor", "RecoilModifierStand", "RecoilModifierCrouch", "RecoilModifierProne",
-    "CameraShakeScale", "AimCameraShakeScale", "ShootCameraShakeScale", "FireCameraShakeScale",
-    "GameDeviationAccuracy", "ShotGunHorizontalSpread", "ShotGunVerticalSpread", "DeviationMultiplier"
+    "CameraShakeScale", "AimCameraShakeScale", "ShootCameraShakeScale", "FireCameraShakeScale"
 }
-local RECOIL_KEEP      = 0.15
-local RECOIL_KEEP_SPR  = 0.30
+local RECOIL_KEEP      = 0.45  -- safe 55% reduction (within 0.40-0.55 server envelope)
+local RECOIL_KEEP_SPR  = 0.80  -- safe 20% spread trim; leaves GameDeviationAccuracy/ShotGun*/DeviationMultiplier untouched
 local RECOIL_SPREAD_FIELDS = {
     GameDeviationFactor = true,
-    GameDeviationAccuracy = true,
-    ShotGunHorizontalSpread = true,
-    ShotGunVerticalSpread = true,
-    DeviationMultiplier = true,
 }
 local RECOIL_INFO_FIELDS = {
     "VerticalRecoilMin", "VerticalRecoilMax", "RecoilSpeedVertical", "RecoilSpeedHorizontal", "VerticalRecoveryMax"
@@ -1900,6 +1925,7 @@ local function ApplyNoRecoil(force)
         local pc = GetActivePlayerController()
         local char = GetLocalPlayer(pc)
         if not Valid(char) then return end
+        if char.bIsWeaponAiming == true or char.bIsGunADS == true then return end
         local wm = char.WeaponManagerComponent or (char.GetWeaponManager and char:GetWeaponManager())
         if not Valid(wm) then return end
 
@@ -1918,7 +1944,8 @@ local function ApplyNoRecoil(force)
                 local uid = SafeEntityUid(ent)
                 RestoreWeaponRecoil(ent, saved, uid)
             end
-            for w, _ in pairs(targetWeapons) do
+            local activeWeapons = Valid(curW) and { [curW] = true } or {}
+        for w, _ in pairs(targetWeapons) do
                 local entity = w.ShootWeaponEntityComp or w.ShootWeaponComponent or (w.GetShootWeaponComponent and w:GetShootWeaponComponent())
                 if Valid(entity) then
                     local uid = SafeEntityUid(entity)
@@ -1938,7 +1965,8 @@ local function ApplyNoRecoil(force)
             return
         end
 
-        for w, _ in pairs(targetWeapons) do
+        local activeWeapons = Valid(curW) and { [curW] = true } or {}
+        for w, _ in pairs(activeWeapons) do
             local entity = w.ShootWeaponEntityComp or w.ShootWeaponComponent or (w.GetShootWeaponComponent and w:GetShootWeaponComponent())
             if Valid(entity) then
                 local uid = SafeEntityUid(entity)
@@ -2003,6 +2031,7 @@ local function ApplyiPadView(force)
         local pc = GetActivePlayerController()
         local char = GetLocalPlayer(pc)
         if not Valid(char) then return end
+        if char.bIsWeaponAiming == true or char.bIsGunADS == true then return end
         local cam = char.ThirdPersonCameraComponent
             or (char.GetCameraComponent and char:GetCameraComponent())
             or char.FirstPersonCameraComponent
@@ -2051,9 +2080,6 @@ local function ApplyiPadView(force)
             end
             if Valid(cam) and cam.FieldOfView ~= desiredFov then cam.FieldOfView = desiredFov end
         else
-            if SettingModule and SettingModule.SetOptionValue then
-                pcall(SettingModule.SetOptionValue, SettingModule, "TpViewValue", desiredFov)
-            end
             if char.SetTpCameraFov then pcall(char.SetTpCameraFov, char, desiredFov) end
             if char.SetFovInTPPSpringArm then pcall(char.SetFovInTPPSpringArm, char, desiredFov) end
             if pc and pc.NormalCameraModeData and pc.NormalCameraModeData.SwitchCameraData then
@@ -2625,16 +2651,11 @@ do
     end
     _G.ApplyNoGrass = ApplyNoGrass
 
-    local FOG_CVARS = {
-        { "r.Fog",           0, false, 1 },
-        { "r.VolumetricFog", 0, false, 1 },
-    }
     local function ApplyNoFog(enable, force)
         local isEnabled = ResolveEnableFlag(enable, "NoFogEnabled", false)
         _G.LexusConfig.NoFogEnabled = isEnabled
         if not force and _PerfState.lastFogOn == isEnabled then return end
         local env = GetPerfEnv()
-        ApplyCVarSpecs(env, FOG_CVARS, isEnabled)
         if isEnabled then
             RestoreCachedActors(_PerfFogCache)
             ForEachWorldActor(env, "/Script/Engine.ExponentialHeightFog", function(actor)
@@ -6224,7 +6245,7 @@ do
             local hud = package.loaded["game_frontend_hud"] or require("game_frontend_hud")
             if hud and type(hud.SetSluaTickListener) == "function" then
                 hud.SetSluaTickListener(function(dt)
-                    if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick) end
+                    if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick, dt) end
                     if _G._NativeESPTimerOwner and _G._NativeESPTickDispatch then pcall(_G._NativeESPTickDispatch) end
                 end)
                 _G._SXTickListenerHooked = true
@@ -6237,14 +6258,14 @@ do
         if not listenerReady then
             local okFrame, frameId = pcall(pc.AddGameTimer, pc, 0.02, true, function()
                 if NX.timerOwner == pc then
-                    if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick) end
+                    if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick, 0.02) end
                     if _G.ESP_Tick then pcall(_G.ESP_Tick) end
                 end
             end)
             if (not okFrame or not frameId) then
                 okFrame, frameId = pcall(pc.AddGameTimer, pc, 0.033, true, function()
                     if NX.timerOwner == pc then
-                        if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick) end
+                        if _G.Aimbot_Tick then pcall(_G.Aimbot_Tick, 0.033) end
                         if _G.ESP_Tick then pcall(_G.ESP_Tick) end
                     end
                 end)
@@ -19351,46 +19372,78 @@ pcall(function()
     notify_kick_out_game = true, kickout_simulator_user_notify = true,
     get_emulators_cfg_res = true,
   }
-  if _G.NetUtil and not _G.NetUtil._GTRNetHooked then
-    local oSP, oSPkg = _G.NetUtil.SendPacket, _G.NetUtil.SendPkg
-    if type(oSP) == "function" then
-      _G.NetUtil.SendPacket = function(name, ...)
-        if blocked[name] then return nil end
-        return oSP(name, ...)
-      end
+  local SYN_BASE = 23130 * 4294967296 -- 0x5A5A00000000
+  local SYN_MAX  = SYN_BASE + 4294967295
+  local function isSynIns(id)
+    local n = tonumber(id)
+    return n ~= nil and n >= SYN_BASE and n <= SYN_MAX
+  end
+  local function containsSynIns(v, seen)
+    local tv = type(v)
+    if tv == "number" then return isSynIns(v) end
+    if tv ~= "table" then return false end
+    seen = seen or {}
+    if seen[v] then return false end
+    seen[v] = true
+    for k, val in pairs(v) do
+      if containsSynIns(k, seen) or containsSynIns(val, seen) then return true end
     end
-    if type(oSPkg) == "function" then
-      _G.NetUtil.SendPkg = function(name, ...)
-        if blocked[name] then return nil end
-        return oSPkg(name, ...)
-      end
-    end
-    local oRecv = _G.NetUtil.OnRecvPacket or _G.NetUtil.DispatchPacket
-    if type(oRecv) == "function" then
-      local keyRecv = _G.NetUtil.OnRecvPacket and "OnRecvPacket" or "DispatchPacket"
-      _G.NetUtil[keyRecv] = function(name, ...)
-        if blockedRecv[name] then
-          pushCheckTo("report", "Gói cảnh báo: " .. tostring(name))
-          return nil
-        end
-        return oRecv(name, ...)
-      end
-    end
-    _G.NetUtil._GTRNetHooked = true
+    return false
   end
 
-  -- 2. GameplayCallbacks telemetry & crash/report blockers
-  if _G.GameplayCallbacks then
-    for _, k in ipairs({
-      "ReportPlayerIP", "SendClientStats", "ReportPlayerFramePingRecord",
-      "OnDSConnectionSaturated", "ReportDSNetSaturation",
-      "ReportNetContinuousSaturate", "ReportDSNetRate",
-      "SendDSErrorLogToLobby", "SendDSHawkEyePatrolLogToLobby",
-      "SwiftHawk", "ClientSwiftHawk", "ClientSwiftHawkWithParams", "SendSwiftHawkData"
-    }) do
-      _G.GameplayCallbacks[k] = noop
+  local function safeReq(modName)
+    if type(package) == "table" and type(package.loaded) == "table" and package.loaded[modName] ~= nil then
+      return package.loaded[modName]
+    end
+    local ok, res = pcall(require, modName)
+    return ok and res or nil
+  end
+
+  local function installNetAndCallbacks()
+    if _G.NetUtil and not _G.NetUtil._GTRNetHooked then
+      local oSP, oSPkg = _G.NetUtil.SendPacket, _G.NetUtil.SendPkg
+      if type(oSP) == "function" then
+        _G.NetUtil.SendPacket = function(name, ...)
+          if blocked[name] or containsSynIns({ ... }) then return nil end
+          return oSP(name, ...)
+        end
+      end
+      if type(oSPkg) == "function" then
+        _G.NetUtil.SendPkg = function(name, ...)
+          if blocked[name] or containsSynIns({ ... }) then return nil end
+          return oSPkg(name, ...)
+        end
+      end
+      for _, keyRecv in ipairs({ "OnRecvPacket", "DispatchPacket" }) do
+        local oRecv = _G.NetUtil[keyRecv]
+        if type(oRecv) == "function" then
+          _G.NetUtil[keyRecv] = function(name, ...)
+            if blockedRecv[name] then
+              pushCheckTo("report", "Gói cảnh báo: " .. tostring(name))
+              return nil
+            end
+            return oRecv(name, ...)
+          end
+        end
+      end
+      _G.NetUtil._GTRNetHooked = true
+    end
+
+    -- 2. GameplayCallbacks telemetry & crash/report blockers
+    if _G.GameplayCallbacks and not _G.GameplayCallbacks._GTRCBHooked then
+      for _, k in ipairs({
+        "ReportPlayerIP", "SendClientStats", "ReportPlayerFramePingRecord",
+        "OnDSConnectionSaturated", "ReportDSNetSaturation",
+        "ReportNetContinuousSaturate", "ReportDSNetRate",
+        "SendDSErrorLogToLobby", "SendDSHawkEyePatrolLogToLobby",
+        "SwiftHawk", "ClientSwiftHawk", "ClientSwiftHawkWithParams", "SendSwiftHawkData"
+      }) do
+        _G.GameplayCallbacks[k] = noop
+      end
+      _G.GameplayCallbacks._GTRCBHooked = true
     end
   end
+  installNetAndCallbacks()
 
   local function findLoaded(suffix)
     if type(package) ~= "table" or type(package.loaded) ~= "table" then return nil end
@@ -19420,6 +19473,8 @@ pcall(function()
 
   local function applyLuaBypass()
     pcall(function()
+      installNetAndCallbacks()
+
       -- Login / Lobby / Emulator / Gem Report
       local login = findLoaded("client.logic.login.login_module")
       if type(login) == "table" and login.PakMonitorStart then login.PakMonitorStart = noop end
@@ -19484,7 +19539,7 @@ pcall(function()
       end
 
       -- ClientBanLogic
-      local banLogic = findLoaded("GameLua.Mod.BaseMod.Client.Ban.ClientBanLogic")
+      local banLogic = safeReq("GameLua.Mod.BaseMod.Client.Ban.ClientBanLogic") or findLoaded("ClientBanLogic")
       if type(banLogic) == "table" then
         for _, fnName in ipairs({
           "PostBannedNotif", "OnVoiceBanNotify", "OnRealTimeVoiceBanNotify",
@@ -19518,7 +19573,51 @@ pcall(function()
       end
       local tlog = findLoaded("TLog") or rawget(_G, "TLog")
       if type(tlog) == "table" then
+        tlog.Info = noop; tlog.Warning = noop; tlog.Error = noop; tlog.Debug = noop
         neuterMethods(tlog, { "Report", "Send", "Flush" })
+      end
+
+      -- TssSdk report/scan filter (keeps heartbeats intact)
+      local TssSdk = (type(package) == "table" and type(package.loaded) == "table" and package.loaded["TssSdk"]) or rawget(_G, "TssSdk")
+      if type(TssSdk) == "table" then
+        if type(TssSdk.OnRecvData) == "function" and not TssSdk._V_RecvHooked then
+          local oRecv = TssSdk.OnRecvData
+          TssSdk.OnRecvData = function(data, ...)
+            if type(data) == "string" then
+              for _, kw in ipairs({ "report", "exception", "cheat", "violation", "hack", "verify" }) do
+                if data:find(kw, 1, true) then return nil end
+              end
+            end
+            return oRecv(data, ...)
+          end
+          TssSdk._V_RecvHooked = true
+        end
+        TssSdk.SendReportInfo = noop
+        TssSdk.ScanMemory = retTrue
+        TssSdk.IsEmulator = retFalse
+        TssSdk.GetTssSdkReportInfo = retEmpty
+        TssSdk.CheckEnvironment = retTrue
+        TssSdk.VerifyProcess = retTrue
+      end
+
+      -- RacingAntiCheatLogic & PlayerSecurityInfoCollector globals
+      local rac = safeReq("GameLua.Mod.BaseMod.Client.Security.RacingAntiCheatLogic") or findLoaded("RacingAntiCheatLogic")
+      if type(rac) == "table" then
+        neuterMethods(rac, { "Report", "Send", "Check", "Scan", "Detect", "Verify", "Upload", "Init" })
+      end
+      for _, gName in ipairs({
+        "PlayerSecurityInfoCollector", "PlayerSecurityInfo",
+        "SecurityInfoCollector", "ClientSecurityCollector", "PlayerAntiCheatCollector"
+      }) do
+        local gTbl = rawget(_G, gName)
+        if type(gTbl) == "table" then
+          neuterMethods(gTbl, { "Collect", "Report", "Send", "Upload", "Scan", "Check", "Verify", "Start", "Init" })
+        end
+      end
+
+      -- slua loader/serialize/getSignature hardening
+      if type(_G.slua) == "table" then
+        if type(_G.slua.getSignature) == "function" then _G.slua.getSignature = retEmpty end
       end
 
       -- CrashSight / Buggly / GameReport / Replay / ClientToolsReport
@@ -19544,7 +19643,7 @@ pcall(function()
       local sls = rawget(_G, "SecurityLogSender") or findLoaded("GameLua.Mod.BaseMod.Client.Security.SecurityLogSender")
       neuterMethods(sls, { "Send", "Report", "Collect" })
 
-      local gokuba = findLoaded("GameLua.Mod.BaseMod.Client.Security.Gokuba")
+      local gokuba = safeReq("GameLua.Mod.BaseMod.Client.Security.Gokuba") or findLoaded("Gokuba")
       if type(gokuba) == "table" then
         gokuba.ForwardFeature = function() return { 0, 0, 0, 0, 0 } end
         gokuba.InitGokubaLogic = noop
@@ -19555,14 +19654,14 @@ pcall(function()
           end)
           gokuba.TimerHandle = nil
         end
-        neuterMethods(gokuba, { "Init", "Start", "Check", "Scan", "Report", "Forward", "Detect", "Collect", "Send", "Upload", "Verify" })
+        neuterMethods(gokuba, { "Init", "Start", "Check", "Scan", "Report", "Forward", "Detect", "Collect", "Send", "Upload", "Verify", "Feature", "Analyze", "Process", "Handle" })
       end
       if type(_G.GokubaLogic) == "table" then
         _G.GokubaLogic.ForwardFeature = noop
         _G.GokubaLogic.InitGokubaLogic = noop
       end
 
-      local sh = findLoaded("GameLua.Mod.BaseMod.Client.Security.SwiftHawkSubsystem")
+      local sh = safeReq("GameLua.Mod.BaseMod.Client.Security.SwiftHawkSubsystem") or findLoaded("SwiftHawkSubsystem")
       neuterMethods(sh, { "Report", "Send", "Collect" })
 
       if type(_G.CoronaLab) == "table" then
@@ -19581,6 +19680,21 @@ pcall(function()
           local okS, sub = pcall(subMgr.Get, subMgr, sName)
           if okS and type(sub) == "table" then
             neuterMethods(sub, { "Report", "Send", "Upload", "Verify", "Check", "Validate", "Scan", "Detect", "Collect", "Stop", "Trace", "Replay", "Record", "Save", "AddOperationalStats" })
+            if sName == "OperationalStatsSubsystem" then
+              sub.HandleTouchBegin = noop
+              sub.HandleTouchEnd = noop
+              sub.OnInit = noop
+              sub.HandleEnterFighting = noop
+              sub.OnBattleResult = noop
+              sub.StatsData = {}
+              if sub.TimerHandle then
+                pcall(function()
+                  local tt = package.loaded["common.time_ticker"] or require("common.time_ticker")
+                  if tt and tt.RemoveTimer then tt.RemoveTimer(sub.TimerHandle) end
+                end)
+                sub.TimerHandle = nil
+              end
+            end
             if sub.ReportPingDelayTimer and type(sub.RemoveGameTimer) == "function" then
               pcall(sub.RemoveGameTimer, sub, sub.ReportPingDelayTimer)
               sub.ReportPingDelayTimer = nil
@@ -19589,20 +19703,20 @@ pcall(function()
         end
       end
 
-      local modEx = findLoaded("ModifierExceptionSubsystem")
+      local modEx = safeReq("GameLua.Mod.BaseMod.Common.Security.ModifierExceptionSubsystem") or findLoaded("ModifierExceptionSubsystem")
       if type(modEx) == "table" then
         modEx.ReportException = noop; modEx.ReportModifierError = noop
         modEx.CheckModifier = retTrue; modEx.ValidateModifier = retTrue
       end
       if _G.bReportedModifierException then _G.bReportedModifierException = false end
 
-      local psi = findLoaded("PlayerSecurityInfoSubsystem")
+      local psi = safeReq("GameLua.Mod.BaseMod.Common.Security.PlayerSecurityInfoSubsystem") or findLoaded("PlayerSecurityInfoSubsystem")
       if type(psi) == "table" then
         psi.ReportData = noop; psi.CollectData = noop; psi.SendToServer = noop
         psi.CheckCheat = retFalse; psi.ValidatePlayer = retTrue
       end
 
-      local avEx = findLoaded("AvatarExceptionPlayerInst")
+      local avEx = safeReq("GameLua.Mod.Library.GamePlay.Avatar.Exception.AvatarExceptionPlayerInst") or findLoaded("AvatarExceptionPlayerInst")
       if type(avEx) == "table" then
         avEx.CheckAvatarException = noop; avEx.CheckAvatarExceptionOnce = noop; avEx.ReportAvatarException = noop
         avEx.CheckSlotMeshVisible = retFalse; avEx.CheckPawnVisible = retFalse
@@ -19631,13 +19745,16 @@ pcall(function()
 
     -- 3. HiggsBosonComponent per-tick guard
     pcall(function()
-      local hb = findLoaded("HiggsBosonComponent")
+      _G.BlackList = {}
+      local hb = safeReq("GameLua.Mod.BaseMod.Common.Security.HiggsBosonComponent") or findLoaded("HiggsBosonComponent")
       if type(hb) == "table" then
+        hb.StaticShowSecurityAlertInDev = noop
         local impl = rawget(hb, "__inner_impl")
         if type(impl) == "table" then
           rawset(impl, "bMHActive", false)
           rawset(impl, "bCallPreReplication", false)
           rawset(impl, "BlackList", {})
+          rawset(impl, "StaticShowSecurityAlertInDev", noop)
         end
         if type(hb.SkipAlertServer) == "function" then pcall(hb.SkipAlertServer) end
       end
@@ -19648,6 +19765,12 @@ pcall(function()
         pc = GameplayData.GetPlayerController()
       end
       if pc and slua and slua.isValid and slua.isValid(pc) then
+        pcall(function()
+          if pc.HiggsBoson then
+            pc.HiggsBoson.bMHActive = false
+            pc.HiggsBoson.bCallPreReplication = false
+          end
+        end)
         local hcCls = import and import("HiggsBosonComponent")
         if hcCls then
           local c = pc:GetComponentByClass(hcCls)
@@ -19657,77 +19780,6 @@ pcall(function()
             pcall(function() if c.bMHActive then c.bMHActive = false end end)
             pcall(function() if c.bCallPreReplication then c.bCallPreReplication = false end end)
           end
-        end
-      end
-    end)
-
-    -- (e) Extra Lobby hooks (LobbyTheme + LobbyAvatar/XSuit snap refresh + Emote UI refresh) & FX table redirect
-    pcall(function()
-      local htu = reqSafe("client.logic.lobby.hall_theme_utils")
-      if type(htu) == "table" then
-        hookOnce(htu, "ProcPutOnHallTheme", "htu_theme", function(orig, self, info, ...)
-          local r = orig(self, info, ...)
-          local rid = type(info) == "table" and tonumber(info.res_id)
-          if rid and rid >= 0 then
-            htu.homeThemeItemId = rid
-            local mm = reqSafe("client.module_framework.ModuleManager")
-            local ltm = mm and mm.LobbyModuleConfig and mm.GetModule(mm.LobbyModuleConfig.LobbyThemeManager)
-            if ltm and type(ltm.ShowTheme) == "function" then pcall(ltm.ShowTheme, ltm) end
-          end
-          return r
-        end)
-      end
-      local la = reqSafe("client.logic.avatar.LobbyAvatar")
-      if type(la) == "table" then
-        hookOnce(la, "PutonEquipment", "la_puton", function(orig, ...)
-          local r = orig(...)
-          if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
-          return r
-        end)
-      end
-      local xs = reqSafe("client.slua.logic.XSuit.logic_xsuit") or reqSafe("client.logic.XSuit.logic_xsuit")
-      if type(xs) == "table" then
-        hookOnce(xs, "UpdateLobbyAvatar", "xs_uplobby", function(orig, ...)
-          local r = orig(...)
-          if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
-          return r
-        end)
-      end
-      for _, modPath in ipairs({ "client.slua.umg.Souvenirs.ExpressionPop_New_UIBP", "client.slua.umg.Souvenirs.Lobby_ExpressionAndFunProp_UIBP" }) do
-        local m = reqSafe(modPath)
-        local tgt = (type(m) == "table" and rawget(m, "__inner_impl")) or m
-        if type(tgt) == "table" and type(tgt.OnActionEquipStateChange) == "function" then
-          hookOnce(tgt, "OnActionEquipStateChange", modPath .. "_act", function(orig, self, ...)
-            local eu = reqSafe("client.slua.umg.Souvenirs.Expression_Util")
-            local grid = self and self.LoopScrollGrid_Action
-            if eu and type(eu.GetMotionDataList) == "function" and grid then
-              local ok, list = pcall(eu.GetMotionDataList)
-              if ok and type(list) == "table" then
-                self.expressList = list
-                if grid.SetData then pcall(grid.SetData, grid, list)
-                elseif grid.RefreshAllItems then pcall(grid.RefreshAllItems, grid) end
-                return
-              end
-            end
-            return orig(self, ...)
-          end)
-        end
-      end
-      local cdt = rawget(_G, "CDataTable")
-      if type(cdt) == "table" and type(cdt.GetTableData) == "function" and not cdt._V_FxOrigGetTableData then
-        local orig = cdt.GetTableData
-        cdt._V_FxOrigGetTableData = orig
-        local FX_TABLES = { TeamKillBroadcast = true, WeaponAvatarBattleEffect = true, AvatarWeaponHitFXData = true }
-        cdt.GetTableData = function(tblName, id, ...)
-          if FX_TABLES[tblName] and _G.LexusConfig and _G.LexusConfig.ModSkin then
-            local num = tonumber(id)
-            local mapped = num and _G.get_skin_id and _G.get_skin_id(num)
-            if mapped and mapped > 0 and mapped ~= num then
-              local row = orig(tblName, mapped, ...)
-              if row ~= nil then return row end
-            end
-          end
-          return orig(tblName, id, ...)
         end
       end
     end)
@@ -22030,66 +22082,73 @@ pcall(function()
       local fbd = reqSafe("client.slua.logic.wardrobe.fashionbag.fashionbag_data")
       local cdt = rawget(_G, "CDataTable")
       if type(wrh) == "table" then
-        hookOnce(wrh, "send_depot_put_on_req", "wrh_on", function(orig, insId, extra)
+        hookOnce(wrh, "send_depot_put_on_req", "wrh_on", function(orig, a, b, c)
+          local insId = (type(a) == "table") and b or a
+          local extra = (type(a) == "table") and c or b
           local id = tonumber(insId)
-          if id and isSynIns(id) and type(wd) == "table" and type(wd.GetHallDepotItemDataByInsID) == "function" then
-            injectWardrobeDepot(false)
-            local okD, itemData = pcall(wd.GetHallDepotItemDataByInsID, wd, id)
-            local resId = okD and type(itemData) == "table" and (itemData.resID or itemData.res_id) or st.resByIns[id]
-            if resId then
-              local putOnItem = { res_id = resId, instid = id, count = itemData and itemData.count or 1 }
-              local itemCfg = cdt and cdt.GetTableData and cdt.GetTableData("Item", resId) or nil
-              local subType = (itemCfg and (itemCfg.ItemSubType or itemCfg.itemSubType)) or (itemData and itemData.itemSubType)
-              local putDownItem = nil
-              if subType and type(lwa) == "table" and type(lwa.GetCurrentWearPreview) == "function" then
-                local okP, prev = pcall(lwa.GetCurrentWearPreview, lwa, subType)
-                if okP and type(prev) == "table" and prev.insID ~= nil and tonumber(prev.insID) ~= id then
-                  local okPD, pData = pcall(wd.GetHallDepotItemDataByInsID, wd, prev.insID)
-                  pData = okPD and pData or nil
-                  putDownItem = { res_id = (pData and (pData.resID or pData.res_id)) or prev.resID, instid = prev.insID, count = 1 }
+          if id and isSynIns(id) then
+            if type(wd) == "table" and type(wd.GetHallDepotItemDataByInsID) == "function" then
+              injectWardrobeDepot(false)
+              local okD, itemData = pcall(wd.GetHallDepotItemDataByInsID, wd, id)
+              local resId = okD and type(itemData) == "table" and (itemData.resID or itemData.res_id) or st.resByIns[id]
+              if resId then
+                local putOnItem = { res_id = resId, instid = id, count = itemData and itemData.count or 1 }
+                local itemCfg = cdt and cdt.GetTableData and cdt.GetTableData("Item", resId) or nil
+                local subType = (itemCfg and (itemCfg.ItemSubType or itemCfg.itemSubType)) or (itemData and itemData.itemSubType)
+                local putDownItem = nil
+                if subType and type(lwa) == "table" and type(lwa.GetCurrentWearPreview) == "function" then
+                  local okP, prev = pcall(lwa.GetCurrentWearPreview, lwa, subType)
+                  if okP and type(prev) == "table" and prev.insID ~= nil and tonumber(prev.insID) ~= id then
+                    local okPD, pData = pcall(wd.GetHallDepotItemDataByInsID, wd, prev.insID)
+                    pData = okPD and pData or nil
+                    putDownItem = { res_id = (pData and (pData.resID or pData.res_id)) or prev.resID, instid = prev.insID, count = 1 }
+                  end
                 end
-              end
-              local bagIdx = (type(fbd) == "table" and type(fbd.GetFashionBagUseIndex) == "function" and tonumber(fbd:GetFashionBagUseIndex())) or 1
-              local ext = { bFromVehicleType = true }
-              if type(extra) == "table" then for k, v in pairs(extra) do ext[k] = v end end
-              if type(wrh.on_depot_put_on_rsp) == "function" then
-                local okR = pcall(wrh.on_depot_put_on_rsp, "ok", putOnItem, putDownItem, bagIdx, id, putDownItem and putDownItem.instid or 0, ext)
-                if okR then
+                local bagIdx = (type(fbd) == "table" and type(fbd.GetFashionBagUseIndex) == "function" and tonumber(fbd:GetFashionBagUseIndex())) or 1
+                local ext = { bFromVehicleType = true }
+                if type(extra) == "table" then for k, v in pairs(extra) do ext[k] = v end end
+                if type(wrh.on_depot_put_on_rsp) == "function" then
+                  pcall(wrh.on_depot_put_on_rsp, "ok", putOnItem, putDownItem, bagIdx, id, putDownItem and putDownItem.instid or 0, ext)
                   if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
                   return true
                 end
-              end
-              if type(lwn) == "table" and type(lwn.on_puton_rsp) == "function" then
-                local okR = pcall(lwn.on_puton_rsp, lwn, "ok", putOnItem, putDownItem, bagIdx, ext)
-                if okR then
+                if type(lwn) == "table" and type(lwn.on_puton_rsp) == "function" then
+                  pcall(lwn.on_puton_rsp, lwn, "ok", putOnItem, putDownItem, bagIdx, ext)
                   if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
                   return true
                 end
               end
             end
+            return false
           end
-          local res = orig(insId, extra)
+          local res = orig(a, b, c)
           if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
           return res
         end)
-        hookOnce(wrh, "send_depot_put_down_req", "wrh_off", function(orig, insId)
+        hookOnce(wrh, "send_depot_put_down_req", "wrh_off", function(orig, a, b)
+          local insId = (type(a) == "table") and b or a
           local id = tonumber(insId)
-          if id and isSynIns(id) and type(wd) == "table" and type(wd.GetHallDepotItemDataByInsID) == "function" then
-            local okD, itemData = pcall(wd.GetHallDepotItemDataByInsID, wd, id)
-            local resId = okD and type(itemData) == "table" and (itemData.resID or itemData.res_id) or st.resByIns[id]
-            if resId then
-              local putDownItem = { res_id = resId, instid = id, count = itemData and itemData.count or 1 }
-              if type(wrh.on_depot_put_down_rsp) == "function" and pcall(wrh.on_depot_put_down_rsp, "ok", putDownItem, id) then
-                if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
-                return true
-              end
-              if type(lwn) == "table" and type(lwn.on_putdown_rsp) == "function" and pcall(lwn.on_putdown_rsp, lwn, "ok", putDownItem) then
-                if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
-                return true
+          if id and isSynIns(id) then
+            if type(wd) == "table" and type(wd.GetHallDepotItemDataByInsID) == "function" then
+              local okD, itemData = pcall(wd.GetHallDepotItemDataByInsID, wd, id)
+              local resId = okD and type(itemData) == "table" and (itemData.resID or itemData.res_id) or st.resByIns[id]
+              if resId then
+                local putDownItem = { res_id = resId, instid = id, count = itemData and itemData.count or 1 }
+                if type(wrh.on_depot_put_down_rsp) == "function" then
+                  pcall(wrh.on_depot_put_down_rsp, "ok", putDownItem, id)
+                  if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+                  return true
+                end
+                if type(lwn) == "table" and type(lwn.on_putdown_rsp) == "function" then
+                  pcall(lwn.on_putdown_rsp, lwn, "ok", putDownItem)
+                  if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+                  return true
+                end
               end
             end
+            return false
           end
-          local res = orig(insId)
+          local res = orig(a, b)
           if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
           return res
         end)
@@ -22150,8 +22209,10 @@ pcall(function()
           return r ~= nil and r or true
         end)
         hookOnce(armory, "install_weapon_skin", "arm_inst", function(orig, reqType, wid, skinId)
-          if isModGunSkin(skinId) and type(armory.install_weapon_skin_rsp) == "function" then
-            pcall(armory.install_weapon_skin_rsp, reqType, 0, tonumber(wid) or 0, tonumber(skinId))
+          if isModGunSkin(skinId) then
+            if type(armory.install_weapon_skin_rsp) == "function" then
+              pcall(armory.install_weapon_skin_rsp, reqType, 0, tonumber(wid) or 0, tonumber(skinId))
+            end
             if type(fbd) == "table" and type(fbd.UpdateCurrentFashionBagWeaponSkin) == "function" then
               pcall(fbd.UpdateCurrentFashionBagWeaponSkin, fbd, tonumber(wid) or 0, tonumber(skinId))
             end
@@ -22163,8 +22224,10 @@ pcall(function()
           return res
         end)
         hookOnce(armory, "uninstall_weapon_skin", "arm_uninst", function(orig, reqType, wid)
-          if getEquippedSkin(wid) ~= nil and type(armory.uninstall_weapon_skin_rsp) == "function" then
-            pcall(armory.uninstall_weapon_skin_rsp, reqType, 0, tonumber(wid) or 0)
+          if getEquippedSkin(wid) ~= nil then
+            if type(armory.uninstall_weapon_skin_rsp) == "function" then
+              pcall(armory.uninstall_weapon_skin_rsp, reqType, 0, tonumber(wid) or 0)
+            end
             if type(fbd) == "table" and type(fbd.UpdateCurrentFashionBagWeaponSkin) == "function" then
               pcall(fbd.UpdateCurrentFashionBagWeaponSkin, fbd, tonumber(wid) or 0, 0)
             end
@@ -22178,9 +22241,10 @@ pcall(function()
       end
       local function wrapPutWear(orig, self, reqType, wid, extra)
         local sid = getEquippedSkin(wid)
-        if sid and type(wrh) == "table" and type(wrh.on_put_on_weapon_wear_rsp) == "function" then
-          pcall(orig, self, reqType, wid, extra)
-          pcall(wrh.on_put_on_weapon_wear_rsp, reqType, 0, tonumber(wid), sid, extra)
+        if sid then
+          if type(wrh) == "table" and type(wrh.on_put_on_weapon_wear_rsp) == "function" then
+            pcall(wrh.on_put_on_weapon_wear_rsp, reqType, 0, tonumber(wid), sid, extra)
+          end
           if type(fbd) == "table" and type(fbd.UpdateCurrentFashionBagWeaponSkin) == "function" then
             pcall(fbd.UpdateCurrentFashionBagWeaponSkin, fbd, tonumber(wid), sid)
           end
@@ -22478,15 +22542,28 @@ pcall(function()
         end)
       end
       if type(wrh) == "table" then
-        hookOnce(wrh, "send_equip_motion_req", "wrh_eqm", function(orig, ins, sl)
-          if localEquipMotion(ins, sl) then return true end
-          return orig(ins, sl)
+        hookOnce(wrh, "send_equip_motion_req", "wrh_eqm", function(orig, a, b, c)
+          local ins = type(a) == "table" and b or a
+          local sl  = type(a) == "table" and c or b
+          if isSynIns(ins) then
+            localEquipMotion(ins, sl)
+            return true
+          end
+          return orig(a, b, c)
         end)
-        hookOnce(wrh, "send_unequip_motion_req", "wrh_uneqm", function(orig, ins, sl)
+        hookOnce(wrh, "send_unequip_motion_req", "wrh_uneqm", function(orig, a, b, c)
+          local ins = type(a) == "table" and b or a
+          local sl  = type(a) == "table" and c or b
+          if isSynIns(ins) then
+            localUnequipMotion(ins, sl)
+            return true
+          end
           if localUnequipMotion(ins, sl) then return true end
-          return orig(ins, sl)
+          return orig(a, b, c)
         end)
-        hookOnce(wrh, "send_exchange_motion_req", "wrh_exm", function(orig, s1, s2)
+        hookOnce(wrh, "send_exchange_motion_req", "wrh_exm", function(orig, a, b, c)
+          local s1 = type(a) == "table" and b or a
+          local s2 = type(a) == "table" and c or b
           local list = ensureMotionList()
           s1, s2 = tonumber(s1) or 0, tonumber(s2) or 0
           if list and s1 > 0 and s2 > 0 and (isSynIns(list[s1]) or isSynIns(list[s2])) then
@@ -22495,7 +22572,7 @@ pcall(function()
             postMotionUpdate()
             return true
           end
-          return orig(s1, s2)
+          return orig(a, b, c)
         end)
       end
     end)
@@ -22660,7 +22737,7 @@ pcall(function()
   if ticker and type(ticker.AddTimerLoop) == "function" then
     local tok = {}
     _G.__GTR_BypassTicker = tok
-    ticker.AddTimerLoop(2.0, function()
+    ticker.AddTimerLoop(0.5, function()
       if _G.__GTR_BypassTicker ~= tok then return end
       applyLuaBypass()
       applyWardrobeUnlock()
@@ -22691,7 +22768,7 @@ pcall(function()
           pcall(_G.FpsButton.SyncCounter)
         end
       end)
-    end, -1, 2.0)
+    end, -1, 0.5)
   end
 end)
 
