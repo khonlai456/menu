@@ -74,7 +74,7 @@ enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
 
 enum PubgMenuChoice: String, CaseIterable, Identifiable {
     case victoryVIP = "victory_vip"
-    case owenNoAuth = "owen_v5"
+    case victoryElite = "victory_elite"
     case custom = "custom"
 
     var id: String { rawValue }
@@ -82,7 +82,7 @@ enum PubgMenuChoice: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .victoryVIP: return "Victory VIP (Mặc định)"
-        case .owenNoAuth: return "OWEN V5 • No-Auth (Mới)"
+        case .victoryElite: return "Victory VIP • V2 (Mới)"
         case .custom: return "Menu Khác (File .lua / .3105)"
         }
     }
@@ -90,7 +90,7 @@ enum PubgMenuChoice: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .victoryVIP: return "gtr_victory.lua • ModSkin, ESP Cờ/Item/Xe, Aim Scope"
-        case .owenNoAuth: return "owen_v5_noauth.lua + file mồi .pak • Mở khoá VIP"
+        case .victoryElite: return "victory_elite.lua • Anti-Ban Nâng Cao, Full Skin/ESP/Aim"
         case .custom: return "Nạp file .lua / .3105 hoặc link tải riêng"
         }
     }
@@ -488,15 +488,15 @@ enum PatchHackService {
             }
             return try await loadDecodedProject(onProgress: onProgress)
 
-        case .owenNoAuth:
-            guard let url = Bundle.main.url(forResource: "owen_v5_noauth", withExtension: "lua"),
+        case .victoryElite:
+            guard let url = Bundle.main.url(forResource: "victory_elite", withExtension: "lua"),
                   let data = try? Data(contentsOf: url), !data.isEmpty else {
-                throw NSError(domain: "PatchHackService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Thiếu owen_v5_noauth.lua trong bundle"])
+                throw NSError(domain: "PatchHackService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Thiếu victory_elite.lua trong bundle"])
             }
             onProgress?(1.0)
             try? data.write(to: rawURL, options: .atomic)
             let fp = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            return (buildPubgProject(name: "OWEN V5 No-Auth", luaData: data), rawURL, "owen-\(fp)")
+            return (buildPubgProject(name: "Victory VIP V2", luaData: data), rawURL, "victory-elite-\(fp)")
 
         case .custom:
             let data: Data
