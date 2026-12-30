@@ -1379,26 +1379,50 @@ do
     local function GetAimBonePos(pawn, boneName)
         if not Valid(pawn) then return nil end
         if not _aimZeroVec then _aimZeroVec = AimV3(0, 0, 0) end
-        -- 1) Prefer pawn:GetBonePos (proven working in ESP RD.HeadBone)
+        local mesh = pawn.Mesh
+        local compLoc = nil
+        if Valid(mesh) then
+            pcall(function()
+                if mesh.MeshComponentUpdateFlag ~= 0 then
+                    mesh.MeshComponentUpdateFlag = 0
+                end
+                if type(mesh.RefreshBoneTransforms) == "function" then
+                    mesh:RefreshBoneTransforms()
+                end
+                if type(mesh.K2_GetComponentLocation) == "function" then
+                    compLoc = mesh:K2_GetComponentLocation()
+                end
+            end)
+            local exists = true
+            pcall(function()
+                if type(mesh.DoesSocketExist) == "function" then
+                    exists = mesh:DoesSocketExist(boneName)
+                elseif type(mesh.GetBoneIndex) == "function" then
+                    exists = (tonumber(mesh:GetBoneIndex(boneName)) or -1) >= 0
+                end
+            end)
+            if exists ~= false then
+                local loc = nil
+                if type(mesh.GetSocketLocation) == "function" then
+                    local ok, p = pcall(mesh.GetSocketLocation, mesh, boneName)
+                    if ok then loc = p end
+                end
+                if (not loc or (loc.X == 0 and loc.Y == 0 and loc.Z == 0)) and type(mesh.GetBoneLocation) == "function" then
+                    local ok, p = pcall(mesh.GetBoneLocation, mesh, boneName, 0)
+                    if ok then loc = p end
+                end
+                if loc and type(loc.X) == "number" and (loc.X ~= 0 or loc.Y ~= 0 or loc.Z ~= 0) then
+                    if not compLoc or math.abs(loc.X - compLoc.X) > 1.0 or math.abs(loc.Y - compLoc.Y) > 1.0 or math.abs(loc.Z - compLoc.Z) > 1.0 then
+                        return { X = loc.X, Y = loc.Y, Z = loc.Z }
+                    end
+                end
+            end
+        end
         if type(pawn.GetBonePos) == "function" then
             local ok, pos = pcall(pawn.GetBonePos, pawn, boneName, _aimZeroVec)
             if ok and pos and type(pos.X) == "number" and (pos.X ~= 0 or pos.Y ~= 0 or pos.Z ~= 0) then
-                return pos
-            end
-        end
-        -- 2) Fallback to SkeletalMeshComponent socket/bone lookup
-        local mesh = pawn.Mesh
-        if Valid(mesh) then
-            if type(mesh.GetSocketLocation) == "function" then
-                local ok, pos = pcall(mesh.GetSocketLocation, mesh, boneName)
-                if ok and pos and type(pos.X) == "number" and (pos.X ~= 0 or pos.Y ~= 0 or pos.Z ~= 0) then
-                    return pos
-                end
-            end
-            if type(mesh.GetBoneLocation) == "function" then
-                local ok, pos = pcall(mesh.GetBoneLocation, mesh, boneName, 0)
-                if ok and pos and type(pos.X) == "number" and (pos.X ~= 0 or pos.Y ~= 0 or pos.Z ~= 0) then
-                    return pos
+                if not compLoc or math.abs(pos.X - compLoc.X) > 1.0 or math.abs(pos.Y - compLoc.Y) > 1.0 or math.abs(pos.Z - compLoc.Z) > 1.0 then
+                    return { X = pos.X, Y = pos.Y, Z = pos.Z }
                 end
             end
         end
@@ -1558,7 +1582,7 @@ do
         end
 
         local triggerMode = math.floor(tonumber(cfg.AimbotTriggerMode) or 3)
-        local active, _, isADS = IsTriggerActive(lp, pc, curW, triggerMode)
+        local active, isFiring, isADS = IsTriggerActive(lp, pc, curW, triggerMode)
         if not active then return end
 
         local cm = pc.PlayerCameraManager
@@ -1623,14 +1647,16 @@ do
                                                 if sd <= bestScreenDist then
                                                     chosenPos = bPos
                                                     chosenSD = sd
-                                                    break
                                                 end
                                             end
+                                            break -- do not silently drop from head to chest/pelvis
                                         end
                                     end
                                     if not chosenPos and partMode ~= 4 then
-                                        local fallbackZ = (eLoc.Z or 0) + (partMode == 1 and 60 or 25)
-                                        local fbPos = { X = eLoc.X, Y = eLoc.Y, Z = fallbackZ }
+                                        local zOff = (partMode == 1 and 58) or 18
+                                        if enemy.bIsProne == true then zOff = (partMode == 1 and 8) or 0
+                                        elseif enemy.bIsCrouched == true then zOff = zOff * 0.6 end
+                                        local fbPos = { X = eLoc.X, Y = eLoc.Y, Z = (eLoc.Z or 0) + zOff }
                                         local okProj, sx, sy = AimProjectScreen(pc, fbPos, vpW, vpH)
                                         if okProj then
                                             local sd = math.sqrt((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy))
@@ -1656,8 +1682,10 @@ do
         if not bestEnemy or not bestBoneX then return end
 
         local aimX, aimY, aimZ = bestBoneX, bestBoneY, bestBoneZ
+        local swe = Valid(curW) and (curW.ShootWeaponEntityComp or curW.ShootWeaponComponent or (type(curW.GetShootWeaponComponent) == "function" and curW:GetShootWeaponComponent())) or nil
         if cfg.AimbotPredict ~= false and Valid(curW) then
-            local bulletSpeed = tonumber(curW.BulletSpeed)
+            local bulletSpeed = (Valid(swe) and tonumber(swe.BulletFireSpeed))
+                or tonumber(curW.BulletSpeed)
                 or (curW.WeaponAttr and tonumber(curW.WeaponAttr.BulletSpeed))
                 or (type(curW.GetBulletSpeed) == "function" and tonumber(curW:GetBulletSpeed()))
                 or 80000
@@ -1684,10 +1712,38 @@ do
             end
         end
 
+        -- TPS parallax origin: use muzzle at close/mid hipfire (< 25m) or camLoc when ADS
+        local aimOrigin = camLoc
+        if not isADS and Valid(curW) and type(curW.GetMuzzleTransform) == "function" then
+            local okM, mTf = pcall(curW.GetMuzzleTransform, curW)
+            if okM and mTf and type(mTf.GetLocation) == "function" then
+                local okML, mLoc = pcall(mTf.GetLocation, mTf)
+                if okML and mLoc and (mLoc.X ~= 0 or mLoc.Y ~= 0 or mLoc.Z ~= 0) then
+                    local dxM, dyM, dzM = aimX - mLoc.X, aimY - mLoc.Y, aimZ - mLoc.Z
+                    local distM = math.sqrt(dxM * dxM + dyM * dyM + dzM * dzM) * 0.01
+                    if distM > 0.5 and distM < 25.0 then
+                        aimOrigin = mLoc
+                    end
+                end
+            end
+        end
+
+        -- Active recoil compensation while firing
+        local dxO, dyO, dzO = aimX - aimOrigin.X, aimY - aimOrigin.Y, aimZ - aimOrigin.Z
+        local dist3D_cm = math.sqrt(dxO * dxO + dyO * dyO + dzO * dzO)
+        local distM = dist3D_cm * 0.01
+        if isFiring then
+            local wRecoil = (Valid(swe) and tonumber(swe.RecoilKickADS or swe.RecoilKick)) or 0.35
+            if lp.bIsProne == true then wRecoil = wRecoil * 0.25
+            elseif lp.bIsCrouched == true then wRecoil = wRecoil * 0.45 end
+            local recoilDropCm = distM * wRecoil * (isADS and 1.35 or 0.90)
+            aimZ = aimZ - ClampVal(recoilDropCm, 0, 35)
+        end
+
         local targetPitch, targetYaw = nil, nil
         if KismetMathLibrary and type(KismetMathLibrary.FindLookAtRotation) == "function" then
             if not _aimWorldVec then _aimWorldVec = AimV3(0, 0, 0) end
-            local camVec = AimV3(camLoc.X, camLoc.Y, camLoc.Z)
+            local camVec = AimV3(aimOrigin.X, aimOrigin.Y, aimOrigin.Z)
             if _aimWorldVec and camVec then
                 _aimWorldVec.X, _aimWorldVec.Y, _aimWorldVec.Z = aimX, aimY, aimZ
                 local okR, lookRot = pcall(KismetMathLibrary.FindLookAtRotation, camVec, _aimWorldVec)
@@ -1702,9 +1758,9 @@ do
             end
         end
         if not targetPitch or not targetYaw then
-            local dx = aimX - camLoc.X
-            local dy = aimY - camLoc.Y
-            local dz = aimZ - camLoc.Z
+            local dx = aimX - aimOrigin.X
+            local dy = aimY - aimOrigin.Y
+            local dz = aimZ - aimOrigin.Z
             local horiz = math.sqrt(dx * dx + dy * dy)
             if horiz < 0.001 and math.abs(dz) < 0.001 then return end
             local atanFn = math.atan2 or math.atan
@@ -1718,7 +1774,11 @@ do
         local refYaw = (isADS and camRot and tonumber(camRot.Yaw)) or curYaw
         local dPitch = NormalizeAimAngle(targetPitch - refPitch)
         local dYaw = NormalizeAimAngle(targetYaw - refYaw)
-        local intensity = ClampVal((tonumber(cfg.AimbotSmooth) or 35) / 100, 0.05, 1.0)
+        local smoothCfg = tonumber(cfg.AimbotSmooth) or 35
+        local intensity = (smoothCfg >= 95) and 1.0 or ClampVal(smoothCfg / 100, 0.10, 1.0)
+        if isFiring and intensity < 0.75 then
+            intensity = math.min(1.0, intensity * 1.65)
+        end
 
         local newPitch = ClampVal(NormalizeAimAngle(curPitch + dPitch * intensity), -89.0, 89.0)
         local newYaw = NormalizeAimAngle(curYaw + dYaw * intensity)
@@ -1771,13 +1831,13 @@ local recoilAppliedUids = _G._SXRecoilStockCache.appliedUid
 
 local RECOIL_FIELDS = {
     "RecoilKick", "RecoilKickADS", "AnimationKick",
+    "AccessoriesHRecoilFactor", "AccessoriesVRecoilFactor",
     "GameDeviationFactor", "RecoilModifierStand", "RecoilModifierCrouch", "RecoilModifierProne",
     "CameraShakeScale", "AimCameraShakeScale", "ShootCameraShakeScale", "FireCameraShakeScale",
     "GameDeviationAccuracy", "ShotGunHorizontalSpread", "ShotGunVerticalSpread", "DeviationMultiplier"
 }
--- Exact old update.lua Less Recoil (40% recoil kept = 60% reduction, 55% spread kept = 45% cut)
-local RECOIL_KEEP      = 0.40
-local RECOIL_KEEP_SPR  = 0.55
+local RECOIL_KEEP      = 0.15
+local RECOIL_KEEP_SPR  = 0.30
 local RECOIL_SPREAD_FIELDS = {
     GameDeviationFactor = true,
     GameDeviationAccuracy = true,
@@ -1828,9 +1888,11 @@ local function ApplyNoRecoil(force)
 
         local targetWeapons, curW = CollectTargetWeapons(char, wm)
         local enabled = _G.LexusConfig and _G.LexusConfig.NoRecoilEnabled == true
+        local now = os.clock and os.clock() or 0
         local currentState = tostring(enabled) .. "_" .. tostring(curW)
-        if not force and currentState == _G.LastRecoilState then return end
+        if not force and currentState == _G.LastRecoilState and (not enabled or (now - (_G._SXLastRecoilApplyT or 0)) < 0.5) then return end
         _G.LastRecoilState = currentState
+        _G._SXLastRecoilApplyT = now
 
         PruneDeadEntityMap(recoilOriginalCache, recoilAppliedEntities)
 
@@ -12477,8 +12539,13 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         end
         if slotId <= 0 and attrPos and ATTR_POS_TO_ENUM[attrPos] then
             local okE, e = pcall(import, "EAvatarSlotType")
-            if okE and e and tonumber(e[ATTR_POS_TO_ENUM[attrPos]]) then
-                slotId = tonumber(e[ATTR_POS_TO_ENUM[attrPos]])
+            if okE and e then
+                slotId = tonumber(e[ATTR_POS_TO_ENUM[attrPos]]) or 0
+                if slotId <= 0 and attrPos == 8 then
+                    slotId = tonumber(e.EAvatarSlotType_HandEffectEquipemtSlot) or 16
+                end
+            elseif attrPos == 8 then
+                slotId = 16
             end
         end
         if slotId > 0 then _slotIdByResCache[resId] = slotId end
@@ -12551,6 +12618,34 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         end
     end
 
+    local function _SXSnapScore(s)
+        if type(s) ~= "table" or not s.hasAny then return 0 end
+        local sc = 0
+        if s.outfit then
+            if (s.outfit.Suit or 0) > 0 then sc = sc + 5 end
+            if (s.outfit.Bag or 0) > 0 then sc = sc + 5 end
+            if (s.outfit.Helmet or 0) > 0 then sc = sc + 5 end
+            if type(s.outfit.Wear) == "table" then
+                for _ in pairs(s.outfit.Wear) do sc = sc + 1 end
+            end
+        end
+        if type(s.weapons) == "table" then
+            for _ in pairs(s.weapons) do sc = sc + 3 end
+        end
+        if type(s.throw) == "table" then
+            for _ in pairs(s.throw) do sc = sc + 2 end
+        end
+        if type(s.vehicles) == "table" then
+            for _ in pairs(s.vehicles) do sc = sc + 2 end
+        end
+        return sc
+    end
+
+    local SUBTYPE_TO_ATTR_POS = {
+        [101] = 1, [102] = 2, [103] = 3, [104] = 4, [105] = 5, [106] = 6,
+        [108] = 8, [109] = 9, [110] = 10, [117] = 17, [118] = 18, [204] = 104,
+    }
+
     function _G._SXCaptureWardrobeSnap()
         local gs = rawget(_G, "GameStatus")
         if gs and type(gs.IsInLobbyOrMainCity) == "function" then
@@ -12560,6 +12655,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         local snap = {
             outfit = { Wear = {} },
             weapons = {},
+            weaponList = {},
             vehicles = {},
             knapsack = {},
             throw = {},
@@ -12575,8 +12671,52 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             local ur = tonumber(dm.roleData.use_rolewear) or 9
             snap.useRolewear = ur > 0 and ur or 9
         end
+        local wd = SafeRequire("client.slua.logic.wardrobe.wardrobe_data")
         local rwd = SafeRequire("client.logic.data.RolewearData")
+        local cdt = rawget(_G, "CDataTable")
+        local function addWearByRes(resId, col, pat, subType)
+            local rid = _SXResolveSynId(resId)
+            if rid <= 0 then return end
+            local st = tonumber(subType)
+            if not st and cdt and type(cdt.GetTableData) == "function" then
+                local okI, ir = pcall(cdt.GetTableData, "Item", rid)
+                if okI and type(ir) == "table" then
+                    st = tonumber(ir.ItemSubType or ir.itemSubType)
+                end
+            end
+            local pos = st and SUBTYPE_TO_ATTR_POS[st] or nil
+            if pos then
+                if pos == 3 then snap.outfit.Suit = rid end
+                snap.outfit.Wear[pos] = { rid, tonumber(col) or 0, tonumber(pat) or 0 }
+                snap.hasAny = true
+            end
+        end
         if type(rwd) == "table" then
+            local okRW, rwTbl = false, nil
+            if type(rwd.GetRoleWear) == "function" then okRW, rwTbl = pcall(rwd.GetRoleWear) end
+            if okRW and type(rwTbl) == "table" and next(rwTbl) ~= nil then
+                for _, insId in pairs(rwTbl) do
+                    local itemData = nil
+                    if type(wd) == "table" and type(wd.GetHallDepotItemDataByInsID) == "function" then
+                        local okD, d = pcall(wd.GetHallDepotItemDataByInsID, wd, tonumber(insId) or insId)
+                        if okD and type(d) == "table" then itemData = d end
+                    end
+                    local rid = itemData and (itemData.resID or itemData.res_id) or insId
+                    local col = itemData and (itemData.colorID or itemData.color) or 0
+                    local pat = itemData and (itemData.patternID or itemData.pattern) or 0
+                    local st = itemData and (itemData.itemSubType or itemData.ItemSubType or itemData.subType) or nil
+                    addWearByRes(rid, col, pat, st)
+                end
+            elseif type(rwd.GetAllWearInfoEnumFormat) == "function" then
+                local okE, enumTbl = pcall(rwd.GetAllWearInfoEnumFormat)
+                if okE and type(enumTbl) == "table" then
+                    for _, e in pairs(enumTbl) do
+                        if type(e) == "table" and tonumber(e[1]) then
+                            addWearByRes(e[1], e[2], e[3], nil)
+                        end
+                    end
+                end
+            end
             local okH, hid = pcall(rwd.GetHeadID)
             if okH and tonumber(hid) and tonumber(hid) > 0 then
                 snap.outfit.Wear[9] = { tonumber(hid), 0, 0 }; snap.hasAny = true
@@ -12604,11 +12744,20 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 end
             end
         end
+        if type(dm) == "table" and type(dm.equipmentSkinInsIDTable) == "table" then
+            local eq = dm.equipmentSkinInsIDTable
+            local bEq = _SXResolveSynId(eq[504]) > 0 and _SXResolveSynId(eq[504]) or _SXResolveSynId(eq[501])
+            local hEq = _SXResolveSynId(eq[505]) > 0 and _SXResolveSynId(eq[505]) or _SXResolveSynId(eq[502])
+            local aEq = _SXResolveSynId(eq[506]) > 0 and _SXResolveSynId(eq[506]) or _SXResolveSynId(eq[503])
+            if bEq > 0 then snap.outfit.Bag = bEq; snap.hasAny = true end
+            if hEq > 0 then snap.outfit.Helmet = hEq; snap.hasAny = true end
+            if aEq > 0 then snap.outfit.Armor = aEq; snap.hasAny = true end
+        end
         local fbd = SafeRequire("client.slua.logic.wardrobe.fashionbag.fashionbag_data")
         local bag = (type(fbd) == "table" and type(fbd.GetCurrentFashionBag) == "function") and select(2, pcall(fbd.GetCurrentFashionBag, fbd)) or nil
         if type(bag) == "table" then
-            local b = _SXResolveSynId(bag.bag_skin); if b > 0 then snap.outfit.Bag = b; snap.hasAny = true end
-            local h = _SXResolveSynId(bag.helmet_skin); if h > 0 then snap.outfit.Helmet = h; snap.hasAny = true end
+            local b = _SXResolveSynId(bag.bag_skin); if b > 0 and not snap.outfit.Bag then snap.outfit.Bag = b; snap.hasAny = true end
+            local h = _SXResolveSynId(bag.helmet_skin); if h > 0 and not snap.outfit.Helmet then snap.outfit.Helmet = h; snap.hasAny = true end
             local p = _SXResolveSynId(bag.parachute); if p > 0 then snap.outfit.Parachute = p; snap.knapsack.parachute = p; snap.hasAny = true end
             local g = _SXResolveSynId(bag.gliding); if g > 0 then snap.outfit.Glider = g; snap.knapsack.gliding = g; snap.hasAny = true end
             local ac = _SXResolveSynId(bag.aircraft_put_id); if ac > 0 then snap.knapsack.aircraft_put_id = ac; snap.hasAny = true end
@@ -12622,12 +12771,18 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                     local id = _SXResolveSynId(type(v) == "table" and (v.skin_id or v.resID or v[1]) or v)
                     if id > 0 then table.insert(snap.knapsack.bag_skin_list, id) end
                 end
+                if (snap.outfit.Bag or 0) <= 0 and snap.knapsack.bag_level >= 1 and snap.knapsack.bag_skin_list[snap.knapsack.bag_level] then
+                    snap.outfit.Bag = snap.knapsack.bag_skin_list[snap.knapsack.bag_level]; snap.hasAny = true
+                end
             end
             if type(bag.helmet_skin_list) == "table" then
                 snap.knapsack.helmet_skin_list = {}
                 for _, v in pairs(bag.helmet_skin_list) do
                     local id = _SXResolveSynId(type(v) == "table" and (v.skin_id or v.resID or v[1]) or v)
                     if id > 0 then table.insert(snap.knapsack.helmet_skin_list, id) end
+                end
+                if (snap.outfit.Helmet or 0) <= 0 and snap.knapsack.helmet_level >= 1 and snap.knapsack.helmet_skin_list[snap.knapsack.helmet_level] then
+                    snap.outfit.Helmet = snap.knapsack.helmet_skin_list[snap.knapsack.helmet_level]; snap.hasAny = true
                 end
             end
             if type(bag.throw_object_list) == "table" then
@@ -12646,7 +12801,11 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 for wid, info in pairs(bag.weapon_skin_list) do
                     local w = tonumber(wid) or 0
                     local sid = type(info) == "table" and _SXResolveSynId(info.skin_id or info.skinId or info[1]) or _SXResolveSynId(info)
-                    if w > 0 and sid > 0 then snap.weapons[w] = sid; snap.hasAny = true end
+                    if sid > 0 then
+                        table.insert(snap.weaponList, sid)
+                        if w > 1000 then snap.weapons[w] = sid end
+                        snap.hasAny = true
+                    end
                 end
             end
         end
@@ -12655,18 +12814,41 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         if type(il) == "table" then
             for wid, info in pairs(il) do
                 local w = tonumber(wid) or 0
-                local sid = type(info) == "table" and _SXResolveSynId(info.skin_id or info.skinId) or 0
-                if w > 0 and sid > 0 and not snap.weapons[w] then snap.weapons[w] = sid; snap.hasAny = true end
+                local sid = type(info) == "table" and _SXResolveSynId(info.skin_id or info.skinId) or _SXResolveSynId(info)
+                if sid > 0 then
+                    table.insert(snap.weaponList, sid)
+                    if w > 0 and not snap.weapons[w] then snap.weapons[w] = sid end
+                    snap.hasAny = true
+                end
             end
         end
-        if type(dm) == "table" and type(dm.vehicleSkinInsIDTable) == "table" then
-            for vehKey, insId in pairs(dm.vehicleSkinInsIDTable) do
-                local vk = tonumber(vehKey) or 0
-                local sid = _SXResolveSynId(insId)
-                if vk > 0 and sid > 0 then snap.vehicles[vk] = sid; snap.hasAny = true end
+        if type(dm) == "table" then
+            local wsi = _SXResolveSynId(dm.Weapon_Skin_InsID)
+            local wsr = _SXResolveSynId(dm.Weapon_Skin_ResID)
+            if wsi > 0 then table.insert(snap.weaponList, wsi); snap.hasAny = true end
+            if wsr > 0 and wsr ~= wsi then table.insert(snap.weaponList, wsr); snap.hasAny = true end
+            if type(dm.Extra_Weapon_Info_List) == "table" then
+                for _, ew in pairs(dm.Extra_Weapon_Info_List) do
+                    if type(ew) == "table" then
+                        local esid = _SXResolveSynId(ew.skin_id or ew.skinId)
+                        if esid > 0 then table.insert(snap.weaponList, esid); snap.hasAny = true end
+                    end
+                end
+            end
+            if type(dm.vehicleSkinInsIDTable) == "table" then
+                for vehKey, insId in pairs(dm.vehicleSkinInsIDTable) do
+                    local vk = tonumber(vehKey) or 0
+                    local sid = _SXResolveSynId(insId)
+                    if vk > 0 and sid > 0 then snap.vehicles[vk] = sid; snap.hasAny = true end
+                end
             end
         end
         if snap.hasAny then
+            local prevScore = _SXSnapScore(_G._SXWardrobeSnap)
+            local newScore = _SXSnapScore(snap)
+            if prevScore > 0 and newScore < prevScore then
+                return false
+            end
             _G._SXWardrobeSnap = snap
             _G._SXSkinCfgVer = (_G._SXSkinCfgVer or 1) + 1
             _G._SXOutfitCfgVer = (_G._SXOutfitCfgVer or 1) + 1
@@ -12768,37 +12950,101 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         pcall(function() sd.OperationType = 0 end)
     end
 
+    local function _SXGetLocalUID()
+        local dm = rawget(_G, "DataMgr")
+        local uid = type(dm) == "table" and type(dm.roleData) == "table" and dm.roleData.uid or nil
+        if uid ~= nil and tostring(uid) ~= "" and tostring(uid) ~= "0" then return tostring(uid) end
+        local pc = FastActivePC()
+        if Valid(pc) then
+            local okU, u = pcall(function() return (pc.GetPlayerUID and pc:GetPlayerUID()) or (pc.PlayerState and pc.PlayerState.UID) end)
+            if okU and u ~= nil and tostring(u) ~= "" and tostring(u) ~= "0" then return tostring(u) end
+        end
+        return nil
+    end
+
+    local function _SXIsLocalTarget(obj, uid)
+        local lUid = _SXGetLocalUID()
+        if uid ~= nil and lUid ~= nil then return tostring(uid) == lUid end
+        if type(obj) == "table" and obj.UID ~= nil and lUid ~= nil then return tostring(obj.UID) == lUid end
+        if Valid(obj) then
+            local okL, isL = pcall(function()
+                if obj.IsLocalPlayerController then return obj:IsLocalPlayerController() end
+                if obj.IsLocal then return obj:IsLocal() end
+                return nil
+            end)
+            if okL and isL ~= nil then return isL == true end
+            local pc = FastActivePC()
+            local lp = FastLocalPawn(pc)
+            if obj == pc or obj == lp or (Valid(pc) and obj == pc.PlayerState) then return true end
+        end
+        return lUid == nil
+    end
+
     local function PatchPlayerInfoFromSnap(playerInfo)
+        if type(playerInfo) ~= "table" or not _SXSkinActive() then return end
         local snap = _G._SXWardrobeSnap
-        if type(playerInfo) ~= "table" or not snap or not snap.hasAny then return end
-        local useRw = snap.useRolewear or 9
+        local modOn = (_G.LexusConfig and _G.LexusConfig.ModSkin == true)
+        local useRw = (snap and snap.useRolewear) or 9
         playerInfo.use_rolewear = useRw
-        if snap.outfit and snap.outfit.Wear and next(snap.outfit.Wear) ~= nil then
-            playerInfo.wear_ext = playerInfo.wear_ext or {}
-            playerInfo.all_wear_ext = playerInfo.all_wear_ext or {}
-            playerInfo.all_wear_ext[useRw] = playerInfo.all_wear_ext[useRw] or {}
+        playerInfo.wear_ext = playerInfo.wear_ext or {}
+        playerInfo.all_wear_ext = playerInfo.all_wear_ext or {}
+        playerInfo.all_wear_ext[useRw] = playerInfo.all_wear_ext[useRw] or {}
+        if snap and snap.outfit and snap.outfit.Wear then
             for pos, w in pairs(snap.outfit.Wear) do
                 local entry = { w[1], w[2] or 0, w[3] or 0 }
                 playerInfo.wear_ext[pos] = entry
                 playerInfo.all_wear_ext[useRw][pos] = { entry[1], entry[2], entry[3] }
             end
         end
-        if snap.outfit.Bag and snap.outfit.Bag > 0 then playerInfo.bag_skin = snap.outfit.Bag end
-        if snap.outfit.Helmet and snap.outfit.Helmet > 0 then playerInfo.helmet_skin = snap.outfit.Helmet end
-        local k = snap.knapsack or {}
+        if modOn and type(_G.OutfitMap) == "table" and (_G.OutfitMap.Suit or 0) > 0 then
+            local suitEntry = { _G.OutfitMap.Suit, 0, 0 }
+            playerInfo.wear_ext[3] = suitEntry
+            playerInfo.all_wear_ext[useRw][3] = { suitEntry[1], 0, 0 }
+        end
+        local bagSkin = (modOn and _G.OutfitMap and _G.OutfitMap.Bag) or (snap and snap.outfit and snap.outfit.Bag) or 0
+        if type(bagSkin) == "table" then bagSkin = bagSkin[3] or bagSkin[1] or 0 end
+        local helmSkin = (modOn and _G.OutfitMap and _G.OutfitMap.Helmet) or (snap and snap.outfit and snap.outfit.Helmet) or 0
+        if type(helmSkin) == "table" then helmSkin = helmSkin[3] or helmSkin[1] or 0 end
+        local armorSkin = (snap and snap.outfit and snap.outfit.Armor) or 0
+        if bagSkin > 0 then playerInfo.bag_skin = bagSkin end
+        if helmSkin > 0 then playerInfo.helmet_skin = helmSkin end
+        if armorSkin > 0 then playerInfo.armor_skin = armorSkin end
+
+        local wList, seenW = {}, {}
+        local function addW(id)
+            id = tonumber(id) or 0
+            if id > 0 and not seenW[id] then seenW[id] = true; wList[#wList + 1] = id end
+        end
+        if snap then
+            for _, sid in ipairs(snap.weaponList or {}) do addW(sid) end
+            for _, sid in pairs(snap.weapons or {}) do addW(sid) end
+        end
+        if modOn and type(_G.WeaponSkinMap) == "table" then
+            for _, sid in pairs(_G.WeaponSkinMap) do addW(sid) end
+        end
+        if #wList > 0 then playerInfo.weapon_skin_list = wList end
+
+        local k = (snap and snap.knapsack) or {}
         playerInfo.all_knapsack_ext_info = playerInfo.all_knapsack_ext_info or {}
         local ext = playerInfo.all_knapsack_ext_info[useRw] or {}
-        if (k.parachute or 0) > 0 then ext.parachute = k.parachute end
-        if (k.gliding or 0) > 0 then ext.gliding = k.gliding end
+        local para = (modOn and _G.OutfitMap and _G.OutfitMap.Parachute) or k.parachute or 0
+        local glider = (modOn and _G.OutfitMap and _G.OutfitMap.Glider) or k.gliding or 0
+        if para > 0 then ext.parachute = para end
+        if glider > 0 then ext.gliding = glider end
         if (k.aircraft_put_id or 0) > 0 then ext.aircraft_put_id = k.aircraft_put_id end
         if (k.fly_skin or 0) > 0 then ext.fly_skin = k.fly_skin end
         if (k.wingman_skin or 0) > 0 then ext.wingman_skin = k.wingman_skin end
-        if (snap.outfit.Bag or 0) > 0 then ext.bag_skin = snap.outfit.Bag end
-        if (snap.outfit.Helmet or 0) > 0 then ext.helmet_skin = snap.outfit.Helmet end
+        if bagSkin > 0 then ext.bag_skin = bagSkin end
+        if helmSkin > 0 then ext.helmet_skin = helmSkin end
         if (k.bag_level or 0) > 0 then ext.bag_level = k.bag_level end
         if (k.helmet_level or 0) > 0 then ext.helmet_level = k.helmet_level end
         if type(k.bag_skin_list) == "table" and #k.bag_skin_list > 0 then ext.bag_skin_list = k.bag_skin_list end
         if type(k.helmet_skin_list) == "table" and #k.helmet_skin_list > 0 then ext.helmet_skin_list = k.helmet_skin_list end
+        if #wList > 0 then ext.weapon_list = wList end
+        if snap and type(snap.throw) == "table" and next(snap.throw) ~= nil then
+            ext.throw_object_list = ext.throw_object_list or {}
+            for tk, tid in pairs(snap.throw) do ext.throw_object_list[tk] = tid end
+        end
         playerInfo.all_knapsack_ext_info[useRw] = ext
     end
 
@@ -12807,16 +13053,32 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         if type(adu) == "table" then
             WrapTargetMethod(adu, nil, "GeneratePlayerAvatarData", "sx_av", function(orig)
                 return function(playerData, ...)
-                    if _SXSkinActive() and type(playerData) == "table" then
-                        pcall(PatchPlayerInfoFromSnap, playerData)
+                    if _SXSkinActive() and _SXIsLocalTarget(playerData) then
+                        if type(playerData) == "table" then
+                            pcall(PatchPlayerInfoFromSnap, playerData)
+                        else
+                            local lUid = _SXGetLocalUID()
+                            if lUid and type(adu.GetPlayerInfo) == "function" then
+                                local okI, pInfo = pcall(adu.GetPlayerInfo, lUid)
+                                if okI and type(pInfo) == "table" then pcall(PatchPlayerInfoFromSnap, pInfo) end
+                            end
+                        end
                     end
-                    return orig(playerData, ...)
+                    local r = orig(playerData, ...)
+                    if _SXSkinActive() and _SXIsLocalTarget(playerData) then
+                        local lUid = _SXGetLocalUID()
+                        if lUid and type(adu.GetPlayerInfo) == "function" then
+                            local okI, pInfo = pcall(adu.GetPlayerInfo, lUid)
+                            if okI and type(pInfo) == "table" then pcall(PatchPlayerInfoFromSnap, pInfo) end
+                        end
+                    end
+                    return r
                 end
             end)
             WrapTargetMethod(adu, nil, "GetPlayerInfo", "sx_av", function(orig)
                 return function(uid, ...)
                     local info = orig(uid, ...)
-                    if _SXSkinActive() and type(info) == "table" then
+                    if _SXSkinActive() and type(info) == "table" and _SXIsLocalTarget(info, uid) then
                         pcall(PatchPlayerInfoFromSnap, info)
                     end
                     return info
@@ -12829,14 +13091,22 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 return function(a1, a2, a3, ...)
                     local r = orig(a1, a2, a3, ...)
                     if _SXSkinActive() then
+                        local uid = (type(a1) == "table" and a2) or a1
                         local info = (type(a1) == "table" and a3) or a2
-                        if type(info) == "table" then pcall(PatchPlayerInfoFromSnap, info) end
+                        if type(info) == "table" and _SXIsLocalTarget(info, uid) then
+                            pcall(PatchPlayerInfoFromSnap, info)
+                        end
                     end
                     return r
                 end
             end)
         end
     end
+
+    local _WEAR_APPLY_PRIORITY = {
+        [3] = 1, [5] = 2, [1] = 3, [9] = 4, [10] = 5, [104] = 6,
+        [6] = 7, [2] = 8, [8] = 9, [17] = 10, [18] = 11, [4] = 12,
+    }
 
     function _G.equip_character_avatar(Character, forceReinforce)
         _G.InitAvatarDataHooks()
@@ -12884,7 +13154,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                     if rid > 0 then
                         local sid = ResolveWearSlotID(avComp, rid, pos)
                         if sid > 0 then
-                            map.WearSlots[sid] = { res = rid, color = w[2] or 0, pattern = w[3] or 0 }
+                            map.WearSlots[sid] = { pos = pos, res = rid, color = w[2] or 0, pattern = w[3] or 0 }
                         end
                     end
                 end
@@ -12929,15 +13199,21 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 local okS, s = pcall(function() return avComp:GetSlotSyncData(slotId) end)
                 if okS and s then newSd = (s.clone and s:clone()) or s end
             end
+            if not newSd then
+                local okA, avStruct = pcall(import, "AvatarSyncData")
+                if okA and type(avStruct) == "function" then
+                    local okNew, inst = pcall(avStruct)
+                    if okNew and inst then newSd = inst end
+                end
+            end
             if not newSd and SlotSyncData.Num and numSlots > 0 then
                 local sample = SlotSyncData:Get(0)
-                if sample and sample.clone then newSd = sample:clone() end
+                if sample then newSd = (sample.clone and sample:clone()) or sample end
             end
             if newSd then
                 pcall(function() newSd.SlotID = slotId; newSd.ItemID = 0; newSd.ItemId = 0; newSd.OperationType = 0; newSd.FakeItemID = 0 end)
                 if SlotSyncData.Add then pcall(function() SlotSyncData:Add(newSd) end) end
-            elseif SlotSyncData.Add then
-                pcall(function() SlotSyncData:Add({ SlotID = slotId, ItemID = 0, ItemId = 0 }) end)
+                if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(newSd) end) end
             end
             existingSlots[slotId] = true
         end
@@ -12945,6 +13221,9 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             EnsureSlotInArray(_G.CustSlotType.GlideEquipemtSlot)
             avState.gliderChecked = true
         end
+        if (map.Suit or 0) > 0 then EnsureSlotInArray(_G.CustSlotType.ClothesEquipemtSlot) end
+        if map.Bag then EnsureSlotInArray(_G.CustSlotType.BackpackEquipemtSlot) end
+        if map.Helmet then EnsureSlotInArray(_G.CustSlotType.HelmetEquipemtSlot) end
         if map.WearSlots then
             for sid, _ in pairs(map.WearSlots) do
                 EnsureSlotInArray(sid)
@@ -13034,7 +13313,9 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                             SlotSyncData:Set(i, slotData)
                             if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(slotData) end) end
                             anyChanged = true
-                            if sId == cs.HelmetEquipemtSlot or sId == cs.BackpackEquipemtSlot then
+                            if sId == cs.ClothesEquipemtSlot then
+                                table.insert(reinforceWear, { pos = 3, res = applyItemId, color = 0, pattern = 0 })
+                            elseif sId == cs.HelmetEquipemtSlot or sId == cs.BackpackEquipemtSlot then
                                 table.insert(reinforceWear, { res = applyItemId, color = 0, pattern = 0 })
                             end
                         end
@@ -13050,11 +13331,20 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 elseif map.WearSlots and map.WearSlots[sId] then
                     local w = map.WearSlots[sId]
                     if not curatedSet[curItemId] and not snapSet[curItemId] then origMap[sId] = curItemId end
-                    if curItemId ~= w.res or forceReinforce then
+                    if curItemId ~= w.res then
                         WriteSlotItemID(slotData, w.res)
+                        pcall(function()
+                            if slotData.CustomInfo then
+                                slotData.CustomInfo.ColorID = w.color or 0
+                                slotData.CustomInfo.PatternID = w.pattern or 0
+                            end
+                        end)
                         SlotSyncData:Set(i, slotData)
                         if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(slotData) end) end
                         anyChanged = true
+                        table.insert(reinforceWear, w)
+                    elseif forceReinforce and w.pos == 8 then
+                        -- Only reinforce Gloves (pos 8) on weapon-hold refresh; never re-equip Suit after Gloves
                         table.insert(reinforceWear, w)
                     end
                 end
@@ -13067,6 +13357,10 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         end
 
         if anyChanged or forceReinforce then
+            pcall(function() if avComp.bAutonomousLoadRes ~= nil then avComp.bAutonomousLoadRes = true end end)
+            table.sort(reinforceWear, function(a, b)
+                return (_WEAR_APPLY_PRIORITY[a.pos] or 50) < (_WEAR_APPLY_PRIORITY[b.pos] or 50)
+            end)
             for _, w in ipairs(reinforceWear) do
                 CallAvatarEquipAPIs(avComp, w.res, w.color, w.pattern)
             end
@@ -14062,7 +14356,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
 
     function _G.ForceEnableKillCounterUI()
         pcall(function()
-            local function modOn() return _G.LexusConfig and _G.LexusConfig.ModSkin == true end
+            local function modOn() return _SXSkinActive() end
             local function kcOn() return modOn() and (_G.LexusConfig.SkinKillCounter ~= false) end
 
             -- Puffer asset bypasses for DeadBox / KillFeed + custom cars
