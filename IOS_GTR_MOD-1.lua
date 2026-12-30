@@ -13229,11 +13229,42 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         return tonumber(sd.ItemID or sd.ItemId) or 0
     end
 
+    local function _SXEnsureSkinDownload(resID)
+        resID = tonumber(resID) or 0
+        if resID <= 0 then return end
+        _G._SXSkinDlCache = _G._SXSkinDlCache or {}
+        if _G._SXSkinDlCache[resID] then return end
+        _G._SXSkinDlCache[resID] = true
+        pcall(function()
+            local PM = SafeRequire("client.slua.logic.download.puffer.puffer_manager")
+            local PufferConst = SafeRequire("client.slua.logic.download.puffer_const")
+            local mm = SafeRequire("client.module_framework.ModuleManager")
+            local mgr = mm and mm.CommonModuleConfig and mm.GetModule and mm.GetModule(mm.CommonModuleConfig.puffer_odpak_manager)
+            local dlType = PufferConst and PufferConst.ENUM_DownloadType and PufferConst.ENUM_DownloadType.ODPAK
+            local doneState = PufferConst and PufferConst.ENUM_DownloadState and PufferConst.ENUM_DownloadState.Done
+            if mgr and mgr.GetStateByItemID and doneState and mgr:GetStateByItemID(resID) == doneState then
+                return
+            end
+            if PM and PM.Download and dlType then
+                PM.Download(dlType, { resID }, "AddOutfit", function() end)
+            end
+        end)
+    end
+    _G._SXEnsureSkinDownload = _SXEnsureSkinDownload
+
     local function WriteSlotItemID(sd, id)
+        if id and id > 0 then _SXEnsureSkinDownload(id) end
         pcall(function() sd.ItemID = id end)
         pcall(function() sd.ItemId = id end)
-        pcall(function() sd.FakeItemID = 0 end)
-        pcall(function() sd.OperationType = 0 end)
+        pcall(function() sd.FakeItemID = id or 0 end)
+        pcall(function()
+            local op = 0
+            if id and id > 0 then
+                local okO, eso = pcall(import, "ESyncOperation")
+                op = (okO and eso and eso.PutOn) or 1
+            end
+            sd.OperationType = op
+        end)
     end
 
     local function _SXGetLocalUID()
@@ -13601,6 +13632,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                             WriteSlotItemID(slotData, applyItemId)
                             SlotSyncData:Set(i, slotData)
                             if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(slotData) end) end
+                            if avComp.SetAvatarVisibility then pcall(avComp.SetAvatarVisibility, avComp, sId, true, true) end
                             anyChanged = true
                             if sId == cs.ClothesEquipemtSlot then
                                 local cw = map.WearSlots and map.WearSlots[sId]
@@ -13631,10 +13663,12 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                         end)
                         SlotSyncData:Set(i, slotData)
                         if avComp.ChangeSlotSyncData then pcall(function() avComp:ChangeSlotSyncData(slotData) end) end
+                        if avComp.SetAvatarVisibility then pcall(avComp.SetAvatarVisibility, avComp, sId, true, true) end
                         anyChanged = true
                         table.insert(reinforceWear, w)
                     elseif forceReinforce and w.pos == 8 then
                         -- Only reinforce Gloves (pos 8) on weapon-hold refresh; never re-equip Suit after Gloves
+                        if avComp.SetAvatarVisibility then pcall(avComp.SetAvatarVisibility, avComp, sId, true, true) end
                         table.insert(reinforceWear, w)
                     end
                 end
