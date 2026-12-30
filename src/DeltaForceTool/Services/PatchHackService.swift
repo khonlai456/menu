@@ -82,7 +82,7 @@ enum PubgMenuChoice: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .victoryVIP: return "Victory VIP (Mặc định)"
-        case .victoryElite: return "Victory VIP • V2 (Mới)"
+        case .victoryElite: return "PUBG V2 • B8 Christmas (No-Auth)"
         case .custom: return "Menu Khác (File .lua / .3105)"
         }
     }
@@ -90,7 +90,7 @@ enum PubgMenuChoice: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .victoryVIP: return "gtr_victory.lua • ModSkin, ESP Cờ/Item/Xe, Aim Scope"
-        case .victoryElite: return "victory_elite.lua • Anti-Ban Nâng Cao, Full Skin/ESP/Aim"
+        case .victoryElite: return "victory_elite.lua • No-Auth, Aim/MagicBT, ESP, WallHack, ModSkin"
         case .custom: return "Nạp file .lua / .3105 hoặc link tải riêng"
         }
     }
