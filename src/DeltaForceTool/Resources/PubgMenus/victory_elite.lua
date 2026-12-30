@@ -388,8 +388,8 @@ _G.LexusConfig = _G.LexusConfig or {
     WallHackEnabled = false,
     WallHackGlowEnabled = true,
     WallHackGlowMode = 1,
-    ColorEnemyWHVis = 2,
-    ColorEnemyWHOcc = 0,
+    ColorEnemyWHVis = 4,
+    ColorEnemyWHOcc = 4,
     GlowIntensity = 50,
     SnapLineOpacity = 90,
     PlayerESPOpacity = 100,
@@ -445,8 +445,8 @@ for _, key in ipairs({
 }) do
     if _G.LexusConfig[key] == nil then _G.LexusConfig[key] = false end
 end
-if _G.LexusConfig.ColorEnemyWHVis == nil then _G.LexusConfig.ColorEnemyWHVis = 2 end
-if _G.LexusConfig.ColorEnemyWHOcc == nil then _G.LexusConfig.ColorEnemyWHOcc = 0 end
+if _G.LexusConfig.ColorEnemyWHVis == nil then _G.LexusConfig.ColorEnemyWHVis = 4 end
+if _G.LexusConfig.ColorEnemyWHOcc == nil then _G.LexusConfig.ColorEnemyWHOcc = 4 end
 _G.LexusConfig.ColorBotWHVis = nil
 _G.LexusConfig.ColorBotWHOcc = nil
 if _G.LexusConfig.GlowIntensity   == nil then _G.LexusConfig.GlowIntensity   = 50 end
@@ -838,8 +838,8 @@ do
 
     if type(cfg.SnapLineEnabled) ~= "boolean" then cfg.SnapLineEnabled = false; _G.LexusState.DirtyConfig = true end
     if type(cfg.WallHackEnabled) ~= "boolean" then cfg.WallHackEnabled = false; _G.LexusState.DirtyConfig = true end
-    cfg.ColorEnemyWHVis = clampWHColorIdx(cfg.ColorEnemyWHVis, 2)
-    cfg.ColorEnemyWHOcc = clampWHColorIdx(cfg.ColorEnemyWHOcc, 0)
+    cfg.ColorEnemyWHVis = clampWHColorIdx(cfg.ColorEnemyWHVis, 4)
+    cfg.ColorEnemyWHOcc = clampWHColorIdx(cfg.ColorEnemyWHOcc, 4)
     if cfg.ColorBotWHVis ~= nil or cfg.ColorBotWHOcc ~= nil then
         cfg.ColorBotWHVis = nil
         cfg.ColorBotWHOcc = nil
@@ -2791,8 +2791,8 @@ do
         slateColorCtor = nil,
         poolLines = {}, poolBarParts = {}, poolLabels = {}, poolCanvasKey = nil,
         lineThick = 2.0, originY = 4,
-        colVis = exCol(1.0, 1.0, 0.0, 1.0),
-        colOcc = exCol(1.0, 0.0, 0.0, 1.0),
+        colVis = exCol(0.76, 0.30, 1.0, 1.0),
+        colOcc = exCol(0.54, 0.12, 0.96, 1.0),
         whColors = {
             [0] = exCol(1.0, 0.0, 0.0, 0.95),
             [1] = exCol(0.0, 1.0, 1.0, 0.95),
@@ -3444,10 +3444,10 @@ do
     local LBL_CFG = {
         nameSize = 9, distSize = 8, weaponSize = 8, vehicleSize = 8,
         gap = 2, weaponHeadGap = 5, weaponBarGap = 4,
-        bot     = exCol(1.0, 0.82, 0.0, 1.0),
-        real    = exCol(0.10, 0.92, 1.0, 1.0),
-        dist    = exCol(0.96, 0.97, 0.96, 0.92),
-        weapon  = exCol(1.0, 0.74, 0.22, 1.0),
+        bot     = exCol(0.68, 0.48, 0.96, 1.0),
+        real    = exCol(0.80, 0.40, 1.0, 1.0),
+        dist    = exCol(0.90, 0.78, 1.0, 0.95),
+        weapon  = exCol(0.85, 0.55, 1.0, 1.0),
         knock   = exCol(0.47, 0.0, 1.0, 1.0),
         vehicle = exCol(1.0, 0.82, 0.0, 1.0),
     }
@@ -4989,7 +4989,7 @@ do
                                 local vis = (data.losVisible == true)
                                 local color = vis and NX.colVis or NX.colOcc
                                 if cfg.WallHackEnabled == true then
-                                    local idx = vis and (cfg.ColorEnemyWHVis or 2) or (cfg.ColorEnemyWHOcc or 0)
+                                    local idx = vis and (cfg.ColorEnemyWHVis or 4) or (cfg.ColorEnemyWHOcc or 4)
                                     color = NX.whColors[idx] or color
                                 end
                                 local snapOp = math.max(10, math.floor(((tonumber(cfg.SnapLineOpacity) or 90) * (NX.playerOpScale or 1.0)) + 0.5))
@@ -6200,8 +6200,8 @@ local function PBCtick()
         local sourceList = useNxList and nx.playerList or GetAllEnemies(localPawn)
         local processedCount = 0
         local cfg = _G.LexusConfig
-        local eVisIdx = ClampWHColorIdx(cfg and cfg.ColorEnemyWHVis, 2)
-        local eOccIdx = ClampWHColorIdx(cfg and cfg.ColorEnemyWHOcc, 0)
+        local eVisIdx = ClampWHColorIdx(cfg and cfg.ColorEnemyWHVis, 4)
+        local eOccIdx = ClampWHColorIdx(cfg and cfg.ColorEnemyWHOcc, 4)
         local baseQuality = GetWallhackGlowQuality(cfg)
         local glowMode = tonumber(cfg and cfg.WallHackGlowMode) or 1
         if glowMode ~= 2 then glowMode = 1 end
@@ -14433,8 +14433,8 @@ do
                 { 55/255, 1.0, 20/255, 1.0 },
             }
             for _, item in ipairs({
-                { "ColorEnemyWHVis", "Màu Xuyên Tường (Thấy)", 2 },
-                { "ColorEnemyWHOcc", "Màu Xuyên Tường (Khuất)",  0 },
+                { "ColorEnemyWHVis", "Màu Xuyên Tường (Thấy)", 4 },
+                { "ColorEnemyWHOcc", "Màu Xuyên Tường (Khuất)",  4 },
             }) do
                 local cfgKey, label, defIdx = item[1], item[2], item[3]
                 drop(cfgKey, label, whColorNames, whColorVals,
