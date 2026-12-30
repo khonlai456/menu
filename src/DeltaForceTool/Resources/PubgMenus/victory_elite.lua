@@ -392,6 +392,8 @@ _G.LexusConfig = _G.LexusConfig or {
     WallHackGlowMode = 1,
     ColorEnemyWHVis = 2,
     ColorEnemyWHOcc = 0,
+    ColorESPVis = 0,
+    ColorESPOcc = 0,
     GlowIntensity = 50,
     SnapLineOpacity = 90,
     PlayerESPOpacity = 100,
@@ -463,6 +465,8 @@ if _G.LexusConfig.AimbotVisCheck == nil then _G.LexusConfig.AimbotVisCheck = tru
 if _G.LexusConfig.AimbotPredict == nil then _G.LexusConfig.AimbotPredict = true end
 if _G.LexusConfig.ColorEnemyWHVis == nil then _G.LexusConfig.ColorEnemyWHVis = 2 end
 if _G.LexusConfig.ColorEnemyWHOcc == nil then _G.LexusConfig.ColorEnemyWHOcc = 0 end
+if _G.LexusConfig.ColorESPVis == nil then _G.LexusConfig.ColorESPVis = 0 end
+if _G.LexusConfig.ColorESPOcc == nil then _G.LexusConfig.ColorESPOcc = 0 end
 _G.LexusConfig.ColorBotWHVis = nil
 _G.LexusConfig.ColorBotWHOcc = nil
 if _G.LexusConfig.GlowIntensity   == nil then _G.LexusConfig.GlowIntensity   = 50 end
@@ -1324,6 +1328,41 @@ do
     local AIM_BONES_HEAD_ONLY  = { "head", "Head" }
     local AIM_BONES_BODY_ONLY  = { "spine_03", "spine_02", "spine_01", "pelvis" }
 
+    local _aimV2Ctor, _aimV3Ctor, _aimRotCtor = nil, nil, nil
+    local function AimV2(x, y)
+        if not _aimV2Ctor then
+            _aimV2Ctor = rawget(_G, "FVector2D")
+            if not _aimV2Ctor then local ok, c = pcall(import, "Vector2D"); if ok then _aimV2Ctor = c end end
+        end
+        if _aimV2Ctor then
+            local ok, v = pcall(_aimV2Ctor, x or 0, y or 0)
+            if ok and v then return v end
+        end
+        return nil
+    end
+    local function AimV3(x, y, z)
+        if not _aimV3Ctor then
+            _aimV3Ctor = rawget(_G, "FVector")
+            if not _aimV3Ctor then local ok, c = pcall(import, "Vector"); if ok then _aimV3Ctor = c end end
+        end
+        if _aimV3Ctor then
+            local ok, v = pcall(_aimV3Ctor, x or 0, y or 0, z or 0)
+            if ok and v then return v end
+        end
+        return nil
+    end
+    local function AimRot(p, y, r)
+        if not _aimRotCtor then
+            _aimRotCtor = rawget(_G, "FRotator") or rawget(_G, "Rotator")
+            if not _aimRotCtor then local ok, c = pcall(import, "Rotator"); if ok then _aimRotCtor = c end end
+        end
+        if _aimRotCtor then
+            local ok, rot = pcall(_aimRotCtor, p or 0, y or 0, r or 0)
+            if ok and rot then return rot end
+        end
+        return nil
+    end
+
     local function NormalizeAimAngle(a)
         a = (a or 0) % 360
         if a > 180 then a = a - 360 end
@@ -1339,9 +1378,7 @@ do
     local _aimZeroVec = nil
     local function GetAimBonePos(pawn, boneName)
         if not Valid(pawn) then return nil end
-        if not _aimZeroVec and UE4 and UE4.FVector then
-            _aimZeroVec = UE4.FVector(0, 0, 0)
-        end
+        if not _aimZeroVec then _aimZeroVec = AimV3(0, 0, 0) end
         -- 1) Prefer pawn:GetBonePos (proven working in ESP RD.HeadBone)
         if type(pawn.GetBonePos) == "function" then
             local ok, pos = pcall(pawn.GetBonePos, pawn, boneName, _aimZeroVec)
@@ -1368,14 +1405,17 @@ do
         return nil
     end
 
+    local _aimVpVec = nil
     local function GetRawViewportSize(pc)
         local w, h = 0, 0
         if Valid(pc) and type(pc.GetViewportSize) == "function" then
-            local v2 = UE4 and UE4.FVector2D and UE4.FVector2D(0, 0) or nil
-            if v2 then
-                local ok = pcall(pc.GetViewportSize, pc, v2)
-                if ok and v2.X and v2.X > 200 and v2.Y and v2.Y > 100 then
-                    return v2.X, v2.Y
+            if not _aimVpVec then _aimVpVec = AimV2(0, 0) end
+            if _aimVpVec then
+                _aimVpVec.X, _aimVpVec.Y = 0, 0
+                local ok, outVp = pcall(pc.GetViewportSize, pc, _aimVpVec)
+                local v = (ok and outVp and type(outVp.X) == "number") and outVp or _aimVpVec
+                if ok and v.X and v.X > 200 and v.Y and v.Y > 100 then
+                    return v.X, v.Y
                 end
             end
         end
@@ -1400,16 +1440,23 @@ do
         if not Valid(pc) or not Valid(enemy) then return false end
         if type(pc.LineOfSightTo) ~= "function" then return true end
         if camLoc then
-            local ok, vis = pcall(pc.LineOfSightTo, pc, enemy, camLoc, false)
-            if ok then return vis == true end
+            local ok, vis = pcall(pc.LineOfSightTo, pc, enemy, camLoc, true)
+            if ok and vis == true then return true end
         end
         local ok2, vis2 = pcall(pc.LineOfSightTo, pc, enemy)
         if ok2 then return vis2 == true end
-        return true
+        return false
+    end
+
+    local function IsFlagOn(v)
+        return v == true or v == 1
     end
 
     local function IsTriggerActive(lp, pc, curW, triggerMode)
-        local isADS = (lp.bIsGunADS == true)
+        local isADS = IsFlagOn(lp.bIsGunADS)
+            or IsFlagOn(lp.bIsWeaponAiming)
+            or IsFlagOn(lp.bIsADS)
+            or IsFlagOn(lp.bIsFiringADS)
             or (type(lp.GetIsGunADS) == "function" and lp:GetIsGunADS() == true)
         if not isADS and pc and Valid(pc.PlayerCameraManager) and type(pc.PlayerCameraManager.GetFOVAngle) == "function" then
             local okF, fov = pcall(pc.PlayerCameraManager.GetFOVAngle, pc.PlayerCameraManager)
@@ -1417,9 +1464,11 @@ do
                 isADS = true
             end
         end
-        local isFiring = (lp.bIsFiring == true)
+        local isFiring = IsFlagOn(lp.bIsFiring)
+            or IsFlagOn(lp.bIsWeaponFiring)
+            or IsFlagOn(lp.bIsFiringADS)
+            or IsFlagOn(lp.bIsPressingFireBtn)
             or (type(lp.GetIsFiring) == "function" and lp:GetIsFiring() == true)
-            or (lp.bIsPressingFireBtn == true)
 
         if triggerMode == 1 then
             return isADS, isFiring
@@ -1467,7 +1516,28 @@ do
     end
 
     local _aimSp = nil
+    local _aimWorldVec = nil
     local _aimRotOut = nil
+
+    local function AimProjectScreen(pc, pos, vpW, vpH)
+        if not pos or type(pos.X) ~= "number" or not _aimSp then return false, 0, 0 end
+        if not _aimWorldVec then _aimWorldVec = AimV3(0, 0, 0) end
+        local wVec = _aimWorldVec
+        if wVec then
+            wVec.X, wVec.Y, wVec.Z = pos.X, pos.Y, pos.Z
+        else
+            wVec = pos
+        end
+        _aimSp.X, _aimSp.Y = 0, 0
+        local okP, proj, outSp = pcall(pc.ProjectWorldLocationToScreen, pc, wVec, _aimSp, true)
+        if not (okP and (proj == true or proj == 1)) then return false, 0, 0 end
+        local sp = (outSp and type(outSp.X) == "number") and outSp or _aimSp
+        local sx, sy = sp.X, sp.Y
+        if type(sx) ~= "number" or type(sy) ~= "number" or sx ~= sx or sy ~= sy then return false, 0, 0 end
+        if sx == 0 and sy == 0 then return false, 0, 0 end
+        if sx < -vpW or sx > vpW * 2 or sy < -vpH or sy > vpH * 2 then return false, 0, 0 end
+        return true, sx, sy
+    end
 
     function _G.Aimbot_Tick()
         local cfg = _G.LexusConfig
@@ -1485,7 +1555,7 @@ do
         end
 
         local triggerMode = math.floor(tonumber(cfg.AimbotTriggerMode) or 3)
-        local active, isFiring = IsTriggerActive(lp, pc, curW, triggerMode)
+        local active = IsTriggerActive(lp, pc, curW, triggerMode)
         if not active then return end
 
         local cm = pc.PlayerCameraManager
@@ -1507,13 +1577,10 @@ do
         local ctrlRot = type(pc.GetControlRotation) == "function" and pc:GetControlRotation() or pc.ControlRotation
         if not camLoc or not ctrlRot then return end
 
-        -- Use raw viewport pixels to match ProjectWorldLocationToScreen output
         local vpW, vpH = GetRawViewportSize(pc)
         local cx, cy = vpW * 0.5, vpH * 0.5
 
-        if not _aimSp and UE4 and UE4.FVector2D then
-            _aimSp = UE4.FVector2D(0, 0)
-        end
+        if not _aimSp then _aimSp = AimV2(0, 0) end
         if not _aimSp then return end
 
         local fovLimit = ClampVal(tonumber(cfg.AimbotFOV) or 180, 15, 600)
@@ -1527,7 +1594,7 @@ do
         local enemies = GetAllEnemies(lp)
         if not enemies then return end
 
-        local bestEnemy, bestBonePos, bestScreenDist = nil, nil, fovLimit
+        local bestEnemy, bestBoneX, bestBoneY, bestBoneZ, bestScreenDist = nil, nil, nil, nil, fovLimit
         for i = 1, #enemies do
             local enemy = enemies[i]
             if Valid(enemy) and enemy ~= lp and enemy.bDead ~= true then
@@ -1547,9 +1614,8 @@ do
                                     for b = 1, #boneList do
                                         local bPos = GetAimBonePos(enemy, boneList[b])
                                         if bPos then
-                                            local okP, proj = pcall(pc.ProjectWorldLocationToScreen, pc, bPos, _aimSp, true)
-                                            if okP and (proj == true or proj == 1) then
-                                                local sx, sy = _aimSp.X, _aimSp.Y
+                                            local okProj, sx, sy = AimProjectScreen(pc, bPos, vpW, vpH)
+                                            if okProj then
                                                 local sd = math.sqrt((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy))
                                                 if sd <= bestScreenDist then
                                                     chosenPos = bPos
@@ -1561,10 +1627,10 @@ do
                                     end
                                     if not chosenPos and partMode ~= 4 then
                                         local fallbackZ = (eLoc.Z or 0) + (partMode == 1 and 60 or 25)
-                                        local fbPos = UE4 and UE4.FVector and UE4.FVector(eLoc.X, eLoc.Y, fallbackZ) or { X = eLoc.X, Y = eLoc.Y, Z = fallbackZ }
-                                        local okP, proj = pcall(pc.ProjectWorldLocationToScreen, pc, fbPos, _aimSp, true)
-                                        if okP and (proj == true or proj == 1) then
-                                            local sd = math.sqrt((_aimSp.X - cx) * (_aimSp.X - cx) + (_aimSp.Y - cy) * (_aimSp.Y - cy))
+                                        local fbPos = { X = eLoc.X, Y = eLoc.Y, Z = fallbackZ }
+                                        local okProj, sx, sy = AimProjectScreen(pc, fbPos, vpW, vpH)
+                                        if okProj then
+                                            local sd = math.sqrt((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy))
                                             if sd <= bestScreenDist then
                                                 chosenPos = fbPos
                                                 chosenSD = sd
@@ -1573,7 +1639,7 @@ do
                                     end
                                     if chosenPos and chosenSD and chosenSD < bestScreenDist then
                                         bestEnemy = enemy
-                                        bestBonePos = chosenPos
+                                        bestBoneX, bestBoneY, bestBoneZ = chosenPos.X, chosenPos.Y, chosenPos.Z
                                         bestScreenDist = chosenSD
                                     end
                                 end
@@ -1584,9 +1650,9 @@ do
             end
         end
 
-        if not bestEnemy or not bestBonePos then return end
+        if not bestEnemy or not bestBoneX then return end
 
-        local aimX, aimY, aimZ = bestBonePos.X, bestBonePos.Y, bestBonePos.Z
+        local aimX, aimY, aimZ = bestBoneX, bestBoneY, bestBoneZ
         if cfg.AimbotPredict ~= false and Valid(curW) then
             local bulletSpeed = tonumber(curW.BulletSpeed)
                 or (curW.WeaponAttr and tonumber(curW.WeaponAttr.BulletSpeed))
@@ -1616,11 +1682,15 @@ do
         end
 
         local targetPitch, targetYaw = nil, nil
-        if KismetMathLibrary and type(KismetMathLibrary.FindLookAtRotation) == "function" and UE4 and UE4.FVector then
-            local okR, lookRot = pcall(KismetMathLibrary.FindLookAtRotation, KismetMathLibrary, camLoc, UE4.FVector(aimX, aimY, aimZ))
-            if okR and lookRot then
-                targetPitch = tonumber(lookRot.Pitch)
-                targetYaw = tonumber(lookRot.Yaw)
+        if KismetMathLibrary and type(KismetMathLibrary.FindLookAtRotation) == "function" then
+            if not _aimWorldVec then _aimWorldVec = AimV3(0, 0, 0) end
+            if _aimWorldVec then
+                _aimWorldVec.X, _aimWorldVec.Y, _aimWorldVec.Z = aimX, aimY, aimZ
+                local okR, lookRot = pcall(KismetMathLibrary.FindLookAtRotation, KismetMathLibrary, camLoc, _aimWorldVec)
+                if okR and lookRot then
+                    targetPitch = tonumber(lookRot.Pitch)
+                    targetYaw = tonumber(lookRot.Yaw)
+                end
             end
         end
         if not targetPitch or not targetYaw then
@@ -1636,26 +1706,37 @@ do
 
         local curPitch = tonumber(ctrlRot.Pitch) or 0
         local curYaw = tonumber(ctrlRot.Yaw) or 0
-        local dPitch = NormalizeAimAngle(targetPitch - curPitch)
-        local dYaw = NormalizeAimAngle(targetYaw - curYaw)
+        local refPitch = (camRot and tonumber(camRot.Pitch)) or curPitch
+        local refYaw = (camRot and tonumber(camRot.Yaw)) or curYaw
+        local dPitch = NormalizeAimAngle(targetPitch - refPitch)
+        local dYaw = NormalizeAimAngle(targetYaw - refYaw)
         local intensity = ClampVal((tonumber(cfg.AimbotSmooth) or 35) / 100, 0.05, 1.0)
 
         local newPitch = ClampVal(NormalizeAimAngle(curPitch + dPitch * intensity), -89.0, 89.0)
         local newYaw = NormalizeAimAngle(curYaw + dYaw * intensity)
 
-        if not _aimRotOut and UE4 and UE4.FRotator then
-            _aimRotOut = UE4.FRotator(0, 0, 0)
-        end
+        if not _aimRotOut then _aimRotOut = AimRot(0, 0, 0) end
         local applied = false
         if _aimRotOut and type(pc.SetControlRotation) == "function" then
             _aimRotOut.Pitch = newPitch
             _aimRotOut.Yaw = newYaw
             _aimRotOut.Roll = tonumber(ctrlRot.Roll) or 0
-            applied = pcall(pc.SetControlRotation, pc, _aimRotOut)
+            local okSet, resSet = pcall(pc.SetControlRotation, pc, _aimRotOut, "AimTouch")
+            if okSet and resSet ~= false then
+                applied = true
+            else
+                local okSet2, resSet2 = pcall(pc.SetControlRotation, pc, _aimRotOut)
+                applied = (okSet2 and resSet2 ~= false)
+            end
         end
-        if not applied and type(pc.AddYawInput) == "function" and type(pc.AddPitchInput) == "function" then
-            pcall(pc.AddYawInput, pc, dYaw * intensity)
-            pcall(pc.AddPitchInput, pc, -dPitch * intensity)
+        if not applied then
+            if type(pc.AddYawInput) == "function" and type(pc.AddPitchInput) == "function" then
+                pcall(pc.AddYawInput, pc, dYaw * intensity)
+                pcall(pc.AddPitchInput, pc, -dPitch * intensity)
+            elseif type(lp.AddControllerYawInput) == "function" and type(lp.AddControllerPitchInput) == "function" then
+                pcall(lp.AddControllerYawInput, lp, dYaw * intensity)
+                pcall(lp.AddControllerPitchInput, lp, -dPitch * intensity)
+            end
         end
     end
 end
@@ -3019,8 +3100,17 @@ do
         slateColorCtor = nil,
         poolLines = {}, poolBarParts = {}, poolLabels = {}, poolCanvasKey = nil,
         lineThick = 2.0, originY = 4,
-        colVis = exCol(1.0, 1.0, 0.0, 1.0),
-        colOcc = exCol(1.0, 0.0, 0.0, 1.0),
+        colVis = exCol(128/255, 0.0, 1.0, 1.0),
+        colOcc = exCol(128/255, 0.0, 1.0, 1.0),
+        espColors = {
+            [0] = exCol(128/255, 0.0, 1.0, 1.0),
+            [1] = exCol(1.0, 0.0, 0.0, 1.0),
+            [2] = exCol(0.0, 1.0, 0.0, 1.0),
+            [3] = exCol(0.0, 1.0, 1.0, 1.0),
+            [4] = exCol(1.0, 1.0, 0.0, 1.0),
+            [5] = exCol(1.0, 0.5, 0.0, 1.0),
+            [6] = exCol(1.0, 1.0, 1.0, 1.0),
+        },
         whColors = {
             [0] = exCol(1.0, 0.0, 0.0, 0.95),
             [1] = exCol(0.0, 1.0, 1.0, 0.95),
@@ -3043,6 +3133,23 @@ do
         projWorld = nil, projScreen = nil, zeroVec = nil,
         fromX = 0, fromY = 0, fromT = nil,
     }
+    _G._SXESPColorRGB = {
+        [0] = { 128/255, 0.0, 1.0 },
+        [1] = { 1.0, 0.0, 0.0 },
+        [2] = { 0.0, 1.0, 0.0 },
+        [3] = { 0.0, 1.0, 1.0 },
+        [4] = { 1.0, 1.0, 0.0 },
+        [5] = { 1.0, 0.5, 0.0 },
+        [6] = { 1.0, 1.0, 1.0 },
+    }
+    local function exResolveESPColor(vis, cfg)
+        cfg = cfg or _G.LexusConfig or {}
+        local idx = tonumber(vis and cfg.ColorESPVis or cfg.ColorESPOcc)
+        if idx ~= nil and NX.espColors and NX.espColors[idx] then
+            return NX.espColors[idx]
+        end
+        return vis and NX.colVis or NX.colOcc
+    end
     NX.projWorld = exV3(0, 0, 0)
     NX.projScreen = exV2(0, 0)
     NX.tmpWorld = NX.projWorld
@@ -5573,11 +5680,7 @@ do
                             if not line then line = exCreateLine(canvas); NX.lines[key] = line end
                             if line then
                                 local vis = (data.losVisible == true)
-                                local color = vis and NX.colVis or NX.colOcc
-                                if cfg.WallHackEnabled == true then
-                                    local idx = vis and (cfg.ColorEnemyWHVis or 2) or (cfg.ColorEnemyWHOcc or 0)
-                                    color = NX.whColors[idx] or color
-                                end
+                                local color = exResolveESPColor(vis, cfg)
                                 local snapOp = math.max(10, math.floor(((tonumber(cfg.SnapLineOpacity) or 90) * (NX.playerOpScale or 1.0)) + 0.5))
                                 exUpdateLine(line, fromX, fromY, headX, headY, color, snapOp)
                             end
@@ -5669,11 +5772,7 @@ do
                             local segs = NX.skelLines[key]
                             if not segs then segs = {}; NX.skelLines[key] = segs end
                             local vis = (data.losVisible == true)
-                            local color = vis and NX.colVis or NX.colOcc
-                            if cfg.WallHackEnabled == true then
-                                local idx = vis and (cfg.ColorEnemyWHVis or 2) or (cfg.ColorEnemyWHOcc or 0)
-                                color = NX.whColors[idx] or color
-                            end
+                            local color = exResolveESPColor(vis, cfg)
                             local skelOp = math.max(10, math.floor((100 * (NX.playerOpScale or 1.0)) + 0.5))
                             local oldThick = NX.lineThick
                             NX.lineThick = NX.skelThick or 1.5
@@ -5866,11 +5965,16 @@ pcall(function()
 end)
 
 local _BoxESPCache = {}
+_G._BoxESPVisCache = _G._BoxESPVisCache or {}
 
-local function SetBoxFrameColor(pawn)
+local function SetBoxFrameColor(pawn, isVis)
     if not Valid(pawn) then return end
-    local alpha = math.max(0.10, math.min(1.0, (tonumber(_G.LexusConfig and _G.LexusConfig.PlayerESPOpacity) or 100) * 0.01))
-    local col = (LinearColor and LinearColor(1, 0, 0, alpha)) or { R = 1, G = 0, B = 0, A = alpha }
+    local cfg = _G.LexusConfig or {}
+    local vis = (isVis ~= false)
+    local idx = tonumber(vis and cfg.ColorESPVis or cfg.ColorESPOcc) or 0
+    local rgb = (_G._SXESPColorRGB and _G._SXESPColorRGB[idx]) or { 128/255, 0.0, 1.0 }
+    local alpha = math.max(0.10, math.min(1.0, (tonumber(cfg.PlayerESPOpacity) or 100) * 0.01))
+    local col = (LinearColor and LinearColor(rgb[1], rgb[2], rgb[3], alpha)) or { R = rgb[1], G = rgb[2], B = rgb[3], A = alpha }
     pcall(function()
         if pawn.Replay_SetFrameUIColor then pawn:Replay_SetFrameUIColor(col)
         elseif pawn.SetEnemyFrameColor then pawn:SetEnemyFrameColor(col)
@@ -5880,8 +5984,8 @@ local function SetBoxFrameColor(pawn)
 end
 
 function _G.RefreshBoxESPOpacity()
-    for _, p in pairs(_BoxESPCache or {}) do
-        if Valid(p) then SetBoxFrameColor(p) end
+    for pKey, p in pairs(_BoxESPCache or {}) do
+        if Valid(p) then SetBoxFrameColor(p, _G._BoxESPVisCache[pKey] ~= false) end
     end
 end
 
@@ -5918,6 +6022,7 @@ local function ClearAllBoxESP(sweepPawns)
         end
     end)
     _BoxESPCache = {}
+    _G._BoxESPVisCache = {}
 end
 _G.ClearAllBoxESP = ClearAllBoxESP
 
@@ -5960,7 +6065,7 @@ local function RunBoxAndCounter(wantBox, wantCounter)
     local enemyCount = 0
     local botCount = 0
 
-    local function ProcessBoxCounterCandidate(pawn, pKey, cachedIsAI)
+    local function ProcessBoxCounterCandidate(pawn, pKey, cachedIsAI, isVis)
         if not Valid(pawn) or pawn == localPawn or (spectatedTarget and pawn == spectatedTarget) then return end
         if not pKey or IsPawnDead(pawn) then return end
 
@@ -5975,6 +6080,7 @@ local function RunBoxAndCounter(wantBox, wantCounter)
 
         if boxEnabled then
             activeKeys[pKey] = true
+            local visState = (isVis ~= false)
             if not _BoxESPCache[pKey] then
                 pcall(function()
                     if pawn.Replay_IsEnemyFrameUIExisted and not pawn:Replay_IsEnemyFrameUIExisted() then
@@ -5983,9 +6089,13 @@ local function RunBoxAndCounter(wantBox, wantCounter)
                     if pawn.Replay_SetVisiableOfFrameUI then
                         pawn:Replay_SetVisiableOfFrameUI(true)
                     end
-                    SetBoxFrameColor(pawn)
+                    SetBoxFrameColor(pawn, visState)
                 end)
                 _BoxESPCache[pKey] = pawn
+                _G._BoxESPVisCache[pKey] = visState
+            elseif _G._BoxESPVisCache[pKey] ~= visState then
+                _G._BoxESPVisCache[pKey] = visState
+                SetBoxFrameColor(pawn, visState)
             end
         end
 
@@ -6009,7 +6119,7 @@ local function RunBoxAndCounter(wantBox, wantCounter)
     if useSharedNX then
         for key, data in pairs(nx.players) do
             if data and Valid(data.pawn) and not data.gone and data.alive ~= false then
-                ProcessBoxCounterCandidate(data.pawn, (data.key or key), data.isBot)
+                ProcessBoxCounterCandidate(data.pawn, (data.key or key), data.isBot, data.losVisible == true)
             end
         end
     else
@@ -12251,9 +12361,103 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         return targetIdx > 1
     end
 
+    _G._SXWardrobeSnap = _G._SXWardrobeSnap or { outfit = { ExtraSlots = {} }, weapons = {}, vehicles = {}, hasAny = false }
+
+    local function _SXResolveSynId(id)
+        local n = tonumber(id) or 0
+        if n <= 0 then return 0 end
+        local SYN_BASE = 23130 * 4294967296
+        if n >= SYN_BASE and n <= SYN_BASE + 4294967295 then
+            return n - SYN_BASE
+        end
+        local wd = SafeRequire("client.slua.logic.wardrobe.wardrobe_data")
+        if type(wd) == "table" and type(wd.GetHallDepotItemDataByInsID) == "function" then
+            local ok, d = pcall(wd.GetHallDepotItemDataByInsID, wd, n)
+            if ok and type(d) == "table" then
+                local rid = tonumber(d.resID or d.res_id) or 0
+                if rid > 0 then return rid end
+            end
+        end
+        return n
+    end
+
+    function _G._SXCaptureWardrobeSnap()
+        local gs = rawget(_G, "GameStatus")
+        if gs and type(gs.IsInLobbyOrMainCity) == "function" then
+            local okL, inLobby = pcall(gs.IsInLobbyOrMainCity)
+            if okL and inLobby == false then return false end
+        end
+        local snap = { outfit = { ExtraSlots = {} }, weapons = {}, vehicles = {}, hasAny = false }
+        local cs = _G.CustSlotType
+        local dm = rawget(_G, "DataMgr")
+        local ATTR_TO_CUST = cs and {
+            [1] = 1, [2] = 2, [3] = cs.ClothesEquipemtSlot, [4] = 4, [5] = 5,
+            [6] = 6, [8] = cs.ParachuteEquipemtSlot, [9] = 9, [10] = 10, [17] = 17, [18] = 18
+        } or {}
+        if type(dm) == "table" and type(dm.avatarData) == "table" and type(dm.avatarData.attr_info) == "table" then
+            for attrSlot, entry in pairs(dm.avatarData.attr_info) do
+                local sl = tonumber(attrSlot)
+                local rid = type(entry) == "table" and _SXResolveSynId(entry[1] or entry.resID) or 0
+                if sl and rid > 0 then
+                    if sl == 3 then snap.outfit.Suit = rid
+                    else snap.outfit.ExtraSlots[ATTR_TO_CUST[sl] or sl] = rid end
+                    snap.hasAny = true
+                end
+            end
+        end
+        local fbd = SafeRequire("client.slua.logic.wardrobe.fashionbag.fashionbag_data")
+        local bag = (type(fbd) == "table" and type(fbd.GetCurrentFashionBag) == "function") and select(2, pcall(fbd.GetCurrentFashionBag, fbd)) or nil
+        if type(bag) == "table" then
+            local b = _SXResolveSynId(bag.bag_skin); if b > 0 then snap.outfit.Bag = b; snap.hasAny = true end
+            local h = _SXResolveSynId(bag.helmet_skin); if h > 0 then snap.outfit.Helmet = h; snap.hasAny = true end
+            local p = _SXResolveSynId(bag.parachute); if p > 0 then snap.outfit.Parachute = p; snap.hasAny = true end
+            local g = _SXResolveSynId(bag.gliding); if g > 0 then snap.outfit.Glider = g; snap.hasAny = true end
+            if type(bag.weapon_skin_list) == "table" then
+                for wid, info in pairs(bag.weapon_skin_list) do
+                    local w = tonumber(wid) or 0
+                    local sid = type(info) == "table" and _SXResolveSynId(info.skin_id or info.skinId or info[1]) or _SXResolveSynId(info)
+                    if w > 0 and sid > 0 then snap.weapons[w] = sid; snap.hasAny = true end
+                end
+            end
+        end
+        local armory = SafeRequire("client.logic.armory.logic_armory")
+        local il = type(armory) == "table" and type(armory.rsp_list) == "table" and armory.rsp_list.install_list
+        if type(il) == "table" then
+            for wid, info in pairs(il) do
+                local w = tonumber(wid) or 0
+                local sid = type(info) == "table" and _SXResolveSynId(info.skin_id or info.skinId) or 0
+                if w > 0 and sid > 0 and not snap.weapons[w] then snap.weapons[w] = sid; snap.hasAny = true end
+            end
+        end
+        if type(dm) == "table" and type(dm.vehicleSkinInsIDTable) == "table" then
+            for vehKey, insId in pairs(dm.vehicleSkinInsIDTable) do
+                local vk = tonumber(vehKey) or 0
+                local sid = _SXResolveSynId(insId)
+                if vk > 0 and sid > 0 then snap.vehicles[vk] = sid; snap.hasAny = true end
+            end
+        end
+        if snap.hasAny then
+            _G._SXWardrobeSnap = snap
+            _G._SXSkinCfgVer = (_G._SXSkinCfgVer or 1) + 1
+            _G._SXOutfitCfgVer = (_G._SXOutfitCfgVer or 1) + 1
+            _G._SXWeaponCfgVer = (_G._SXWeaponCfgVer or 1) + 1
+            _G._SXVehCfgVer = (_G._SXVehCfgVer or 1) + 1
+        end
+        return snap.hasAny
+    end
+
+    local function _SXSkinActive()
+        return (_G.LexusConfig and _G.LexusConfig.ModSkin == true)
+            or (_G._SXWardrobeSnap and _G._SXWardrobeSnap.hasAny == true)
+    end
+
     function _G.get_skin_id(weaponID)
         if not weaponID then return nil end
-        local targetSkinId = _G.WeaponSkinMap and _G.WeaponSkinMap[weaponID]
+        local modOn = (_G.LexusConfig and _G.LexusConfig.ModSkin == true)
+        local targetSkinId = modOn and _G.WeaponSkinMap and _G.WeaponSkinMap[weaponID] or nil
+        if (not targetSkinId or targetSkinId <= 0) and _G._SXWardrobeSnap and _G._SXWardrobeSnap.weapons then
+            targetSkinId = _G._SXWardrobeSnap.weapons[weaponID]
+        end
         if targetSkinId and targetSkinId > 0 then
             return targetSkinId
         end
@@ -12325,7 +12529,25 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         end
         local okN, numSlots = pcall(function() return SlotSyncData:Num() end)
         if not okN or not numSlots or numSlots <= 0 then return end
-        local map = (_G.LexusConfig and _G.LexusConfig.ModSkin) and (_G.OutfitMap or {}) or {}
+        local map = {}
+        local wOutfit = (_G._SXWardrobeSnap and _G._SXWardrobeSnap.outfit) or nil
+        if wOutfit then
+            for k, v in pairs(wOutfit) do
+                if k ~= "ExtraSlots" and type(v) == "number" and v > 0 then
+                    map[k] = v
+                end
+            end
+            if type(wOutfit.ExtraSlots) == "table" then
+                map.ExtraSlots = wOutfit.ExtraSlots
+            end
+        end
+        if _G.LexusConfig and _G.LexusConfig.ModSkin == true and type(_G.OutfitMap) == "table" then
+            for k, v in pairs(_G.OutfitMap) do
+                if type(v) == "table" or (type(v) == "number" and v > 0) then
+                    map[k] = v
+                end
+            end
+        end
         local wantGlider = (map.Glider and map.Glider > 0) or false
         local cfgVer = _G._SXOutfitCfgVer or _G._SXSkinCfgVer or 1
         local avState = _G._SXSkinAvatarCache[Character]
@@ -12380,6 +12602,17 @@ _G._SXSearchPage = _G._SXSearchPage or 1
         rules[cs.GlideEquipemtSlot][1] = map.Glider or 0
 
         local curatedSet = GetCuratedSkinSet()
+        local snapSet = {}
+        if wOutfit then
+            for k, v in pairs(wOutfit) do
+                if k ~= "ExtraSlots" and type(v) == "number" and v > 0 then snapSet[v] = true end
+            end
+            if type(wOutfit.ExtraSlots) == "table" then
+                for _, v in pairs(wOutfit.ExtraSlots) do
+                    if type(v) == "number" and v > 0 then snapSet[v] = true end
+                end
+            end
+        end
         local origMap = _G._SXOrigSlotItems
         local anyChanged = false
         local nSlots = avState.lastSlots or {}
@@ -12396,7 +12629,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 local rule = rules[sId]
                 if rule then
                     local origKey = (sId == 8 or sId == 9) and (tostring(sId) .. ":" .. tostring(slotData.AdditionalItemID or 0)) or sId
-                    if not curatedSet[slotData.ItemId] then
+                    if not curatedSet[slotData.ItemId] and not snapSet[slotData.ItemId] then
                         origMap[origKey] = slotData.ItemId
                     end
                     local applyItemId = rule[1] or 0
@@ -12418,11 +12651,21 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                         if restoreId == nil and (sId == 8 or sId == 9) then
                             restoreId = slotData.AdditionalItemID or 0
                         end
-                        if restoreId ~= nil and curatedSet[slotData.ItemId] and slotData.ItemId ~= restoreId then
+                        if restoreId ~= nil and (curatedSet[slotData.ItemId] or snapSet[slotData.ItemId]) and slotData.ItemId ~= restoreId then
                             slotData.ItemId = restoreId
                             SlotSyncData:Set(i, slotData)
                             anyChanged = true
                         end
+                    end
+                elseif map.ExtraSlots and map.ExtraSlots[sId] and map.ExtraSlots[sId] > 0 then
+                    if not curatedSet[slotData.ItemId] and not snapSet[slotData.ItemId] then
+                        origMap[sId] = slotData.ItemId
+                    end
+                    local extraId = map.ExtraSlots[sId]
+                    if slotData.ItemId ~= extraId then
+                        slotData.ItemId = extraId
+                        SlotSyncData:Set(i, slotData)
+                        anyChanged = true
                     end
                 end
                 nSlots[k] = slotData.SlotID or 0
@@ -12453,7 +12696,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             local wCache = _G._SXSkinWeaponCache
             local origAttachAll = _G._SXOrigAttachMap
             local cfgVer = _G._SXWeaponCfgVer or _G._SXSkinCfgVer or 1
-            local modOn = (_G.LexusConfig and _G.LexusConfig.ModSkin == true)
+            local modOn = _SXSkinActive()
             local wantAtt = modOn and (_G.LexusConfig.SkinAttachments ~= false)
             for slot = 1, 3 do
                 local Weapon = WeaponManager:GetInventoryWeaponByPropSlot(slot)
@@ -12603,11 +12846,8 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             _G.LastVehicleEntity = nil
             return
         end
-        local modOn = (_G.LexusConfig and _G.LexusConfig.ModSkin == true)
+        local modOn = _SXSkinActive()
         local cfgVer = _G._SXVehCfgVer or _G._SXSkinCfgVer or 1
-        if _G.LastVehicleEntity == Vehicle and _G.LastVehicleCfgVer == cfgVer and _G.LastVehicleModOn == modOn then
-            return
-        end
         pcall(function()
             local VehicleAvatar = Vehicle.VehicleAvatar or Vehicle.VehicleAvatarComponent_BP
             if not Valid(VehicleAvatar) and Vehicle.GetAvatarComponent then
@@ -12618,7 +12858,17 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             local defNum = tonumber(rawDef)
             local rawCur = (Vehicle.GetAvatarID and Vehicle:GetAvatarID()) or (Vehicle.GetAvatarId and Vehicle:GetAvatarId()) or Vehicle.ClientUsedAvatarID
             local curNum = tonumber(rawCur)
-            local vmap = modOn and (_G.VehicleSkinMap or {}) or {}
+            local vmap = {}
+            if _G._SXWardrobeSnap and type(_G._SXWardrobeSnap.vehicles) == "table" then
+                for vk, sid in pairs(_G._SXWardrobeSnap.vehicles) do
+                    if type(sid) == "number" and sid > 0 then vmap[vk] = sid end
+                end
+            end
+            if _G.LexusConfig and _G.LexusConfig.ModSkin == true and type(_G.VehicleSkinMap) == "table" then
+                for vk, sid in pairs(_G.VehicleSkinMap) do
+                    if type(sid) == "number" and sid > 0 then vmap[vk] = sid end
+                end
+            end
             local applySkinId = (defNum and vmap[defNum]) or (curNum and vmap[curNum])
             local resolvedBase = nil
             if applySkinId == nil then
@@ -12634,6 +12884,11 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                         resolvedBase = sBase
                         applySkinId = vmap[sBase]
                     end
+                end
+            end
+            if _G.LastVehicleEntity == Vehicle and _G.LastVehicleCfgVer == cfgVer and _G.LastVehicleModOn == modOn then
+                if not (modOn and applySkinId and applySkinId > 0 and curNum ~= applySkinId) then
+                    return
                 end
             end
             if modOn and applySkinId and applySkinId > 0 then
@@ -13243,7 +13498,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
             if Common_Items_UIBP then
                 WrapTargetMethod(Common_Items_UIBP, nil, "InitView", "sx_uiitem", function(orig)
                     return function(self, nItemId, nCount, nValidTime, tExtraData)
-                        if _G.LexusConfig and _G.LexusConfig.ModSkin then
+                        if (_G.LexusConfig and _G.LexusConfig.ModSkin) or (_G._SXWardrobeSnap and _G._SXWardrobeSnap.hasAny == true) then
                             tExtraData = tExtraData or {}
                             local displayResId = nil
                             if _G.get_skin_id then
@@ -13336,7 +13591,7 @@ _G._SXSearchPage = _G._SXSearchPage or 1
                 end
             end
         end
-        if _G.LexusConfig and _G.LexusConfig.ModSkin then
+        if (_G.LexusConfig and _G.LexusConfig.ModSkin) or (_G._SXWardrobeSnap and _G._SXWardrobeSnap.hasAny == true) then
             if immediate then
                 _G.FlushPendingSkinApply(false)
             elseif _G._SXScheduleSettingAction then
@@ -13385,22 +13640,43 @@ _G._SXSearchPage = _G._SXSearchPage or 1
     end
 
     function _G._SXTickSkinFast(pc, lp, now)
-        if not (_G.LexusConfig and _G.LexusConfig.ModSkin == true) then return end
+        if not _SXSkinActive() then return end
         if not Valid(lp) then return end
         local okV, curVeh = pcall(function()
             return (lp.GetCurrentVehicle and lp:GetCurrentVehicle()) or lp.CurrentVehicle
         end)
-        if okV and curVeh ~= _G._SXLastSeenVehPtr then
+        local curVehAv = nil
+        if okV and Valid(curVeh) then
+            curVehAv = (curVeh.GetAvatarID and curVeh:GetAvatarID()) or (curVeh.GetAvatarId and curVeh:GetAvatarId()) or curVeh.ClientUsedAvatarID
+        end
+        if okV and (curVeh ~= _G._SXLastSeenVehPtr or (Valid(curVeh) and curVehAv ~= _G._SXLastSeenVehAv)) then
             _G._SXLastSeenVehPtr = curVeh
+            _G._SXLastSeenVehAv = curVehAv
             if Valid(curVeh) then
                 pcall(_G.ApplyVehicleSkins, lp)
             else
                 _G.LastVehicleEntity = nil
             end
         end
+        local slotSig = ""
+        pcall(function()
+            local wm = (lp.GetWeaponManager and lp:GetWeaponManager()) or lp.WeaponManagerComponent
+            if Valid(wm) and wm.GetInventoryWeaponByPropSlot then
+                for s = 1, 3 do
+                    local w = wm:GetInventoryWeaponByPropSlot(s)
+                    if Valid(w) and w.GetWeaponID then
+                        local wid = w:GetWeaponID() or 0
+                        local sd = w.synData and w.synData:Get(7)
+                        local s7 = (sd and sd.defineID and sd.defineID.TypeSpecificID) or 0
+                        slotSig = slotSig .. tostring(s) .. ":" .. tostring(wid) .. ":" .. tostring(s7) .. ";"
+                    end
+                end
+            end
+        end)
         local curW = GetActiveWeapon(lp)
-        if curW ~= _G._SXLastSeenWeaponPtr then
+        if curW ~= _G._SXLastSeenWeaponPtr or slotSig ~= _G._SXLastSlotSig then
             _G._SXLastSeenWeaponPtr = curW
+            _G._SXLastSlotSig = slotSig
             pcall(_G.ApplyWeaponSkins, lp)
         end
         if _G.LexusConfig.SkinDeadBox then
@@ -13445,9 +13721,6 @@ _G._SXSearchPage = _G._SXSearchPage or 1
     function _G._SXRestoreAllSkinsAndHooksOnExit()
         local pc = FastActivePC()
         local lp = pc and GetLocalPlayer(pc) or nil
-        if _G.LexusConfig then
-            _G.LexusConfig.ModSkin = false
-        end
         pcall(_G.RestoreSkinsImmediate, lp)
         pcall(_G._SXUnwrapSkinHooks)
     end
@@ -13458,7 +13731,7 @@ end) ()
 local function StartMatchFeatures(pc, pawn)
     pcall(InitNativeMarkSystem)
     pcall(function() if _G.ApplyPerfOnMatchStart then _G.ApplyPerfOnMatchStart() end end)
-    if _G.LexusConfig and _G.LexusConfig.ModSkin then
+    if (_G.LexusConfig and _G.LexusConfig.ModSkin) or (_G._SXWardrobeSnap and _G._SXWardrobeSnap.hasAny == true) then
         pcall(function()
             if _G.ForceRefreshSkinMaps then _G.ForceRefreshSkinMaps() end
             if _G.ForceEnableKillCounterUI then _G.ForceEnableKillCounterUI() end
@@ -14842,6 +15115,9 @@ do
         cfg.SnapLineWallVisionEnabled = nil
         cfg.ColorEnemyWHVis = 2
         cfg.ColorEnemyWHOcc = 0
+        cfg.ColorESPVis = 0
+        cfg.ColorESPOcc = 0
+        if _G.RefreshBoxESPOpacity then pcall(_G.RefreshBoxESPOpacity) end
         cfg.ColorBotWHVis = nil
         cfg.ColorBotWHOcc = nil
         cfg.GlowIntensity = 50
@@ -15004,6 +15280,40 @@ do
                 MarkDirty(false)
             end
         )
+        do
+            local espColorNames = { "Tím", "Đỏ", "Xanh Lá", "Xanh Lơ", "Vàng", "Cam", "Trắng" }
+            local espColorVals  = { 0, 1, 2, 3, 4, 5, 6 }
+            local espColorSwatches = {
+                { 128/255, 0.0, 1.0, 1.0 },
+                { 1.0, 0.0, 0.0, 1.0 },
+                { 0.0, 1.0, 0.0, 1.0 },
+                { 0.0, 1.0, 1.0, 1.0 },
+                { 1.0, 1.0, 0.0, 1.0 },
+                { 1.0, 0.5, 0.0, 1.0 },
+                { 1.0, 1.0, 1.0, 1.0 },
+            }
+            for _, item in ipairs({
+                { "ColorESPVis", "Màu ESP (Thấy)", 0 },
+                { "ColorESPOcc", "Màu ESP (Khuất)", 0 },
+            }) do
+                local cfgKey, label, defIdx = item[1], item[2], item[3]
+                drop(cfgKey, label, espColorNames, espColorVals,
+                    function()
+                        local v = _G.LexusConfig[cfgKey]
+                        return (v ~= nil) and v or defIdx
+                    end,
+                    function(val)
+                        _G.LexusConfig[cfgKey] = val
+                        if _G.RefreshBoxESPOpacity then pcall(_G.RefreshBoxESPOpacity) end
+                        if (_G.LexusConfig.ESP_All or _G.LexusConfig.SnapLineEnabled) and _G.ESP_Tick then
+                            pcall(_G.ESP_Tick, true)
+                        end
+                        MarkDirty(false)
+                    end,
+                    espColorSwatches
+                )
+            end
+        end
         tog("BoxESPEnabled", "Khung Hộp (Box ESP)",
             function() return _G.LexusConfig.BoxESPEnabled == true end,
             function(val)
@@ -15652,7 +15962,7 @@ do
 
     LM.Layout = {
         { name = "Hiển Thị", icon = "ic_visuals", tabs = {
-            { title = "Người Chơi",  rowH = 35, keys = { "_title:Điều Khiển ESP Người Chơi", "ESP_All", "PlayerESPOpacity", "BoxESPEnabled", "SkeletonESPEnabled", "PlayerNameESPEnabled", "PlayerDistanceESPEnabled", "PlayerWeaponESPEnabled", "PlayerNationESPEnabled", "PlayerHealthBarEnabled", "EnemyCounterEnabled", "SnapLineEnabled", "SnapLineOpacity", "RearEnemyAlertEnabled", "WallHackEnabled", "_title:Hiển Thị Xuyên Tường", "WallHackGlowEnabled", "WallHackGlowMode", "GlowIntensity", "ColorEnemyWHVis", "ColorEnemyWHOcc" } },
+            { title = "Người Chơi",  rowH = 35, keys = { "_title:Điều Khiển ESP Người Chơi", "ESP_All", "PlayerESPOpacity", "ColorESPVis", "ColorESPOcc", "BoxESPEnabled", "SkeletonESPEnabled", "PlayerNameESPEnabled", "PlayerDistanceESPEnabled", "PlayerWeaponESPEnabled", "PlayerNationESPEnabled", "PlayerHealthBarEnabled", "EnemyCounterEnabled", "SnapLineEnabled", "SnapLineOpacity", "RearEnemyAlertEnabled", "WallHackEnabled", "_title:Hiển Thị Xuyên Tường", "WallHackGlowEnabled", "WallHackGlowMode", "GlowIntensity", "ColorEnemyWHVis", "ColorEnemyWHOcc" } },
             { title = "Cảnh Báo",  keys = { "_title:Cảnh Báo Nguy Hiểm", "GrenadeAlertEnabled", "MolotovAlertEnabled", "_title:Check Tố & Theo Dõi (Realtime)", "CheckToEnabled", "_checkto:log", "_btn_checkto:clear" } },
             { title = "Góc Nhìn",    keys = { "_title:Góc Nhìn iPad (FOV)", "iPadViewEnabled", "iPadViewFOV", "_title:Môi Trường", "NoGrassEnabled", "NoFogEnabled" } },
             { title = "Xe Cộ", keys = { "_title:Hiển Thị Xe (400m)", "VehicleScreenESPEnabled", "VehicleTextOpacity", "_title:Loại Xe", "VehicleESP_UAZ_Enabled", "VehicleESP_Dacia_Enabled", "VehicleESP_CoupeRB_Enabled", "VehicleESP_Mirado_Enabled", "VehicleESP_Buggy_Enabled", "VehicleESP_MonsterTruck_Enabled", "VehicleESP_Roadster_Enabled", "VehicleESP_Other_Enabled" } },
@@ -17170,6 +17480,9 @@ local function MainLoop()
     if not _G.LexusState.MatchStarted and inMatch ~= false then
         _G.LexusState.MatchStarted = true
         _G.LexusState.CurrentPawn = localPlayer
+        _G._SXSkinAvatarCache = {}
+        _G._SXSkinWeaponCache = {}
+        _G.LastVehicleEntity = nil
         pcall(StartMatchFeatures, pc, localPlayer)
     end
 
@@ -17177,6 +17490,9 @@ local function MainLoop()
         _G.LexusState.CurrentPawn = localPlayer
         _G._LastCheckedPlayer = localPlayer
         _G._LastCheckedWeaponKey = nil
+        _G._SXSkinAvatarCache = {}
+        _G._SXSkinWeaponCache = {}
+        _G.LastVehicleEntity = nil
         _G.LastAimState = nil
         _G._SXBotGuardPausedAim = nil
         _G.LastRecoilState = nil
@@ -17188,7 +17504,7 @@ local function MainLoop()
             pcall(ApplyNoRecoil, true)
         end
         if _G.LexusConfig.iPadViewEnabled and _G.ApplyiPadView then pcall(_G.ApplyiPadView, true) end
-        if _G.LexusConfig.ModSkin then
+        if _G.LexusConfig.ModSkin or (_G._SXWardrobeSnap and _G._SXWardrobeSnap.hasAny == true) then
             pcall(function()
                 if _G.ForceEnableKillCounterUI then _G.ForceEnableKillCounterUI() end
                 if _G.InitializeSkinModSystem then _G.InitializeSkinModSystem() end
@@ -17210,15 +17526,16 @@ local function MainLoop()
     if Valid(curW) then
         curWKey = (curW.GetUniqueID and curW:GetUniqueID()) or (curW.GetWeaponID and curW:GetWeaponID()) or curW
     end
+    local skinActive = (_G.LexusConfig.ModSkin == true) or (_G._SXWardrobeSnap and _G._SXWardrobeSnap.hasAny == true)
     if curWKey and curWKey ~= _G._LastCheckedWeaponKey then
         _G._LastCheckedWeaponKey = curWKey
         if _G.LexusConfig.AimAssistEnabled or next(aimStockByWeaponId) ~= nil then ApplyAimAssist(true) end
         if _G.LexusConfig.NoRecoilEnabled or next(recoilStockByWeaponId) ~= nil then pcall(ApplyNoRecoil, true) end
-        if _G.LexusConfig.ModSkin and _G.ApplyWeaponSkins then
+        if skinActive and _G.ApplyWeaponSkins then
             pcall(_G.ApplyWeaponSkins, localPlayer)
         end
     end
-    if _G.LexusConfig.ModSkin and Valid(localPlayer) then
+    if skinActive and Valid(localPlayer) then
         if _G.equip_character_avatar then pcall(_G.equip_character_avatar, localPlayer) end
         if _G.ApplyWeaponSkins then pcall(_G.ApplyWeaponSkins, localPlayer) end
         if _G.ApplyVehicleSkins then pcall(_G.ApplyVehicleSkins, localPlayer) end
@@ -17258,9 +17575,13 @@ local function MainLoop()
             _G.LexusConfig.PlayerHealthBarEnabled or
             _G.LexusConfig.SkeletonESPEnabled
         )) or luckyEggEnabled or vehicleTextEnabled
-    if nativePlayerESPEnabled then
+    local nativeRuntimeNeeded = nativePlayerESPEnabled or (_G.LexusConfig.AimAssistEnabled == true)
+    if nativeRuntimeNeeded then
         if _G._NativeESPTimerOwner ~= pc then
             if _G.NativeESP_Start then pcall(_G.NativeESP_Start, pc) end
+        end
+        if not nativePlayerESPEnabled and _G.NativeESP_SyncDisabledWidgets then
+            pcall(_G.NativeESP_SyncDisabledWidgets)
         end
     elseif _G._NativeESPTimerOwner then
         if _G.NativeESP_Stop then pcall(_G.NativeESP_Stop) end
@@ -17325,13 +17646,14 @@ local _lastMainAt = -10
 local function CoordinatorTick()
     if not _G.LexusState or myToken ~= _G.LexusState.LoopToken or _G.LexusState.ExitRequested == true then return end
     if SecureXIsInMatch() == false then
-        if _G.LexusState._ArmHold then _G.LexusState._ArmHold() end
-        if not (_G.LexusState._HoldActive and _G.LexusState._HoldActive()) or (_G._SX_AfHoldTicks or 0) >= 32 then
-            _G._SX_AfHoldTicks = nil
-            if _G._SX_ServerExit then pcall(_G._SX_ServerExit) end
-            return
+        if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+        if _G.LexusState.MatchStarted then
+            _G.LexusState.MatchStarted = false
+            _G.LexusState.CurrentPawn = nil
+            _G._SXSkinAvatarCache = {}
+            _G._SXSkinWeaponCache = {}
+            _G.LastVehicleEntity = nil
         end
-        _G._SX_AfHoldTicks = (_G._SX_AfHoldTicks or 0) + 1
     else
         _G._SX_AfHoldTicks = nil
     end
@@ -17362,7 +17684,7 @@ local function CoordinatorTick()
         ranHeavy = true
         if _G._SXSlowSched then _G._SXSlowSched.lastRunAt = now end
     end
-    if not ranHeavy and _G.LexusConfig and _G.LexusConfig.ModSkin == true and _G._SXTickSkinFast then
+    if not ranHeavy and _G.LexusConfig and (_G.LexusConfig.ModSkin == true or (_G._SXWardrobeSnap and _G._SXWardrobeSnap.hasAny == true)) and _G._SXTickSkinFast then
         pcall(_G._SXTickSkinFast, pc, GetLocalPlayer(pc), now)
     end
     if not ranHeavy and _G._SXSlowSched and _G._SXSlowSched.Tick then
@@ -17902,69 +18224,60 @@ pcall(function()
           ids[#ids + 1] = n
         end
       end
-      if type(_G.OutfitSkins) == "table" then
-        for _, list in pairs(_G.OutfitSkins) do
-          if type(list) == "table" then
-            for _, entry in ipairs(list) do
-              if type(entry) == "table" then
-                for _, sub in ipairs(entry) do addId(sub) end
-              else
-                addId(entry)
+      for _, tblSrc in ipairs({ _G.OutfitSkins, _G.skinIdMappings, _G.VIP_Attachments, _G.VehicleSkins }) do
+        if type(tblSrc) == "table" then
+          for _, list in pairs(tblSrc) do
+            if type(list) == "table" then
+              for _, entry in ipairs(list) do
+                if type(entry) == "table" then
+                  for _, sub in ipairs(entry) do addId(sub) end
+                else
+                  addId(entry)
+                end
               end
             end
-          end
-        end
-      end
-      if type(_G.skinIdMappings) == "table" then
-        for _, list in pairs(_G.skinIdMappings) do
-          if type(list) == "table" then
-            for _, id in ipairs(list) do addId(id) end
-          end
-        end
-      end
-      if type(_G.VIP_Attachments) == "table" then
-        for _, list in pairs(_G.VIP_Attachments) do
-          if type(list) == "table" then
-            for _, id in ipairs(list) do addId(id) end
           end
         end
       end
       local cdt = rawget(_G, "CDataTable")
       if cdt and type(cdt.GetTable) == "function" then
-        pcall(function()
-          local t = cdt.GetTable("GoldenSuitUpgradeCfg")
-          if type(t) == "table" then
-            for _, row in pairs(t) do
-              if type(row) == "table" then
-                addId(row.ItemID); addId(row.second_item_id); addId(row.SecondItemID)
-              end
-            end
-          end
-        end)
-        pcall(function()
-          local t = cdt.GetTable("XSuitWorkshopCollect")
-          if type(t) == "table" then
-            for _, row in pairs(t) do
-              if type(row) == "table" then
-                addId(row.ItemID1); addId(row.ItemID2); addId(row.ItemID3)
-              end
-            end
-          end
-        end)
-        pcall(function()
-          local t = cdt.GetTable("WeaponSkinMapping")
-          if type(t) == "table" then
+        local function scanTable(tName, fields)
+          pcall(function()
+            local t = cdt.GetTable(tName)
+            if type(t) ~= "table" then return end
             for k, row in pairs(t) do
               addId(k)
-              if type(row) == "table" then addId(row.SkinID or row.skin_id) end
+              if type(row) == "table" and fields then
+                for _, f in ipairs(fields) do addId(row[f]) end
+              end
             end
-          end
-        end)
+          end)
+        end
+        scanTable("GoldenSuitUpgradeCfg", { "ItemID", "second_item_id", "SecondItemID" })
+        scanTable("XSuitWorkshopCollect", { "ItemID1", "ItemID2", "ItemID3" })
+        scanTable("WeaponSkinMapping", { "SkinID", "skin_id" })
+        scanTable("VehicleSkin", { "ID", "ItemID", "SkinID" })
+        scanTable("BackpackMapping", { "ID", "ItemID", "BagID" })
+        scanTable("GoldClothBattleEffect", { "ID", "ItemID" })
+        scanTable("PersonalOpeningCfg", { "ID", "ItemID" })
+        scanTable("KillCounterToWeaponIdCfg", { "FeatureID" })
+        scanTable("ItemUpgradeEffectConfig", { "ID", "ItemID" })
+        scanTable("GrenadeKillGunBindMap", { "ID", "ItemID" })
+        scanTable("AvatarWeaponHitFXData", { "ID", "ItemID" })
+        scanTable("RoleInfoBackgroundCfg", { "ID" })
+        scanTable("CarteFrameConfig", { "ID" })
+        scanTable("NameFrame", { "ID" })
+        scanTable("AvatarFrameCfg", { "ID" })
         pcall(function()
           local t = cdt.GetTable("Item")
           if type(t) == "table" then
             for k, row in pairs(t) do
-              if type(row) == "table" and (row.WardrobeMainTab ~= nil or row.mainTabType ~= nil or row.WardrobeTab ~= nil or row.subTabType ~= nil) then
+              if type(row) == "table" and (
+                row.WardrobeMainTab ~= nil or row.mainTabType ~= nil
+                or row.WardrobeTab ~= nil or row.subTabType ~= nil
+                or row.ItemType ~= nil or row.itemType ~= nil
+                or row.ItemSubType ~= nil or row.itemSubType ~= nil
+              ) then
                 addId(k)
               end
             end
@@ -18004,7 +18317,7 @@ pcall(function()
       if type(dc) ~= "table" or type(dc.GetWardrobeData) ~= "function" then return end
       local okE, entity = pcall(dc.GetWardrobeData)
       if not okE or type(entity) ~= "table" or type(entity.AddData) ~= "function" then return end
-      if not force and st.injectedEntity == entity then
+      if not force and st.injectedEntity == entity and st.lastIdCount == #collectAllSkinIds() then
         patchArmorySkinList()
         return
       end
@@ -18013,6 +18326,7 @@ pcall(function()
       local ids = collectAllSkinIds()
       local hasMap = entity.ResIDToIndexArrayMap
       local tpl = { instid = 0, res_id = 0, count = 1, lock_cnt = 0, isnew = 0, valid_hours = 0, expire_ts = 0, color = 0, pattern = 0 }
+      local injectedAny = false
       for i = 1, #ids do
         local resId = ids[i]
         local okI, itemCfg = pcall(cdt.GetTableData, "Item", resId)
@@ -18021,7 +18335,7 @@ pcall(function()
         if okI and itemCfg ~= nil then
           local mTab = itemCfg.WardrobeMainTab or itemCfg.mainTabType
           local sTab = itemCfg.WardrobeTab or itemCfg.subTabType
-          if mTab ~= nil or sTab ~= nil or wpnCfg ~= nil then
+          if mTab ~= nil or sTab ~= nil or wpnCfg ~= nil or itemCfg.ItemType ~= nil or itemCfg.itemType ~= nil then
             local exists = type(hasMap) == "table" and type(hasMap[resId]) == "table" and next(hasMap[resId]) ~= nil
             if not exists and type(entity.GetDataByResID) == "function" then
               local okG, d = pcall(entity.GetDataByResID, entity, resId)
@@ -18042,6 +18356,7 @@ pcall(function()
                   added.bConfigLoaded = true
                 end)
                 st.resByIns[synId] = resId
+                injectedAny = true
               end
             end
             if wpnCfg ~= nil then
@@ -18054,7 +18369,10 @@ pcall(function()
       if type(entity.ContructResIdToWardrobeInsID) == "function" then
         pcall(entity.ContructResIdToWardrobeInsID)
       end
-      st.injectedEntity = entity
+      if #ids > 0 and (injectedAny or st.lastIdCount == #ids) then
+        st.injectedEntity = entity
+        st.lastIdCount = #ids
+      end
       st.gunPatchedRef = nil
       patchArmorySkinList()
     end
@@ -18125,15 +18443,23 @@ pcall(function()
               if type(extra) == "table" then for k, v in pairs(extra) do ext[k] = v end end
               if type(wrh.on_depot_put_on_rsp) == "function" then
                 local okR = pcall(wrh.on_depot_put_on_rsp, "ok", putOnItem, putDownItem, bagIdx, id, putDownItem and putDownItem.instid or 0, ext)
-                if okR then return true end
+                if okR then
+                  if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+                  return true
+                end
               end
               if type(lwn) == "table" and type(lwn.on_puton_rsp) == "function" then
                 local okR = pcall(lwn.on_puton_rsp, lwn, "ok", putOnItem, putDownItem, bagIdx, ext)
-                if okR then return true end
+                if okR then
+                  if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+                  return true
+                end
               end
             end
           end
-          return orig(insId, extra)
+          local res = orig(insId, extra)
+          if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+          return res
         end)
         hookOnce(wrh, "send_depot_put_down_req", "wrh_off", function(orig, insId)
           local id = tonumber(insId)
@@ -18142,11 +18468,19 @@ pcall(function()
             local resId = okD and type(itemData) == "table" and (itemData.resID or itemData.res_id) or st.resByIns[id]
             if resId then
               local putDownItem = { res_id = resId, instid = id, count = itemData and itemData.count or 1 }
-              if type(wrh.on_depot_put_down_rsp) == "function" and pcall(wrh.on_depot_put_down_rsp, "ok", putDownItem, id) then return true end
-              if type(lwn) == "table" and type(lwn.on_putdown_rsp) == "function" and pcall(lwn.on_putdown_rsp, lwn, "ok", putDownItem) then return true end
+              if type(wrh.on_depot_put_down_rsp) == "function" and pcall(wrh.on_depot_put_down_rsp, "ok", putDownItem, id) then
+                if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+                return true
+              end
+              if type(lwn) == "table" and type(lwn.on_putdown_rsp) == "function" and pcall(lwn.on_putdown_rsp, lwn, "ok", putDownItem) then
+                if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+                return true
+              end
             end
           end
-          return orig(insId)
+          local res = orig(insId)
+          if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+          return res
         end)
         hookOnce(wrh, "send_depot_set_head_show_req", "wrh_head", function(orig, insId, ...)
           if isSynIns(insId) then return true end
@@ -18203,16 +18537,28 @@ pcall(function()
         hookOnce(armory, "install_weapon_skin", "arm_inst", function(orig, reqType, wid, skinId)
           if isSynIns(skinId) and type(armory.install_weapon_skin_rsp) == "function" then
             pcall(armory.install_weapon_skin_rsp, reqType, 0, tonumber(wid) or 0, tonumber(skinId))
+            if type(fbd) == "table" and type(fbd.UpdateCurrentFashionBagWeaponSkin) == "function" then
+              pcall(fbd.UpdateCurrentFashionBagWeaponSkin, fbd, tonumber(wid) or 0, tonumber(skinId))
+            end
+            if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
             return true
           end
-          return orig(reqType, wid, skinId)
+          local res = orig(reqType, wid, skinId)
+          if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+          return res
         end)
         hookOnce(armory, "uninstall_weapon_skin", "arm_uninst", function(orig, reqType, wid)
           if getEquippedSkin(wid) ~= nil and type(armory.uninstall_weapon_skin_rsp) == "function" then
             pcall(armory.uninstall_weapon_skin_rsp, reqType, 0, tonumber(wid) or 0)
+            if type(fbd) == "table" and type(fbd.UpdateCurrentFashionBagWeaponSkin) == "function" then
+              pcall(fbd.UpdateCurrentFashionBagWeaponSkin, fbd, tonumber(wid) or 0, 0)
+            end
+            if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
             return true
           end
-          return orig(reqType, wid)
+          local res = orig(reqType, wid)
+          if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+          return res
         end)
       end
       local function wrapPutWear(orig, self, reqType, wid, extra)
@@ -18262,10 +18608,13 @@ pcall(function()
             if okD and type(data) == "table" then
               pcall(function() self:RestoreToOrigin() end)
               pcall(function() self:ModifyAvatar(slotIdx, data, false) end)
+              if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
               return true
             end
           end
-          return orig(self, itemId, slotIdx, allowMod)
+          local res = orig(self, itemId, slotIdx, allowMod)
+          if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
+          return res
         end)
       end
     end)
@@ -18443,11 +18792,104 @@ pcall(function()
         end
       end
     end)
+
+    -- (f) Emotes / Actions (logic_wardrobe_new + WardRobeHandler)
+    pcall(function()
+      local lwn = reqSafe("client.slua.logic.wardrobe.logic_wardrobe_new")
+      local wrh = reqSafe("client.network.Protocol.WardRobeHandler")
+      local function resolveResId(id)
+        id = tonumber(id) or 0
+        if isSynIns(id) then return id - SYN_BASE end
+        return id
+      end
+      local function ensureMotionList()
+        local dm = rawget(_G, "DataMgr")
+        if type(dm) ~= "table" then return nil end
+        if type(dm.MotionSlotList) ~= "table" then dm.MotionSlotList = {} end
+        if (tonumber(dm.MotionSlotMax) or 0) < 50 then dm.MotionSlotMax = 50 end
+        return dm.MotionSlotList
+      end
+      local function postMotionUpdate()
+        local es = rawget(_G, "EventSystem")
+        if type(es) == "table" and type(es.postEvent) == "function" and _G.EVENTTYPE_MOTION and _G.EVENTID_MOTION_UPDATE_SLOT_LIST then
+          pcall(es.postEvent, es, _G.EVENTTYPE_MOTION, _G.EVENTID_MOTION_UPDATE_SLOT_LIST)
+        end
+      end
+      local function localEquipMotion(insId, slotIdx)
+        insId, slotIdx = tonumber(insId) or 0, tonumber(slotIdx) or 0
+        if not isSynIns(insId) or resolveResId(insId) <= 0 then return false end
+        local list = ensureMotionList()
+        if not list then return false end
+        local curIdx = 0
+        for i = 1, #list do if tonumber(list[i]) == insId then curIdx = i; break end end
+        if slotIdx <= 0 then
+          if curIdx > 0 then slotIdx = curIdx
+          else
+            for i = 1, 50 do if (tonumber(list[i]) or 0) <= 0 then slotIdx = i; break end end
+          end
+        end
+        if slotIdx <= 0 then return false end
+        for i = #list + 1, slotIdx do list[i] = 0 end
+        if curIdx > 0 and curIdx ~= slotIdx then list[curIdx] = list[slotIdx] or 0 end
+        list[slotIdx] = insId
+        postMotionUpdate()
+        return true
+      end
+      local function localUnequipMotion(insId, slotIdx)
+        insId, slotIdx = tonumber(insId) or 0, tonumber(slotIdx) or 0
+        local list = ensureMotionList()
+        if not list then return false end
+        local changed = false
+        if slotIdx > 0 and slotIdx <= #list and isSynIns(list[slotIdx]) then
+          list[slotIdx] = 0; changed = true
+        elseif isSynIns(insId) then
+          for i = 1, #list do if tonumber(list[i]) == insId then list[i] = 0; changed = true; break end end
+        end
+        if changed then postMotionUpdate() end
+        return changed
+      end
+      if type(lwn) == "table" then
+        hookOnce(lwn, "EquipMotion", "lwn_eqm", function(orig, a, b, c)
+          local ins = type(a) == "table" and b or a
+          local sl  = type(a) == "table" and c or b
+          if localEquipMotion(ins, sl) then return true end
+          return orig(a, b, c)
+        end)
+        hookOnce(lwn, "unequip_motion_req", "lwn_uneqm", function(orig, a, b, c)
+          local ins = type(a) == "table" and b or a
+          local sl  = type(a) == "table" and c or b
+          if localUnequipMotion(ins, sl) then return true end
+          return orig(a, b, c)
+        end)
+      end
+      if type(wrh) == "table" then
+        hookOnce(wrh, "send_equip_motion_req", "wrh_eqm", function(orig, ins, sl)
+          if localEquipMotion(ins, sl) then return true end
+          return orig(ins, sl)
+        end)
+        hookOnce(wrh, "send_unequip_motion_req", "wrh_uneqm", function(orig, ins, sl)
+          if localUnequipMotion(ins, sl) then return true end
+          return orig(ins, sl)
+        end)
+        hookOnce(wrh, "send_exchange_motion_req", "wrh_exm", function(orig, s1, s2)
+          local list = ensureMotionList()
+          s1, s2 = tonumber(s1) or 0, tonumber(s2) or 0
+          if list and s1 > 0 and s2 > 0 and (isSynIns(list[s1]) or isSynIns(list[s2])) then
+            for i = #list + 1, math.max(s1, s2) do list[i] = 0 end
+            list[s1], list[s2] = list[s2], list[s1]
+            postMotionUpdate()
+            return true
+          end
+          return orig(s1, s2)
+        end)
+      end
+    end)
   end
   _G._VictoryWardrobeUnlock = applyWardrobeUnlock
 
   applyLuaBypass()
   applyWardrobeUnlock()
+  if _G._SXCaptureWardrobeSnap then pcall(_G._SXCaptureWardrobeSnap) end
   local ticker = package.loaded["common.time_ticker"] or require("common.time_ticker")
   if ticker and type(ticker.AddTimerLoop) == "function" then
     local tok = {}
