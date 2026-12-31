@@ -20,3 +20,14 @@ Extracted from:
 
 ## Note on Dictionary Drift
 `LuaGameFramework_lua.bytes` (`dict_id = 0` in header) was compressed against `1.64.1` while the provided IPA was `1.64.1.14`, leaving minor token-match artifacts in a small fraction of lines (`_uS` keys and common Lua keywords were normalized automatically).
+
+## Repack Instructions
+
+To reassemble `00_bootstrap_loader.lua`..`07_menu_ui_meo_v6.lua`, compress `Lua_Signed/AOV/LuaGameFramework_lua.bytes` with the Zstd dictionary from `com.garena.game.kgvn_v1.64.1.14_und3fined.ipa`, preserve existing `HeroSkin_1..4.bytes` rules in `src/DeltaForceTool/Resources/b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244.bin`, and verify SHA-256 digests + `lupa` `load(s)` syntax:
+
+```powershell
+cd src\MeoCheatLua
+python pack_meo_lua.py
+```
+
+Dependencies: `zstandard`, `pycryptodome`, `lupa`.

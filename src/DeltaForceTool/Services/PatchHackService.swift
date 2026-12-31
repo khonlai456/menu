@@ -53,6 +53,7 @@ enum PatchHackTargetResult: Identifiable, Hashable {
 
 enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
     case meoCheatV6 = "meo_v6"
+    case zoroV2 = "zoro_v2"
     case custom = "custom"
 
     var id: String { rawValue }
@@ -60,6 +61,7 @@ enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .meoCheatV6: return "Mèo Cheat • v8.5 (Mặc định)"
+        case .zoroV2: return "Liên Quân V2 • ZORO 3105 (No-Auth)"
         case .custom: return "Menu Khác (File / Link)"
         }
     }
@@ -67,6 +69,7 @@ enum LienQuanMenuChoice: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .meoCheatV6: return "Mèo Inject V8.5 RSA (1.64.1) tích hợp sẵn"
+        case .zoroV2: return "ZORO 3105 (1.64.1) • No-Auth, Hackmap, AIM, Cam Xa, Full Skin"
         case .custom: return "Dùng file .bin/.bytes hoặc link tải riêng"
         }
     }
@@ -120,6 +123,13 @@ enum PatchHackService {
 
     static let fallbackRelativePaths: [String] = [
         "Documents/Resources/1.64.1/MetalGear.pkg.bytes",
+        "Documents/Resources/1.64.1/Customization.pkg.bytes",
+        "Documents/Resources/1.64.1/GameVip.pkg.bytes",
+        "Documents/Resources/1.64.1/HeroInfoLua.pkg.bytes",
+        "Documents/Resources/1.64.1/KernelLua.pkg.bytes",
+        "Documents/Resources/1.64.1/PlayerInfoLua.pkg.bytes",
+        "Documents/Resources/1.64.1/StableSystems_3.pkg.bytes",
+        "Documents/Resources/1.64.1/systemLua_default.pkg.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_1.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_2.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_3.bytes",
@@ -295,6 +305,13 @@ enum PatchHackService {
             return PakRemoteInfo(fingerprint: fingerprint(for: http), contentLength: http.expectedContentLength)
         }
 
+        if selectedLienQuanMenu == .zoroV2,
+           let zoroURL = Bundle.main.url(forResource: "zoro_v2_noauth", withExtension: "bin"),
+           let attrs = try? FileManager.default.attributesOfItem(atPath: zoroURL.path),
+           let size = attrs[.size] as? Int64 {
+            return PakRemoteInfo(fingerprint: "zoro-v2-\(size)", contentLength: size)
+        }
+
         if let embeddedURL = Bundle.main.url(forResource: "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244", withExtension: "bin"),
            let attrs = try? FileManager.default.attributesOfItem(atPath: embeddedURL.path),
            let size = attrs[.size] as? Int64 {
@@ -334,6 +351,14 @@ enum PatchHackService {
             let fp = (resp as? HTTPURLResponse).map(fingerprint(for:))
                 ?? SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             return (data, "custom-\(fp)")
+        }
+
+        if selectedLienQuanMenu == .zoroV2,
+           let zoroURL = Bundle.main.url(forResource: "zoro_v2_noauth", withExtension: "bin"),
+           let data = try? Data(contentsOf: zoroURL), !data.isEmpty {
+            onProgress?(1.0)
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return (data, "zoro-v2-\(digest)")
         }
 
         if let embeddedURL = Bundle.main.url(forResource: "b4a9e27c-a51d-4b13-8c61-d9e3a0f7c244", withExtension: "bin"),
