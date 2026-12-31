@@ -106,13 +106,18 @@ def main():
     assert exact_sz == 112640
     zd = zstandard.ZstdCompressionDict(ra[0x20259c:0x20259c + exact_sz])
 
-    lua_bytes = build_combined_lua()
-    cctx = zstandard.ZstdCompressor(level=12, dict_data=zd, write_dict_id=False)
-    comp = cctx.compress(lua_bytes)
-    fw_bytes = b"\x22\x4a\x00\xef" + struct.pack("<I", len(lua_bytes)) + comp
-    assert zstandard.ZstdDecompressor(dict_data=zd).decompress(fw_bytes[8:]) == lua_bytes
-
     assert BASE_METALGEAR.exists(), f"Missing {BASE_METALGEAR}"
+    with zipfile.ZipFile(BASE_METALGEAR, "r") as src_zf:
+        orig_fw = src_zf.read("Lua_Signed/AOV/LuaGameFramework_lua.bytes")
+    sig_128 = zstandard.ZstdDecompressor(dict_data=zd).decompress(orig_fw[8:])[:128]
+    assert len(sig_128) == 128
+
+    lua_bytes = build_combined_lua()
+    signed_payload = sig_128 + lua_bytes
+    cctx = zstandard.ZstdCompressor(level=12, dict_data=zd, write_dict_id=True)
+    comp = cctx.compress(signed_payload)
+    fw_bytes = b"\x22\x4a\x00\xef" + struct.pack("<I", len(signed_payload)) + comp
+    assert zstandard.ZstdDecompressor(dict_data=zd).decompress(fw_bytes[8:]) == signed_payload
     pkg_buf_path = ROOT / "_MetalGear_zoro_tmp.pkg.bytes"
     with zipfile.ZipFile(BASE_METALGEAR, "r") as src_zf, zipfile.ZipFile(pkg_buf_path, "w", compression=zipfile.ZIP_STORED) as dst_zf:
         for info in src_zf.infolist():

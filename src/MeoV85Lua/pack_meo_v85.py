@@ -182,14 +182,20 @@ def main() -> None:
     lua_bytes = build_combined_lua()
     verify_lua_syntax(lua_bytes, "combined_LuaGameFramework")
 
-    # 3. Compress with 112,640 B Zstd dict (22 4a 00 ef) & build MetalGear.pkg.bytes
-    zd = load_zstd_dict()
-    comp = zstandard.ZstdCompressor(level=12, dict_data=zd, write_dict_id=False).compress(lua_bytes)
-    fw_bytes = ZSTD_MAGIC + struct.pack("<I", len(lua_bytes)) + comp
-    assert zstandard.ZstdDecompressor(dict_data=zd).decompress(fw_bytes[8:]) == lua_bytes
-
+    # 3. Prepend original 128-byte Lua_Signed header & compress with 112,640 B Zstd dict (write_dict_id=True)
     assert BASE_METALGEAR_PKG.exists(), f"Missing base MetalGear.pkg.bytes: {BASE_METALGEAR_PKG}"
-    pkg_data = rebuild_metalgear_pkg(BASE_METALGEAR_PKG.read_bytes(), fw_bytes)
+    base_pkg_bytes = BASE_METALGEAR_PKG.read_bytes()
+    with zipfile.ZipFile(io.BytesIO(base_pkg_bytes), "r") as zf:
+        orig_fw = zf.read("Lua_Signed/AOV/LuaGameFramework_lua.bytes")
+    zd = load_zstd_dict()
+    sig_128 = zstandard.ZstdDecompressor(dict_data=zd).decompress(orig_fw[8:])[:128]
+    assert len(sig_128) == 128
+    signed_payload = sig_128 + lua_bytes
+    comp = zstandard.ZstdCompressor(level=12, dict_data=zd, write_dict_id=True).compress(signed_payload)
+    fw_bytes = ZSTD_MAGIC + struct.pack("<I", len(signed_payload)) + comp
+    assert zstandard.ZstdDecompressor(dict_data=zd).decompress(fw_bytes[8:]) == signed_payload
+
+    pkg_data = rebuild_metalgear_pkg(base_pkg_bytes, fw_bytes)
 
     # 4. Encode HeroSkin_1_ifix.bin..HeroSkin_4_ifix.bin via ResDReader (22 4a 67 00 AES-128-CBC)
     heroskin_blobs: dict[str, tuple[bytes, bytes]] = {}
@@ -257,8 +263,8 @@ def main() -> None:
     with zipfile.ZipFile(io.BytesIO(v_mg["replacementData"]), "r") as zf:
         v_fw = zf.read(LUA_FW_ENTRY)
     v_lua = zstandard.ZstdDecompressor(dict_data=zd).decompress(v_fw[8:])
-    assert v_lua == lua_bytes
-    verify_lua_syntax(v_lua, "roundtrip_LuaGameFramework")
+    assert v_lua == signed_payload
+    verify_lua_syntax(v_lua[128:], "roundtrip_LuaGameFramework")
 
     for idx in range(1, 5):
         fn = f"HeroSkin_{idx}.bytes"
