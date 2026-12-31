@@ -134,6 +134,9 @@ enum PatchHackService {
         "Documents/Resources/1.64.1/Thanos/HeroSkin_2.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_3.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_4.bytes",
+        "Documents/Resources/1.64.1/y38_ticket.dat",
+        "Documents/Resources/1.64.1/napo_lic.dat",
+        "Documents/Resources/1.64.1/y38_cos_v2.txt",
         "Documents/ShadowTrackerExtra/Saved/Paks/res_pufferpatch_iospakXBpw82_5.0.0.21826.pak",
         "Documents/ShadowTrackerExtra/Saved/Paks/puffer_temp/1.lua",
         "Documents/ShadowTrackerExtra/Saved/Paks/res_pufferpatch_dungEricMelo_5.0.0.21826.pak",
@@ -594,6 +597,9 @@ enum PatchHackService {
         guard !rules.isEmpty else {
             return .writeFailed(target: target, reason: "No patch rules matched \(target.bundleID)")
         }
+
+        // Restore/clean any previously injected files first so switching menus never mixes incompatible files
+        _ = await restorePatchedFiles(from: target)
 
         let backupRoot = pakCacheDirectory.appendingPathComponent("Backups/\(target.bundleID)", isDirectory: true)
         var appliedTargets: [AppliedPatchRegistry.Target] = []
