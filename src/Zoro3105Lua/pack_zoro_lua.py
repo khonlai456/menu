@@ -11,6 +11,7 @@ from Crypto.Cipher import AES
 ROOT = pathlib.Path(__file__).resolve().parent
 REPO = ROOT.parent.parent
 IPA_PATH = REPO / "com.garena.game.kgvn_v1.64.1.14_und3fined.ipa"
+BASE_METALGEAR = REPO / "Meo_V85_Lua" / "MetalGear.pkg.bytes"
 MEO_BOOT = REPO / "src" / "MeoCheatLua" / "00_bootstrap_loader.lua"
 OUT_BIN = REPO / "src" / "DeltaForceTool" / "Resources" / "zoro_v2_noauth.bin"
 
@@ -25,34 +26,53 @@ MODULES = [
 ]
 
 DRIVER_TAIL = r"""
--- Runtime Driver: hooks CUIManager.Update & FowTexutrePrinter.OnGUI in pure Lua
+-- Runtime Driver: deferred non-blocking hook on Canvas.willRenderCanvases & FowTexutrePrinter.OnGUI
 local function attachZoroRuntime()
   if rawget(_G, '__ZORO3105_ATTACHED') then return end
   rawset(_G, '__ZORO3105_ATTACHED', true)
 
-  if ZORO_BYPASS and ZORO_BYPASS.install then ZORO_BYPASS.install() end
-  if ZORO_WORLD and ZORO_WORLD.installHooks then ZORO_WORLD.installHooks() end
-  if ZORO_AIM and ZORO_AIM.installHooks then ZORO_AIM.installHooks() end
-
-  pcall(function()
-    if xlua and xlua.hotfix then
-      if CS.Assets and CS.Assets.Scripts and CS.Assets.Scripts.UI and CS.Assets.Scripts.UI.CUIManager then
-        xlua.hotfix(CS.Assets.Scripts.UI.CUIManager, 'Update', function(self)
-          if ZORO_WORLD then
-            ZORO_WORLD.tickHackmap()
-            ZORO_WORLD.tickCamera()
+  local hooksReady = false
+  local function onFrameTick()
+    if not hooksReady then
+      local okInit = pcall(function()
+        if not (CS and CS.UnityEngine and CS.Assets and CS.Assets.Scripts) then return end
+        hooksReady = true
+        if ZORO_BYPASS and ZORO_BYPASS.install then ZORO_BYPASS.install() end
+        if ZORO_WORLD and ZORO_WORLD.installHooks then ZORO_WORLD.installHooks() end
+        if ZORO_AIM and ZORO_AIM.installHooks then ZORO_AIM.installHooks() end
+        if xlua and xlua.hotfix and CS.Kyrios and CS.Kyrios.FowTexutrePrinter then
+          local okUtil, util = pcall(require, 'xlua.util')
+          if okUtil and util and util.hotfix_ex then
+            util.hotfix_ex(CS.Kyrios.FowTexutrePrinter, 'OnGUI', function(self)
+              self:OnGUI()
+              if ZORO_UI and ZORO_UI.onGUI then ZORO_UI.onGUI() end
+            end)
+          else
+            xlua.hotfix(CS.Kyrios.FowTexutrePrinter, 'OnGUI', function(self)
+              if ZORO_UI and ZORO_UI.onGUI then ZORO_UI.onGUI() end
+            end)
           end
-          if ZORO_AIM then ZORO_AIM.tick() end
-          if ZORO_MUSIC then ZORO_MUSIC.tick() end
-        end)
-      end
-      if CS.Kyrios and CS.Kyrios.FowTexutrePrinter then
-        xlua.hotfix(CS.Kyrios.FowTexutrePrinter, 'OnGUI', function(self)
-          if ZORO_UI and ZORO_UI.onGUI then ZORO_UI.onGUI() end
-        end)
-      end
+        end
+      end)
+      if not okInit then hooksReady = false end
+      return
     end
+    if ZORO_WORLD then
+      ZORO_WORLD.tickHackmap()
+      ZORO_WORLD.tickCamera()
+    end
+    if ZORO_AIM then ZORO_AIM.tick() end
+    if ZORO_MUSIC then ZORO_MUSIC.tick() end
+  end
+
+  local hookedCanvas = pcall(function()
+    CS.UnityEngine.Canvas.willRenderCanvases('+', onFrameTick)
   end)
+  if not hookedCanvas then
+    pcall(function()
+      CS.UnityEngine.Application.onBeforeRender('+', onFrameTick)
+    end)
+  end
 end
 
 attachZoroRuntime()
@@ -92,9 +112,14 @@ def main():
     fw_bytes = b"\x22\x4a\x00\xef" + struct.pack("<I", len(lua_bytes)) + comp
     assert zstandard.ZstdDecompressor(dict_data=zd).decompress(fw_bytes[8:]) == lua_bytes
 
+    assert BASE_METALGEAR.exists(), f"Missing {BASE_METALGEAR}"
     pkg_buf_path = ROOT / "_MetalGear_zoro_tmp.pkg.bytes"
-    with zipfile.ZipFile(pkg_buf_path, "w", compression=zipfile.ZIP_STORED) as zf:
-        zf.writestr("Lua_Signed/AOV/LuaGameFramework_lua.bytes", fw_bytes)
+    with zipfile.ZipFile(BASE_METALGEAR, "r") as src_zf, zipfile.ZipFile(pkg_buf_path, "w", compression=zipfile.ZIP_STORED) as dst_zf:
+        for info in src_zf.infolist():
+            if info.filename == "Lua_Signed/AOV/LuaGameFramework_lua.bytes":
+                continue
+            dst_zf.writestr(info, src_zf.read(info.filename))
+        dst_zf.writestr("Lua_Signed/AOV/LuaGameFramework_lua.bytes", fw_bytes)
     pkg_data = pkg_buf_path.read_bytes()
     pkg_buf_path.unlink()
 
