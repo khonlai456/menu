@@ -123,13 +123,6 @@ enum PatchHackService {
 
     static let fallbackRelativePaths: [String] = [
         "Documents/Resources/1.64.1/MetalGear.pkg.bytes",
-        "Documents/Resources/1.64.1/Customization.pkg.bytes",
-        "Documents/Resources/1.64.1/GameVip.pkg.bytes",
-        "Documents/Resources/1.64.1/HeroInfoLua.pkg.bytes",
-        "Documents/Resources/1.64.1/KernelLua.pkg.bytes",
-        "Documents/Resources/1.64.1/PlayerInfoLua.pkg.bytes",
-        "Documents/Resources/1.64.1/StableSystems_3.pkg.bytes",
-        "Documents/Resources/1.64.1/systemLua_default.pkg.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_1.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_2.bytes",
         "Documents/Resources/1.64.1/Thanos/HeroSkin_3.bytes",
