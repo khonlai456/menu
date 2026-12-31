@@ -17,6 +17,9 @@ typedef struct {
     mcm_object_t (*object_copy)(mcm_object_t);
     const char *(*object_get_path)(mcm_object_t);
     bool (*object_sandbox_extension_activate)(mcm_object_t);
+    char *(*copy_sandbox_token)(mcm_object_t);
+    int64_t (*sandbox_extension_consume)(const char *);
+    int (*sandbox_extension_release)(int64_t);
     void (*object_free)(mcm_object_t);
     mcm_xpc_t (*xpc_array_create)(const mcm_xpc_t *, size_t);
     void (*xpc_array_set_string)(mcm_xpc_t, size_t, const char *);
@@ -39,6 +42,9 @@ static MCMAPI *MCMSharedAPI(void) {
         api.object_copy = dlsym(api.handle, "container_object_copy");
         api.object_get_path = dlsym(api.handle, "container_object_get_path");
         api.object_sandbox_extension_activate = dlsym(api.handle, "container_object_sandbox_extension_activate");
+        api.copy_sandbox_token = dlsym(api.handle, "container_copy_sandbox_token");
+        api.sandbox_extension_consume = dlsym(RTLD_DEFAULT, "sandbox_extension_consume");
+        api.sandbox_extension_release = dlsym(RTLD_DEFAULT, "sandbox_extension_release");
         api.object_free = dlsym(api.handle, "container_object_free");
         api.xpc_array_create = dlsym(RTLD_DEFAULT, "xpc_array_create");
         api.xpc_array_set_string = dlsym(RTLD_DEFAULT, "xpc_array_set_string");
@@ -60,6 +66,7 @@ BOOL MCMSafeIdentifier(NSString *identifier) {
 
 @interface MCMRetainedLease () {
     mcm_object_t _retainedObject;
+    int64_t _sandboxTokenHandle;
 }
 @end
 
@@ -118,6 +125,7 @@ BOOL MCMSafeIdentifier(NSString *identifier) {
 
     MCMRetainedLease *lease = [[MCMRetainedLease alloc] init];
     lease->_retainedObject = copied;
+    lease->_sandboxTokenHandle = -1;
     lease.rootPath = pathStr;
     return lease;
 }
@@ -125,13 +133,32 @@ BOOL MCMSafeIdentifier(NSString *identifier) {
 - (BOOL)activate:(NSError * _Nullable * _Nullable)error {
     if (_activated) return YES;
     MCMAPI *api = MCMSharedAPI();
-    if (!_retainedObject || !api->object_sandbox_extension_activate) return NO;
-    _activated = api->object_sandbox_extension_activate(_retainedObject) ? YES : NO;
+    if (!_retainedObject) return NO;
+    BOOL ok = NO;
+    if (api->object_sandbox_extension_activate) {
+        ok = api->object_sandbox_extension_activate(_retainedObject) ? YES : NO;
+    }
+    if (api->copy_sandbox_token && api->sandbox_extension_consume) {
+        char *tok = api->copy_sandbox_token(_retainedObject);
+        if (tok) {
+            int64_t h = api->sandbox_extension_consume(tok);
+            free(tok);
+            if (h >= 0) {
+                _sandboxTokenHandle = h;
+                ok = YES;
+            }
+        }
+    }
+    _activated = ok;
     return _activated;
 }
 
 - (void)dealloc {
     MCMAPI *api = MCMSharedAPI();
+    if (_sandboxTokenHandle >= 0 && api->sandbox_extension_release) {
+        api->sandbox_extension_release(_sandboxTokenHandle);
+        _sandboxTokenHandle = -1;
+    }
     if (_retainedObject && api->object_free) {
         api->object_free(_retainedObject);
         _retainedObject = NULL;

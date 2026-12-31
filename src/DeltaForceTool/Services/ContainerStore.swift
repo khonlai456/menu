@@ -7,6 +7,7 @@ enum ContainerStore {
         guard MCMSafeIdentifier(bundleID) else { return nil }
 
         if let lease = activeLeases[bundleID], lease.activated, let path = lease.rootPath {
+            ensureWritableAccess(at: path)
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
@@ -14,18 +15,37 @@ enum ContainerStore {
            (try? lease.activate()) != nil,
            let path = lease.rootPath {
             activeLeases[bundleID] = lease
+            ensureWritableAccess(at: path)
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
         if let path = MCMContainerPathForIdentifier(bundleID, nil) {
+            ensureWritableAccess(at: path)
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
         if let scanned = resolveAppContainerPathByMetadataScan(bundleID: bundleID) {
+            ensureWritableAccess(at: scanned)
             return URL(fileURLWithPath: scanned, isDirectory: true)
         }
 
         return nil
+    }
+
+    private static func ensureWritableAccess(at containerPath: String) {
+        let docsPath = (containerPath as NSString).appendingPathComponent("Documents")
+        if FileManager.default.isWritableFile(atPath: docsPath) {
+            return
+        }
+        for target in [containerPath, docsPath] {
+            target.withCString { cStr in
+                _ = bad_query(UnsafeMutablePointer(mutating: cStr), false, nil, false)
+            }
+        }
+        if !FileManager.default.isWritableFile(atPath: docsPath) {
+            _ = hd_fid_grant(containerPath)
+            _ = hd_fid_grant(docsPath)
+        }
     }
 
     private static func resolveAppContainerPathByMetadataScan(bundleID: String) -> String? {

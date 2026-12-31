@@ -608,10 +608,14 @@ enum PatchHackService {
                 do {
                     try rule.replacementData.write(to: dst, options: .atomic)
                 } catch {
-                    if FileManager.default.fileExists(atPath: dst.path) {
-                        try? FileManager.default.removeItem(at: dst)
+                    do {
+                        try rule.replacementData.write(to: dst, options: [])
+                    } catch {
+                        if FileManager.default.fileExists(atPath: dst.path) {
+                            try? FileManager.default.removeItem(at: dst)
+                        }
+                        try rule.replacementData.write(to: dst, options: [])
                     }
-                    try rule.replacementData.write(to: dst, options: [])
                 }
                 appliedTargets.append(.init(bundleID: target.bundleID, relativePath: rel))
             }
