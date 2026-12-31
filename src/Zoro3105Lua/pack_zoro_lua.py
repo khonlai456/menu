@@ -114,7 +114,7 @@ def main():
                 "replacementData": pkg_data,
             }],
         },
-        "replacementDigests": {rid: hashlib.sha256(pkg_data).hexdigest()},
+        "replacementDigests": {rid: hashlib.sha256(pkg_data).digest()},
     }
     payload_bytes = plistlib.dumps(payload, fmt=plistlib.FMT_BINARY)
     aad_in = f"3105PATCH/v2/payload/{pkg_id}".encode()
@@ -127,6 +127,7 @@ def main():
         "packageID": pkg_id,
         "isPasswordProtected": False,
         "publicContentKey": pub_key,
+        "keyFingerprint": hashlib.sha256(pub_key).digest(),
         "encryptedPayload": nonce_in + ct_in + tag_in,
     }
     inner_data = b"3105PATCH\x00" + plistlib.dumps(env, fmt=plistlib.FMT_BINARY)
