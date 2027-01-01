@@ -163,7 +163,7 @@ struct DecodedPatchPackage {
 enum PatchPackageCodec {
     private static let magic = Data("3105PATCH\0".utf8)
     private static let currentSchemaVersion = 2
-    private static let supportedSchemaVersions = [1, 2]
+    private static let supportedSchemaVersions = [1, 2, 3]
     private static let maxPackageSize = 96 * 1024 * 1024
 
     private struct Envelope: Codable {
